@@ -272,7 +272,7 @@ Nombres: todo dato de la demo es ficticio y genérico, sin personas, empresas ni
    | Servidor: verificar en la cadena y marcar pagado | 0.4 |
    | **Total (13 pasos cronometrados)** | **16.4** |
 
-   Las tres corridas del ensayo pasaron las 20 comprobaciones; las dos primeras (con los nombres viejos) dieron 15.5 s y la última (con los nombres nuevos) 16.4 s. Quedó verificado en la red real: el ingreso se detecta y no se duplica, la propuesta se bloquea con libre exactamente -1000 y se permite al asignar, la propuesta se registra solo si la cadena confirma que paga lo pedido, 1 aprobación + admin-a = 2 de 2, la verificación marca pagado, la bóveda queda en 2000 y la wallet del solicitante recibió exactamente 1000.
+   El ensayo tiene 11 comprobaciones. La primera corrida FALLÓ tras 3 comprobaciones por el bug de los números negativos (abajo). Las dos siguientes pasaron las 11: 15.5 s con los nombres viejos y 16.4 s con los nombres nuevos (la tabla es la de esta última). Quedó verificado en la red real: el ingreso se detecta y no se duplica, la propuesta se bloquea con libre exactamente -1000 y se permite al asignar, la propuesta se registra solo si la cadena confirma que paga lo pedido, 1 aprobación + admin-a = 2 de 2, la verificación marca pagado, la bóveda queda en 2000 y la wallet del solicitante recibió exactamente 1000.
    Lo que estos tiempos NO incluyen: lo que tarda una persona en tocar Phantom y leer (cada firma pide una confirmación humana), la carga de pantallas, ni el intervalo de consulta de la pantalla de ingresos (cada ~10 s, así que el ingreso puede tardar hasta ~10 s más en aparecer).
 
 Lo que falló o quedó frágil (encontrado en C7):
