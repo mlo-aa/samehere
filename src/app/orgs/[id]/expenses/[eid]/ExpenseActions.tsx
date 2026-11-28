@@ -37,7 +37,7 @@ function Panel(p: Props) {
 
   async function run(label: string, fn: () => Promise<void>) {
     setBusy(label); setError(""); setNote("");
-    try { await fn(); } catch (e) { setError((e as Error).message); } finally { setBusy(""); router.refresh(); }
+    try { await fn(); } catch (e) { setError((e as Error).message); } finally { setBusy(""); setNote(""); router.refresh(); } // progress notes only live while the action runs
   }
 
   // While the request is waiting on the chain, check it every ~10 s (other admins may have voted).
