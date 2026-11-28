@@ -38,6 +38,17 @@ const eslintConfig = defineConfig([
       "no-restricted-syntax": ["error", ...chainSyntax("^@(solana|sqds)\\u002f")],
     },
   },
+  // AI suggests, never acts (CLAUDE.md rule 6): src/ai cannot import chain, server or database code.
+  {
+    files: ["src/ai/**"],
+    rules: {
+      "no-restricted-imports": ["error", { patterns: [
+        { group: CHAIN_PKGS, message: chainMessage("<name>") },
+        { group: ["@/chain/*", "@/server/*", "@/lib/supabase/*", "@/app/*", "**/chain/*", "**/server/*"], message: "AI code only suggests. It cannot import code that creates proposals, approves, signs or moves money (CLAUDE.md rule 6)." },
+      ] }],
+      "no-restricted-syntax": ["error", ...chainSyntax(ALL)],
+    },
+  },
   // Exempt: standalone devnet scripts (not part of the app bundle). Documented in docs/progress.md (C1).
   {
     files: ["scripts/**"],

@@ -54,7 +54,7 @@ beforeAll(async () => {
     create function auth.uid() returns uuid language sql stable as $$ select nullif(current_setting('request.jwt.claim.sub', true), '')::uuid $$;
     create function auth.role() returns text language sql stable as $$ select coalesce(nullif(current_setting('request.jwt.claim.role', true), ''), current_user) $$;
     create schema storage;
-    create table storage.buckets (id text primary key, name text not null, public boolean not null default false);
+    create table storage.buckets (id text primary key, name text not null, public boolean not null default false, file_size_limit bigint, allowed_mime_types text[]);
     create table storage.objects (id uuid primary key default gen_random_uuid(), bucket_id text references storage.buckets(id), name text, owner uuid);
     alter table storage.objects enable row level security;
     grant usage on schema auth, storage, public to anon, authenticated, service_role;
@@ -229,6 +229,33 @@ describe("roles", () => {
       expect((await db.query(`update organizations set name = 'Org A+', reserve_units = '100' where id = '${ORG_A}' returning id`)).rows).toHaveLength(1);
     });
     await db.exec(`update organizations set name = 'Org A', reserve_units = '0' where id = '${ORG_A}'`);
+  });
+});
+
+describe("the receipt hash is computed by the server, never by the client", () => {
+  const HASH = "b".repeat(64);
+  it("a requester cannot write the hash, path or ai status of their own expense", async () => {
+    await as(as_(U.bob), async () => {
+      await expectDenied(db.query(`update expenses set receipt_sha256 = '${HASH}' where id = '${EXP_BOB}'`));
+      await expectDenied(db.query(`update expenses set receipt_path = 'x/y/z.pdf' where id = '${EXP_BOB}'`));
+      await expectDenied(db.query(`update expenses set ai_status = 'ok' where id = '${EXP_BOB}'`));
+    });
+    await as(as_(U.alice), () => expectDenied(db.query(`update expenses set receipt_sha256 = '${HASH}' where id = '${EXP_BOB}'`)));
+  });
+  it("a new request cannot be born with a hash or an already-read status", async () => {
+    await as(as_(U.bob), async () => {
+      await expectDenied(db.query(`insert into expenses (org_id, fund_id, requester_id, concept, amount_units, payout_address, receipt_sha256) values ('${ORG_A}', '${FUND_A}', '${M.bob}', 'x', '1', 'p', '${HASH}')`));
+      await expectDenied(db.query(`insert into expenses (org_id, fund_id, requester_id, concept, amount_units, payout_address, receipt_path) values ('${ORG_A}', '${FUND_A}', '${M.bob}', 'x', '1', 'p', 'a/b/c.pdf')`));
+      await expectDenied(db.query(`insert into expenses (org_id, fund_id, requester_id, concept, amount_units, payout_address, ai_status) values ('${ORG_A}', '${FUND_A}', '${M.bob}', 'x', '1', 'p', 'ok')`));
+    });
+  });
+  it("the server (service role) can record it, and the requester still edits the other fields", async () => {
+    await asServer(() => db.exec(`update expenses set receipt_sha256 = '${HASH}', receipt_path = '${ORG_A}/${EXP_BOB}/r.pdf', ai_status = 'manual' where id = '${EXP_BOB}'`));
+    expect((await db.query<{ receipt_sha256: string }>(`select receipt_sha256 from expenses where id = '${EXP_BOB}'`)).rows[0].receipt_sha256).toBe(HASH);
+    await as(as_(U.bob), async () => {
+      expect((await db.query(`update expenses set concept = 'Venue v3', category = 'venue' where id = '${EXP_BOB}' returning id`)).rows).toHaveLength(1);
+    });
+    await asServer(() => db.exec(`update expenses set receipt_sha256 = null, receipt_path = null, ai_status = 'pendiente', concept = 'Venue', category = null where id = '${EXP_BOB}'`));
   });
 });
 
@@ -440,8 +467,11 @@ describe("incomes: the sync cannot be duplicated and chain facts are frozen", ()
 
 describe("receipts bucket (private, org_id/expense_id/file)", () => {
   const list = (uid: string) => as(as_(uid), async () => (await db.query<{ name: string }>(`select name from storage.objects where bucket_id = 'receipts' order by name`)).rows.map((r) => r.name));
-  it("the bucket is private", async () => {
-    expect((await db.query<{ public: boolean }>(`select public from storage.buckets where id = 'receipts'`)).rows[0].public).toBe(false);
+  it("the bucket is private, capped at 5 MB and limited to JPG, PNG and PDF", async () => {
+    const b = (await db.query<{ public: boolean; file_size_limit: string; allowed_mime_types: string[] }>(`select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'receipts'`)).rows[0];
+    expect(b.public).toBe(false);
+    expect(Number(b.file_size_limit)).toBe(5 * 1024 * 1024);
+    expect([...b.allowed_mime_types].sort()).toEqual(["application/pdf", "image/jpeg", "image/png"]);
   });
   it("a solicitante reads only their own receipts", async () => {
     expect(await list(U.bob)).toEqual([`${ORG_A}/${EXP_BOB}/bob.pdf`]);
@@ -465,7 +495,23 @@ describe("receipts bucket (private, org_id/expense_id/file)", () => {
     await expectDenied(ins(U.dave, `${ORG_A}/${EXP_BOB}/x.png`));
     await expectDenied(ins(U.bob, `not-a-valid-path.png`));
     await expectDenied(ins(U.bob, `${ORG_A}/${EXP_BOB}/x.png`.replace(ORG_A, ORG_B)));
-    await ins(U.alice, `${ORG_A}/${EXP_BOBBY}/by-admin.png`);
+    await ins(U.alice, `${ORG_A}/${EXP_BOB}/by-admin.png`);
+  });
+  it("a receipt cannot be attached to an expense that is no longer pending or already has one", async () => {
+    const T1 = "50000000-0000-4000-8000-0000000000c1", T2 = "50000000-0000-4000-8000-0000000000c2", T3 = "50000000-0000-4000-8000-0000000000c3";
+    const ins = (uid: string, p: string) => as(as_(uid), () => db.query(`insert into storage.objects (bucket_id, name) values ('receipts', '${p}')`));
+    await asServer(() => db.exec(`
+      insert into expenses (id, org_id, fund_id, requester_id, concept, amount_units, payout_address, status) values
+        ('${T1}','${ORG_A}','${FUND_A}','${M.bob}','tmp pending','1','p','solicitado'),
+        ('${T2}','${ORG_A}','${FUND_A}','${M.bob}','tmp rejected','1','p','rechazado'),
+        ('${T3}','${ORG_A}','${FUND_A}','${M.bob}','tmp with receipt','1','p','solicitado');
+      update expenses set receipt_sha256 = '${"c".repeat(64)}', receipt_path = 'x', ai_status = 'manual' where id = '${T3}';`));
+    await ins(U.bob, `${ORG_A}/${T1}/ok.png`);                       // pending and without receipt: allowed
+    await expectDenied(ins(U.bob, `${ORG_A}/${T2}/late.png`));       // rejected: no
+    await expectDenied(ins(U.bob, `${ORG_A}/${T3}/again.png`));      // already has a receipt: no
+    await expectDenied(ins(U.alice, `${ORG_A}/${T2}/late.png`));     // not even an admin
+    await asServer(() => db.exec(`delete from expenses where id in ('${T1}','${T2}','${T3}')`));
+    await db.exec(`delete from storage.objects where name like '${ORG_A}/${T1}/%'`);
   });
   it("nobody can overwrite or delete receipts through the API", async () => {
     await as(as_(U.alice), async () => {

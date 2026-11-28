@@ -42,6 +42,17 @@ describe("chain import boundary (ESLint)", () => {
     expect(await messages("scripts/x.ts", `import { Connection } from "@solana/web3.js";`)).toEqual([]);
   }, 30_000);
 
+  it("src/ai can never import code that moves money (rule: AI only suggests)", async () => {
+    for (const code of [
+      `import { getChainSigner } from "@/chain/registry";`,
+      `import { x } from "@/chain/port";`,
+      `import { verifyAndMarkPaid } from "@/server/verifyPayment";`,
+      `import { createSupabaseServer } from "@/lib/supabase/server";`,
+      `import { Connection } from "@solana/web3.js";`,
+    ]) expect((await messages("src/ai/anything.ts", code)).length, code).toBeGreaterThan(0);
+    expect(await messages("src/ai/receiptReader.ts", `import type { ReceiptFields } from "@/domain/receiptFields"; import { z } from "zod";`)).toEqual([]);
+  }, 30_000);
+
   it("does not flag unrelated imports", async () => {
     expect(await messages("src/app/x.ts", `import { z } from "zod"; import fs from "node:fs";`)).toEqual([]);
   }, 30_000);

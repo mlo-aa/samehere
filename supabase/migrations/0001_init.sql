@@ -120,6 +120,7 @@ create index on public.expenses (org_id, status);
 create index on public.expenses (fund_id);
 create index on public.incomes (org_id, fund_id);
 create index on public.events (org_id, created_at);
+create unique index proposals_execute_signature_key on public.proposals (execute_signature) where execute_signature is not null;
 
 -- ---------------------------------------------------------------- helpers (security definer: they read members without recursing into its RLS)
 create function public.member_role(_org uuid) returns text
@@ -267,6 +268,10 @@ begin
     if (new.org_id, new.requester_id, new.fund_id) is distinct from (old.org_id, old.requester_id, old.fund_id) then
       raise exception 'org, fund and requester of an expense cannot change';
     end if;
+    -- The receipt hash is computed by the server from the stored bytes; a client must not be able to write it.
+    if (new.receipt_path, new.receipt_sha256, new.ai_status) is distinct from (old.receipt_path, old.receipt_sha256, old.ai_status) then
+      raise exception 'receipt_path, receipt_sha256 and ai_status are set only by the server';
+    end if;
   end if;
   return new;
 end $$;
@@ -353,6 +358,7 @@ create policy expenses_insert on public.expenses for insert to authenticated wit
   public.member_role(org_id) in ('admin','solicitante')
   and requester_id = public.my_member_id(org_id)
   and status = 'solicitado'
+  and receipt_path is null and receipt_sha256 is null and ai_status = 'pendiente'
   and exists (select 1 from public.funds f where f.id = fund_id and f.org_id = expenses.org_id)
 );
 create policy expenses_admin_update on public.expenses for update to authenticated
@@ -380,8 +386,10 @@ create policy events_select on public.events for select to authenticated using (
 create policy events_insert on public.events for insert to authenticated with check (public.is_member(org_id));
 
 -- ---------------------------------------------------------------- storage: private bucket `receipts`, paths org_id/expense_id/file
-insert into storage.buckets (id, name, public) values ('receipts', 'receipts', false)
-  on conflict (id) do update set public = false;
+insert into storage.buckets (id, name, public, file_size_limit, allowed_mime_types)
+  values ('receipts', 'receipts', false, 5242880, array['image/jpeg','image/png','application/pdf'])
+  on conflict (id) do update set public = false, file_size_limit = 5242880,
+    allowed_mime_types = array['image/jpeg','image/png','application/pdf'];
 
 create policy receipts_insert on storage.objects for insert to authenticated with check (
   bucket_id = 'receipts'
@@ -389,6 +397,7 @@ create policy receipts_insert on storage.objects for insert to authenticated wit
   and exists (
     select 1 from public.expenses e
     where e.id = public.receipt_expense(name) and e.org_id = public.receipt_org(name)
+      and e.status = 'solicitado' and e.receipt_sha256 is null          -- only a pending request without a receipt
       and (public.is_admin(e.org_id) or e.requester_id = public.my_member_id(e.org_id))
   )
 );
