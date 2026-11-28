@@ -1,6 +1,7 @@
 import * as multisig from "@sqds/multisig";
 import { Connection, PublicKey, type ParsedTransactionWithMeta } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
+import nacl from "tweetnacl";
 import type {
   ChainReader, IncomingTransfer, PaymentRequest, ProposalRef, ProposalState, TreasuryConfig, TreasuryRef, Units, VerifiedPayment,
 } from "../port";
@@ -32,6 +33,15 @@ export class SolanaReader implements ChainReader {
     }
   }
 
+  async verifyMessageSignature(address: string, message: Uint8Array, signature: Uint8Array): Promise<boolean> {
+    try {
+      if (signature.length !== nacl.sign.signatureLength) return false;
+      return nacl.sign.detached.verify(message, signature, new PublicKey(address).toBytes());
+    } catch {
+      return false;
+    }
+  }
+
   explorerUrl(kind: "tx" | "address", value: string): string {
     const q = this.cluster === "mainnet-beta" ? "" : `?cluster=${this.cluster}`;
     return `https://explorer.solana.com/${kind}/${value}${q}`;
@@ -56,9 +66,9 @@ export class SolanaReader implements ChainReader {
     }
   }
 
-  async listIncomingTransfers(t: TreasuryRef, opts: { untilSignature?: string; limit?: number } = {}): Promise<IncomingTransfer[]> {
+  async listIncomingTransfers(t: TreasuryRef, opts: { untilSignature?: string; beforeSignature?: string; limit?: number } = {}): Promise<IncomingTransfer[]> {
     const vaultAta = this.vaultAta(t);
-    const sigs = await withRetry(() => this.connection.getSignaturesForAddress(vaultAta, { until: opts.untilSignature, limit: opts.limit }, "confirmed"));
+    const sigs = await withRetry(() => this.connection.getSignaturesForAddress(vaultAta, { until: opts.untilSignature, before: opts.beforeSignature, limit: opts.limit }, "confirmed"));
     const out: IncomingTransfer[] = [];
     for (const s of sigs) {
       if (s.err) continue;

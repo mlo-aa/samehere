@@ -64,18 +64,19 @@ beforeAll(async () => {
     alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
   `);
   await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations/0001_init.sql"), "utf8"));
+  await db.query(`select set_config('request.jwt.claim.role', 'service_role', false)`);
   await db.exec(`
     insert into auth.users (id, email) values
       ('${U.alice}','alice@a.test'),('${U.bob}','bob@a.test'),('${U.carol}','carol@a.test'),('${U.dave}','dave@b.test'),('${U.eve}','eve@x.test'),('${U.bobby}','bobby@a.test');
     insert into organizations (id, name, multisig_ref, treasury_address, asset, threshold, created_by) values
       ('${ORG_A}','Org A','msA','vaultA','{"code":"USDC","id":"mint","decimals":6}',2,'${U.alice}'),
       ('${ORG_B}','Org B','msB','vaultB','{"code":"USDC","id":"mint","decimals":6}',2,'${U.dave}');
-    insert into members (id, org_id, user_id, display_name, role, wallet) values
-      ('${M.alice}','${ORG_A}','${U.alice}','Alice','admin','walletA'),
-      ('${M.bob}','${ORG_A}','${U.bob}','Bob','solicitante',null),
-      ('${M.bobby}','${ORG_A}','${U.bobby}','Bobby','solicitante',null),
-      ('${M.carol}','${ORG_A}','${U.carol}','Carol','lector',null),
-      ('${M.dave}','${ORG_B}','${U.dave}','Dave','admin','walletD');
+    insert into members (id, org_id, user_id, display_name, role, wallet, wallet_verified_at) values
+      ('${M.alice}','${ORG_A}','${U.alice}','Alice','admin','walletA', now()),
+      ('${M.bob}','${ORG_A}','${U.bob}','Bob','solicitante',null,null),
+      ('${M.bobby}','${ORG_A}','${U.bobby}','Bobby','solicitante',null,null),
+      ('${M.carol}','${ORG_A}','${U.carol}','Carol','lector',null,null),
+      ('${M.dave}','${ORG_B}','${U.dave}','Dave','admin','walletD', now());
     insert into funds (id, org_id, name) values ('${FUND_A}','${ORG_A}','Fund A'),('${FUND_B}','${ORG_B}','Fund B');
     insert into incomes (id, org_id, fund_id, chain_signature, amount_units) values
       ('${INC_A}','${ORG_A}',null,'sigA','3000000000'),('${INC_B}','${ORG_B}',null,'sigB','500');
@@ -90,6 +91,7 @@ beforeAll(async () => {
     insert into storage.objects (bucket_id, name) values
       ('receipts','${ORG_A}/${EXP_BOB}/bob.pdf'),('receipts','${ORG_A}/${EXP_BOBBY}/bobby.pdf'),('receipts','${ORG_B}/${EXP_DAVE}/dave.pdf');
   `);
+  await db.query(`select set_config('request.jwt.claim.role', '', false)`);
 });
 afterAll(async () => { await db.close(); });
 
@@ -277,39 +279,162 @@ describe("events are append-only", () => {
   });
 });
 
-describe("create_organization()", () => {
-  const call = (uid: string | undefined, role: Who["role"] = "authenticated") =>
-    as({ uid, role }, async () => (await db.query<{ id: string }>(
-      `select public.create_organization('Org C','solana','msC','vaultC','{"code":"USDC","id":"m","decimals":6}'::jsonb,2,'Zed','walletZ') as id`,
+const asServer = <T,>(fn: () => Promise<T>) => as({ role: "service_role" }, fn);
+const ASSET = `'{"code":"USDC","id":"m","decimals":6}'::jsonb`;
+
+describe("create_organization() and claim_admin() are server-only", () => {
+  const create = (uid: string, multisig = "msC") =>
+    asServer(async () => (await db.query<{ id: string }>(
+      `select public.create_organization('${uid}','Org C','solana','${multisig}','vaultC',${ASSET},2,'Zed','walletZ') as id`,
     )).rows[0].id);
 
-  it("creates the org and its first admin, readable by the creator only", async () => {
-    const id = await call(U.eve);
+  it("the server creates the org and its first admin, with a proven wallet; only the creator can read it", async () => {
+    const id = await create(U.eve);
     const seen = await as(as_(U.eve), async () => ({
       org: (await db.query<{ created_by: string }>(`select created_by from organizations where id = '${id}'`)).rows,
-      me: (await db.query<{ role: string; wallet: string }>(`select role, wallet from members where org_id = '${id}'`)).rows,
+      me: (await db.query<{ role: string; wallet: string; verified: boolean }>(`select role, wallet, wallet_verified_at is not null as verified from members where org_id = '${id}'`)).rows,
       events: (await db.query(`select * from events where org_id = '${id}'`)).rows,
     }));
     expect(seen.org).toEqual([{ created_by: U.eve }]);
-    expect(seen.me).toEqual([{ role: "admin", wallet: "walletZ" }]);
+    expect(seen.me).toEqual([{ role: "admin", wallet: "walletZ", verified: true }]);
     expect(seen.events).toHaveLength(1);
     expect(await as(as_(U.dave), async () => (await db.query(`select * from organizations where id = '${id}'`)).rows.length)).toBe(0);
   });
-  it("refuses anonymous callers", async () => {
-    await expectDenied(call(undefined, "anon"));
+
+  it("a signed-in user CANNOT call these functions directly, so nobody can skip the chain and signature checks", async () => {
+    await as(as_(U.eve), async () => {
+      await expectDenied(db.query(`select public.create_organization('${U.eve}','x','solana','msX','v',${ASSET},2,'E','w')`));
+      await expectDenied(db.query(`select public.claim_admin('${U.eve}','${ORG_A}','E','w')`));
+      await expectDenied(db.query(`select * from public.issue_wallet_nonce('${U.eve}','w','p')`));
+      await expectDenied(db.query(`select * from public.consume_wallet_nonce('${U.eve}','w','n','p')`));
+    });
+    await as({ role: "anon" }, async () => {
+      await expectDenied(db.query(`select public.create_organization('${U.eve}','x','solana','msX','v',${ASSET},2,'E','w')`));
+    });
   });
+
   it("clients cannot insert organizations or their first member directly", async () => {
     await as(as_(U.eve), async () => {
       await expectDenied(db.query(`insert into organizations (name, multisig_ref, treasury_address, asset, created_by) values ('x','m','v','{}', '${U.eve}')`));
     });
   });
+
   it("one multisig cannot back two organizations", async () => {
-    await as(as_(U.eve), () => expectDenied(db.query(
-      `select public.create_organization('Dup','solana','msA','x','{"code":"USDC","id":"m","decimals":6}'::jsonb,2,'Eve','w')`,
-    )));
+    await expectDenied(create(U.eve, "msA"));
   });
-  it("an admin must have a wallet", async () => {
+
+  it("an admin always has a wallet whose ownership was proven", async () => {
     await expectDenied(db.query(`insert into members (org_id, user_id, display_name, role) values ('${ORG_B}', '${U.carol}', 'x', 'admin')`));
+    await expectDenied(db.query(`insert into members (org_id, user_id, display_name, role, wallet) values ('${ORG_B}', '${U.carol}', 'x', 'admin', 'w')`));
+  });
+
+  it("claim_admin upgrades an existing member and records the proof time", async () => {
+    await asServer(() => db.query(`select public.claim_admin('${U.carol}','${ORG_A}','Carol','walletCarol')`));
+    const row = (await db.query<{ role: string; wallet: string; v: boolean }>(`select role, wallet, wallet_verified_at is not null as v from members where id = '${M.carol}'`)).rows[0];
+    expect(row).toEqual({ role: "admin", wallet: "walletCarol", v: true });
+    await asServer(() => db.exec(`update members set role = 'lector', wallet = null, wallet_verified_at = null where id = '${M.carol}'`));
+  });
+
+  it("claim_admin inserts a new admin for a user that is not a member yet, and a wallet maps to one member only", async () => {
+    await asServer(() => db.query(`select public.claim_admin('${U.eve}','${ORG_B}','Eve','walletEve')`));
+    expect((await db.query(`select 1 from members where org_id = '${ORG_B}' and user_id = '${U.eve}' and role = 'admin'`)).rows).toHaveLength(1);
+    await expectDenied(asServer(() => db.query(`select public.claim_admin('${U.alice}','${ORG_B}','Alice','walletEve')`)));
+    await asServer(() => db.exec(`delete from members where org_id = '${ORG_B}' and user_id = '${U.eve}'`));
+  });
+});
+
+describe("admins cannot mint or edit admins from the client", () => {
+  it("an admin cannot insert an admin, promote a member, edit an admin or remove one", async () => {
+    await as(as_(U.alice), async () => {
+      await expectDenied(db.query(`insert into members (org_id, user_id, display_name, role, wallet, wallet_verified_at) values ('${ORG_A}', '${U.eve}', 'E', 'admin', 'w', now())`));
+      await expectDenied(db.query(`insert into members (org_id, user_id, display_name, role, wallet) values ('${ORG_A}', '${U.eve}', 'E', 'admin', 'w')`));
+      await expectDenied(db.query(`update members set role = 'admin' where id = '${M.bob}'`));
+      expect((await db.query(`update members set display_name = 'Alice 2' where id = '${M.alice}' returning id`)).rows).toHaveLength(0);
+      expect((await db.query(`delete from members where id = '${M.alice}' returning id`)).rows).toHaveLength(0);
+    });
+  });
+  it("an admin manages non-admin members, but cannot fake a wallet proof", async () => {
+    await as(as_(U.alice), async () => {
+      expect((await db.query(`insert into members (org_id, user_id, display_name, role) values ('${ORG_A}', '${U.eve}', 'Eve', 'lector') returning id`)).rows).toHaveLength(1);
+      await expectDenied(db.query(`update members set wallet_verified_at = now() where user_id = '${U.eve}' and org_id = '${ORG_A}'`));
+      expect((await db.query(`delete from members where user_id = '${U.eve}' and org_id = '${ORG_A}' returning id`)).rows).toHaveLength(1);
+    });
+  });
+});
+
+describe("wallet nonces (one use, short expiry, bound to user + wallet + purpose)", () => {
+  const issue = (uid: string, wallet = "walletX", purpose = "register-organization", ttl?: number) =>
+    asServer(async () => (await db.query<{ nonce: string; issued_at: string; expires_at: string }>(
+      `select * from public.issue_wallet_nonce('${uid}','${wallet}','${purpose}'${ttl !== undefined ? `, ${ttl}` : ""})`,
+    )).rows[0]);
+  const consume = (uid: string, wallet: string, nonce: string, purpose = "register-organization") =>
+    asServer(async () => (await db.query(`select * from public.consume_wallet_nonce('${uid}','${wallet}','${nonce}','${purpose}')`)).rows);
+
+  it("issues an unguessable nonce that expires in minutes, not hours", async () => {
+    const a = await issue(U.eve);
+    const b = await issue(U.eve);
+    expect(a.nonce).toMatch(/^[0-9a-f]{64}$/);
+    expect(a.nonce).not.toBe(b.nonce);
+    const ttl = (new Date(a.expires_at).getTime() - new Date(a.issued_at).getTime()) / 1000;
+    expect(ttl).toBe(300);
+  });
+  it("a valid nonce is accepted ONCE; reusing it fails", async () => {
+    const { nonce } = await issue(U.eve);
+    expect(await consume(U.eve, "walletX", nonce)).toHaveLength(1);
+    expect(await consume(U.eve, "walletX", nonce)).toHaveLength(0);
+  });
+  it("two concurrent uses of the same nonce: exactly one wins", async () => {
+    const { nonce } = await issue(U.eve);
+    const results = await Promise.all([consume(U.eve, "walletX", nonce), consume(U.eve, "walletX", nonce), consume(U.eve, "walletX", nonce)]);
+    expect(results.filter((r) => r.length === 1)).toHaveLength(1);
+  });
+  it("an expired nonce fails", async () => {
+    const { nonce } = await issue(U.eve);
+    await db.exec(`update wallet_nonces set expires_at = now() - interval '1 second' where nonce = '${nonce}'`);
+    expect(await consume(U.eve, "walletX", nonce)).toHaveLength(0);
+  });
+  it("a nonce is useless for another user, another wallet, another purpose, or when invented", async () => {
+    const { nonce } = await issue(U.eve);
+    expect(await consume(U.dave, "walletX", nonce)).toHaveLength(0);
+    expect(await consume(U.eve, "walletOther", nonce)).toHaveLength(0);
+    expect(await consume(U.eve, "walletX", nonce, "claim-admin")).toHaveLength(0);
+    expect(await consume(U.eve, "walletX", "0".repeat(64))).toHaveLength(0);
+    expect(await consume(U.eve, "walletX", nonce)).toHaveLength(1); // still valid for the right caller
+  });
+  it("limits pending challenges per user", async () => {
+    for (let i = 0; i < 25; i++) await db.exec(`delete from wallet_nonces where user_id = '${U.bobby}'`);
+    for (let i = 0; i < 20; i++) await issue(U.bobby);
+    await expectDenied(issue(U.bobby));
+    await db.exec(`delete from wallet_nonces where user_id = '${U.bobby}'`);
+  });
+  it("clients cannot read or write the nonce table", async () => {
+    for (const sql of [`select * from wallet_nonces`, `insert into wallet_nonces (nonce, user_id, wallet, purpose, expires_at) values ('n','${U.eve}','w','p', now())`, `update wallet_nonces set consumed_at = null`]) {
+      await as(as_(U.eve), () => expectDenied(db.query(sql)));
+      await as({ role: "anon" }, () => expectDenied(db.query(sql)));
+    }
+  });
+});
+
+describe("incomes: the sync cannot be duplicated and chain facts are frozen", () => {
+  it("the same signature cannot be stored twice for an org, and ON CONFLICT DO NOTHING makes the sync idempotent", async () => {
+    await asServer(async () => {
+      await db.query(`insert into incomes (org_id, chain_signature, amount_units, block_time) values ('${ORG_A}','sigDup','10', now())`);
+      await expectDenied(db.query(`insert into incomes (org_id, chain_signature, amount_units) values ('${ORG_A}','sigDup','10')`));
+      const again = await db.query(`insert into incomes (org_id, chain_signature, amount_units) values ('${ORG_A}','sigDup','10') on conflict (org_id, chain_signature) do nothing returning id`);
+      expect(again.rows).toHaveLength(0);
+      await db.query(`insert into incomes (org_id, chain_signature, amount_units) values ('${ORG_B}','sigDup','10')`); // same signature, other org is fine
+    });
+    expect((await db.query<{ n: number }>(`select count(*)::int as n from incomes where chain_signature = 'sigDup'`)).rows[0].n).toBe(2);
+    await db.exec(`delete from incomes where chain_signature = 'sigDup'`);
+  });
+  it("an admin assigns an income with a payer label but cannot move its block time or amount", async () => {
+    await as(as_(U.alice), async () => {
+      const r = await db.query<{ payer_label: string; assigned_at: string | null }>(`update incomes set fund_id = '${FUND_A}', payer_label = 'BAF' where id = '${INC_A}' returning payer_label, assigned_at`);
+      expect(r.rows[0].payer_label).toBe("BAF");
+      expect(r.rows[0].assigned_at).not.toBeNull();
+      await expectDenied(db.query(`update incomes set block_time = now() where id = '${INC_A}'`));
+    });
+    await asServer(() => db.exec(`update incomes set fund_id = null, assigned_at = null, payer_label = null where id = '${INC_A}'`));
   });
 });
 

@@ -6,6 +6,7 @@ import { getChainReader, getChainSigner } from "@/chain/registry";
 import type { TreasuryRef } from "@/chain/port";
 import { ConnectWalletButton, SolanaWalletProvider, useWalletPort } from "@/chain/solana/wallet";
 import { SOLANA_RPC_URL } from "@/lib/supabase/env";
+import { proveWallet } from "@/lib/walletProof.client";
 
 const CONFIG = { solana: { rpcUrl: SOLANA_RPC_URL, cluster: "devnet" as const } };
 
@@ -33,12 +34,14 @@ function Form({ defaultMint }: { defaultMint: string }) {
     : "";
 
   async function register(ref: { multisigRef: string }) {
+    setStep("Approve in Phantom: sign a message to prove this wallet is yours (no funds move)...");
+    const proof = await proveWallet(wallet!, "register-organization");
     setStep("Checking the multisig on-chain...");
-    // The multisig can take a few seconds to be readable right after creation.
+    // The multisig can take a few seconds to be readable right after creation; the server does not burn the proof in that case.
     for (let attempt = 0; attempt < 6; attempt++) {
       const res = await fetch("/api/orgs", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name, displayName, multisigRef: ref.multisigRef, wallet: wallet!.address, asset: { code: "USDC", id: mint.trim(), decimals: 6 } }),
+        body: JSON.stringify({ name, displayName, multisigRef: ref.multisigRef, wallet: wallet!.address, asset: { code: "USDC", id: mint.trim(), decimals: 6 }, proof }),
       });
       const body = (await res.json()) as { id?: string; error?: string; code?: string };
       if (res.ok && body.id) return router.push(`/orgs/${body.id}`);

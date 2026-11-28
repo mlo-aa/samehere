@@ -97,8 +97,7 @@ Suposiciones que conviene que confirmes:
 - "El solicitante solo ve los suyos más los de su fondo en modo lectura" es ambiguo. Implementé: el solicitante ve SOLO sus propios gastos, y puede leer los fondos (nombre y descripción). Si querías que vea también los gastos de los fondos donde tiene gastos, es un cambio de una política.
 - Cambiar el voto (aprobar y luego rechazar) queda para C5.
 
-Seguridad, a resolver más adelante:
-- La wallet que declara el cliente se compara con los miembros de la cadena, pero NO se prueba que el usuario controle esa wallet (falta firmar un mensaje). Un miembro de la multisig podría registrarse con la wallet de otro miembro. No pone dinero en riesgo (todo pago exige firmas on-chain), pero sí afecta quién queda como admin en la app. El puerto no tiene `signMessage` todavía; se agrega antes de C5.
+Seguridad: el hueco de la prueba de control de wallet quedó CERRADO en C2b (ver abajo). Nota: `create_organization()` ya no recibe la sesión del usuario sino `_user`, y solo el `service_role` puede ejecutarla.
 
 NO verificado (requiere tu Supabase y Phantom):
 - La migración corre sobre Postgres real de Supabase: probada solo en PGlite con stubs. Los nombres de funciones de Supabase que uso (`auth.uid()`, `auth.role()`, `storage.buckets`, `storage.objects`) son los estándar, pero no los ejercité allí.
@@ -110,3 +109,25 @@ Pasos para cerrar C2 (tuyos):
 2. En Vercel, agregar `NEXT_PUBLIC_DEFAULT_ASSET_MINT=FufaVaffveFVweH5P32PJrVqDXvEbYKemPct7cq1aWpF` (el mint de C0) y, si tenés uno, `NEXT_PUBLIC_SOLANA_RPC_URL`. Redeploy.
 3. Entrar a /login con tu correo, abrir el enlace, ir a "Create an organization", conectar Phantom (devnet, con ~0.05 SOL), poner dos wallets más, y crear.
 4. Comprobar que `/orgs/<id>` muestra "2 of 3" y el enlace del explorador con 3 miembros.
+
+## C2b · Prueba de control de wallet: ENTREGADO
+El hueco: en C2 el servidor comparaba la wallet declarada por el cliente con los miembros de la multisig, pero no probaba que el usuario la controlara. Al revisarlo encontré además uno peor, que corregí aquí: `create_organization()` era ejecutable por cualquier usuario autenticado directamente contra la API de Supabase con su propia sesión, así que la verificación de cadena de `/api/orgs` se podía saltear llamando a la función a mano.
+
+Qué hace ahora (todo en `supabase/migrations/0001_init.sql` y `src/server/walletProof.ts`):
+- Desafío de un solo uso: `POST /api/wallet/challenge` emite un nonce aleatorio de 64 hex que vence a los 5 minutos, atado a usuario + wallet + propósito (`register-organization` o `claim-admin`). Máximo 20 pendientes por usuario. La tabla `wallet_nonces` no es legible ni escribible por clientes.
+- Mensaje firmado: incluye dominio, wallet, nonce, propósito, emisión y vencimiento, y aclara que no mueve fondos. El servidor lo reconstruye con sus propios registros; el cliente nunca lo envía.
+- Verificación: el servidor quema el nonce con una única sentencia atómica (de N usos concurrentes gana exactamente uno) y verifica la firma ed25519 con `ChainReader.verifyMessageSignature` (tweetnacl en Solana). Un intento fallido también quema el nonce.
+- Sin prueba válida no hay admin: `members` exige `wallet_verified_at` para `role = 'admin'` (constraint), y esa columna solo la fija el servidor (trigger). Las funciones `create_organization`, `claim_admin`, `issue_wallet_nonce` y `consume_wallet_nonce` son solo del `service_role`, y los admins ya no pueden crear, promover, editar ni borrar admins desde el cliente (políticas de `members`).
+- Orden en `POST /api/orgs`: primero lectura de la cadena (miembros, umbral y bóveda salen de la cadena), después la prueba de firma. Si la multisig todavía no se puede leer, el nonce no se quema y el cliente reintenta con el mismo.
+- Nuevo flujo "Join as admin" (`/orgs/join`, `POST /api/orgs/claim-admin`): los otros miembros de la multisig se hacen admin con el mismo mecanismo (wallet en la multisig on-chain + firma).
+- Verificación contra la cadena en cada acción sensible: `assertOnChainAdmin` relee los miembros de la multisig en cada acción de administración y falla cerrado si la cadena no se puede leer o si la wallet ya no es miembro, aunque la base diga admin.
+
+Pruebas pedidas (todas pasan): nonce reutilizado, nonce vencido, firma de otra wallet y wallet que está en la multisig pero no firmó, tanto a nivel lógica (`walletProof.test.ts`, con reloj inyectado) como en la base (`rls.test.ts`: reuso, vencimiento, otro usuario/wallet/propósito, concurrencia, tope de pendientes, clientes sin acceso a la tabla). Además: dominio alterado, mensaje distinto, firma vacía, 4 envíos concurrentes de la misma prueba. Verificación por mutación: quitar la marca de "usado" rompe 2 pruebas; quitar el vencimiento rompe 1.
+En la red real (devnet) pasaron los contratos nuevos del puerto: firma de mensaje de la wallet correcta, rechazo de la firma de otra wallet miembro de la misma tesorería, y de mensaje distinto o basura.
+
+Cambios sobre el puerto: `WalletPort.signMessage`, `ChainReader.verifyMessageSignature`, y `listIncomingTransfers({ beforeSignature })` (paginar hacia atrás; lo usa C3).
+
+Límites conocidos:
+- La prueba confirma control de la wallet en el momento del registro. Si más adelante alguien cambia de wallet, hay que repetir la prueba (no hay sesión de wallet persistente).
+- El dominio firmado sale de `x-forwarded-host` o del host de la petición; en Vercel lo fija la plataforma.
+- Sin Supabase real no pude ejecutar el flujo completo (migración, rutas y Phantom): sigue pendiente tu paso de aplicar la migración (ahora actualizada: si ya aplicaste la anterior, hay que reaplicarla en un proyecto limpio o borrar las tablas, porque cambió el esquema).

@@ -1,0 +1,25 @@
+import { NextResponse } from "next/server";
+import { getChainReader } from "@/chain/registry";
+import { SOLANA_RPC_URL } from "@/lib/supabase/env";
+import { ChainUnavailableError, ForbiddenError } from "./auth";
+import { OrgVerificationError } from "./orgs";
+import { WalletProofError } from "./walletProof";
+
+
+export const solanaReader = () => getChainReader("solana", { solana: { rpcUrl: SOLANA_RPC_URL, cluster: "devnet" } });
+
+/** The domain the wallet is asked to sign for: the host this server is actually serving. */
+export function requestDomain(request: Request): string {
+  return request.headers.get("x-forwarded-host") ?? new URL(request.url).host;
+}
+
+export function errorResponse(e: unknown): NextResponse {
+  if (e instanceof WalletProofError) return NextResponse.json({ error: e.message, code: e.code }, { status: e.code === "invalid_input" ? 422 : 401 });
+  if (e instanceof OrgVerificationError) {
+    const status = e.code === "not_a_member" ? 403 : e.code === "not_found" ? 404 : 422;
+    return NextResponse.json({ error: e.message, code: e.code }, { status });
+  }
+  if (e instanceof ForbiddenError) return NextResponse.json({ error: e.message, code: "forbidden" }, { status: 403 });
+  if (e instanceof ChainUnavailableError) return NextResponse.json({ error: e.message, code: "chain_unavailable" }, { status: 502 });
+  return NextResponse.json({ error: "Something went wrong" }, { status: 500 });
+}

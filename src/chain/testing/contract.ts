@@ -93,6 +93,34 @@ export function runChainContract(label: string, makeHarness: () => Promise<Contr
       }, T);
     });
 
+    describe("proof of wallet control (message signatures)", () => {
+      const msg = new TextEncoder().encode("SameHere wants you to prove you control this wallet. Nonce: abc123");
+
+      it("accepts a signature made by the wallet that owns the address", async () => {
+        const h = await harness();
+        const w = await h.newWallet();
+        expect(await h.reader.verifyMessageSignature(w.address, msg, await w.signMessage(msg))).toBe(true);
+      }, T * 2);
+
+      it("rejects a signature of another wallet, even one that is a member of the same treasury", async () => {
+        const { h, wallets } = await setup(null);
+        const sigByB = await wallets[1].signMessage(msg);
+        expect(await h.reader.verifyMessageSignature(wallets[0].address, msg, sigByB)).toBe(false);
+        expect(await h.reader.verifyMessageSignature(wallets[1].address, msg, sigByB)).toBe(true);
+      }, T * 2);
+
+      it("rejects a signature over a different message and garbage, without throwing", async () => {
+        const h = await harness();
+        const w = await h.newWallet();
+        const sig = await w.signMessage(msg);
+        expect(await h.reader.verifyMessageSignature(w.address, new TextEncoder().encode("another message"), sig)).toBe(false);
+        for (const bad of [new Uint8Array(), new Uint8Array(64), new Uint8Array(3).fill(7)]) {
+          expect(await h.reader.verifyMessageSignature(w.address, msg, bad)).toBe(false);
+        }
+        expect(await h.reader.verifyMessageSignature("!!not-an-address!!", msg, sig)).toBe(false);
+      }, T * 2);
+    });
+
     describe("incoming transfers", () => {
       it("lists deposits newest first and updates the balance", async () => {
         const { h, t } = await setup(null);
@@ -113,6 +141,25 @@ export function runChainContract(label: string, makeHarness: () => Promise<Contr
         expect((await h.reader.listIncomingTransfers(t, { untilSignature: d1.signature })).map((x) => x.signature)).toEqual([d3.signature, d2.signature]);
         expect(await h.reader.listIncomingTransfers(t, { untilSignature: d3.signature })).toEqual([]);
       }, T * 3);
+
+      it("pages backwards with beforeSignature (exclusive) until the history is exhausted", async () => {
+        const { h, t } = await setup(null);
+        const d1 = await h.deposit(t, "1000000");
+        const d2 = await h.deposit(t, "2000000");
+        const d3 = await h.deposit(t, "3000000");
+        expect((await h.reader.listIncomingTransfers(t, { beforeSignature: d3.signature })).map((x) => x.signature)).toEqual([d2.signature, d1.signature]);
+        expect((await h.reader.listIncomingTransfers(t, { beforeSignature: d2.signature, limit: 1 })).map((x) => x.signature)).toEqual([d1.signature]);
+        expect(await h.reader.listIncomingTransfers(t, { beforeSignature: d1.signature })).toEqual([]);
+        const paged: string[] = [];
+        let before: string | undefined;
+        for (let i = 0; i < 5; i++) {
+          const page = await h.reader.listIncomingTransfers(t, { limit: 1, beforeSignature: before });
+          if (!page.length) break;
+          paged.push(page[0].signature);
+          before = page[0].signature;
+        }
+        expect(paged).toEqual([d3.signature, d2.signature, d1.signature]);
+      }, T * 5);
     });
 
     describe("proposals and votes", () => {

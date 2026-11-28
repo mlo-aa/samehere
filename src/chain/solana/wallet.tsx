@@ -26,12 +26,16 @@ export function ConnectWalletButton() {
 
 /** The connected wallet as a chain-agnostic WalletPort (null while disconnected). */
 export function useWalletPort(): WalletPort | null {
-  const { publicKey, signTransaction } = useWallet();
+  const { publicKey, signTransaction, signMessage } = useWallet();
   return useMemo(() => {
     if (!publicKey || !signTransaction) return null;
     return {
       address: publicKey.toBase58(),
       signTransaction: (tx: unknown) => signTransaction(tx as Transaction),
+      signMessage: async (message: Uint8Array) => {
+        if (!signMessage) throw new Error("This wallet cannot sign messages");
+        return signMessage(message);
+      },
     };
-  }, [publicKey, signTransaction]);
+  }, [publicKey, signTransaction, signMessage]);
 }

@@ -2,7 +2,7 @@ import type {
   AssetRef, ChainReader, ChainSigner, IncomingTransfer, PaymentRequest, ProposalRef, ProposalState,
   TreasuryConfig, TreasuryRef, Units, VerifiedPayment, WalletPort,
 } from "../port";
-import { assertPositiveUnits, assertTreasuryInput, isFakeAddress, nextId, rejectionCutoff, signWith } from "./common";
+import { assertPositiveUnits, assertTreasuryInput, fakeVerify, isFakeAddress, nextId, rejectionCutoff, signWith } from "./common";
 
 interface FakeProposal {
   to: string; amount: bigint; memo?: string;
@@ -36,6 +36,9 @@ export class FakeOnchainAdapter implements ChainReader, ChainSigner {
 
   // ---- ChainReader
   validateAddress = isFakeAddress;
+  async verifyMessageSignature(address: string, message: Uint8Array, signature: Uint8Array): Promise<boolean> {
+    return fakeVerify(address, message, signature);
+  }
   explorerUrl(kind: "tx" | "address", value: string) { return `https://fake-onchain.test/${kind}/${value}`; }
 
   async getTreasuryConfig(multisigRef: string): Promise<TreasuryConfig> {
@@ -46,8 +49,12 @@ export class FakeOnchainAdapter implements ChainReader, ChainSigner {
 
   async getTreasuryBalance(t: TreasuryRef): Promise<Units> { return this.get(t).balance.toString(); }
 
-  async listIncomingTransfers(t: TreasuryRef, opts: { untilSignature?: string; limit?: number } = {}): Promise<IncomingTransfer[]> {
+  async listIncomingTransfers(t: TreasuryRef, opts: { untilSignature?: string; beforeSignature?: string; limit?: number } = {}): Promise<IncomingTransfer[]> {
     let list = [...this.get(t).transfers]; // newest first
+    if (opts.beforeSignature) {
+      const b = list.findIndex((x) => x.signature === opts.beforeSignature);
+      if (b >= 0) list = list.slice(b + 1);
+    }
     if (opts.untilSignature) {
       const i = list.findIndex((x) => x.signature === opts.untilSignature);
       if (i >= 0) list = list.slice(0, i);

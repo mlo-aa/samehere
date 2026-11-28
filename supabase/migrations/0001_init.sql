@@ -22,9 +22,12 @@ create table public.members (
   display_name text not null,
   role text not null check (role in ('admin','solicitante','lector')),
   wallet text,                                -- required for admin
+  wallet_verified_at timestamptz,             -- set only by the server after a signed proof of wallet control
   unique (org_id, user_id),
-  constraint members_admin_has_wallet check (role <> 'admin' or wallet is not null)
+  -- An admin always has a wallet whose ownership was proven with a signature.
+  constraint members_admin_wallet_proven check (role <> 'admin' or (wallet is not null and wallet_verified_at is not null))
 );
+create unique index members_org_wallet_key on public.members (org_id, wallet) where wallet is not null;
 
 create table public.funds (
   id uuid primary key default gen_random_uuid(),
@@ -43,6 +46,7 @@ create table public.incomes (
   amount_units text not null check (amount_units ~ '^[0-9]+$'),
   from_address text,
   payer_label text,
+  block_time timestamptz,                     -- when the chain recorded the transfer
   detected_at timestamptz not null default now(),
   assigned_at timestamptz,
   unique (org_id, chain_signature)
@@ -85,6 +89,19 @@ create table public.signatures (               -- reserved for chains with off-c
   created_at timestamptz not null default now(),
   unique (proposal_id, signer)
 );
+
+-- One-time challenges to prove control of a wallet. No client can read or write this table: only the
+-- service-role functions below touch it.
+create table public.wallet_nonces (
+  nonce text primary key,
+  user_id uuid not null references auth.users(id) on delete cascade,
+  wallet text not null,
+  purpose text not null,
+  issued_at timestamptz not null default now(),
+  expires_at timestamptz not null,
+  consumed_at timestamptz
+);
+create index on public.wallet_nonces (user_id, expires_at);
 
 create table public.events (                   -- write-only audit log
   id bigint generated always as identity primary key,
@@ -135,25 +152,78 @@ begin
 exception when others then return null;
 end $$;
 
--- Org + first admin in one atomic step. Clients cannot insert into organizations/members directly.
+-- The functions below are callable ONLY with the service role. The Next.js server calls them after it has
+-- verified, against the chain and with a signed nonce, that the user controls a wallet that is a member
+-- of the multisig. Letting `authenticated` call them would let any user skip those checks.
+create function public.issue_wallet_nonce(_user uuid, _wallet text, _purpose text, _ttl_seconds int default 300)
+  returns table (nonce text, issued_at timestamptz, expires_at timestamptz)
+  language plpgsql security definer set search_path = '' as $$
+declare _n text := replace(gen_random_uuid()::text || gen_random_uuid()::text, '-', '');
+begin
+  if _user is null or coalesce(btrim(_wallet), '') = '' then raise exception 'user and wallet are required'; end if;
+  delete from public.wallet_nonces w where w.user_id = _user and (w.consumed_at is not null or w.expires_at < now() - interval '1 day');
+  if (select count(*) from public.wallet_nonces w where w.user_id = _user and w.consumed_at is null and w.expires_at > now()) >= 20 then
+    raise exception 'too many pending challenges' using errcode = '54000';
+  end if;
+  return query
+    insert into public.wallet_nonces (nonce, user_id, wallet, purpose, expires_at)
+    values (_n, _user, _wallet, _purpose, now() + make_interval(secs => _ttl_seconds))
+    returning wallet_nonces.nonce, wallet_nonces.issued_at, wallet_nonces.expires_at;
+end $$;
+
+-- One statement: it matches an unused, unexpired nonce of this user, wallet and purpose and burns it.
+create function public.consume_wallet_nonce(_user uuid, _wallet text, _nonce text, _purpose text)
+  returns table (issued_at timestamptz, expires_at timestamptz)
+  language sql security definer set search_path = '' as $$
+  update public.wallet_nonces w set consumed_at = now()
+  where w.nonce = _nonce and w.user_id = _user and w.wallet = _wallet and w.purpose = _purpose
+    and w.consumed_at is null and w.expires_at > now()
+  returning w.issued_at, w.expires_at
+$$;
+
+-- Org + first admin in one atomic step.
 create function public.create_organization(
-  _name text, _chain text, _multisig_ref text, _treasury_address text, _asset jsonb, _threshold int,
+  _user uuid, _name text, _chain text, _multisig_ref text, _treasury_address text, _asset jsonb, _threshold int,
   _display_name text, _wallet text
 ) returns uuid language plpgsql security definer set search_path = '' as $$
-declare _uid uuid := auth.uid(); _org uuid;
+declare _org uuid;
 begin
-  if _uid is null then raise exception 'not authenticated' using errcode = '28000'; end if;
+  if _user is null then raise exception 'user is required' using errcode = '28000'; end if;
   insert into public.organizations (name, chain, multisig_ref, treasury_address, asset, threshold, created_by)
-  values (_name, _chain, _multisig_ref, _treasury_address, _asset, _threshold, _uid)
+  values (_name, _chain, _multisig_ref, _treasury_address, _asset, _threshold, _user)
   returning id into _org;
-  insert into public.members (org_id, user_id, display_name, role, wallet)
-  values (_org, _uid, _display_name, 'admin', _wallet);
+  insert into public.members (org_id, user_id, display_name, role, wallet, wallet_verified_at)
+  values (_org, _user, _display_name, 'admin', _wallet, now());
   insert into public.events (org_id, actor, type, payload)
-  values (_org, _uid::text, 'organization.created', jsonb_build_object('multisig_ref', _multisig_ref));
+  values (_org, _user::text, 'organization.created', jsonb_build_object('multisig_ref', _multisig_ref));
   return _org;
 end $$;
-revoke all on function public.create_organization(text,text,text,text,jsonb,int,text,text) from public, anon;
-grant execute on function public.create_organization(text,text,text,text,jsonb,int,text,text) to authenticated;
+
+-- A multisig member who proved control of their wallet becomes (or is upgraded to) an admin of the org.
+create function public.claim_admin(_user uuid, _org uuid, _display_name text, _wallet text)
+  returns uuid language plpgsql security definer set search_path = '' as $$
+declare _id uuid;
+begin
+  if _user is null then raise exception 'user is required' using errcode = '28000'; end if;
+  update public.members m
+     set role = 'admin', wallet = _wallet, wallet_verified_at = now(), display_name = _display_name
+   where m.org_id = _org and m.user_id = _user
+   returning m.id into _id;
+  if _id is null then
+    insert into public.members (org_id, user_id, display_name, role, wallet, wallet_verified_at)
+    values (_org, _user, _display_name, 'admin', _wallet, now()) returning id into _id;
+  end if;
+  insert into public.events (org_id, actor, type, payload)
+  values (_org, _user::text, 'admin.claimed', jsonb_build_object('wallet', _wallet));
+  return _id;
+end $$;
+
+revoke all on function public.issue_wallet_nonce(uuid,text,text,int), public.consume_wallet_nonce(uuid,text,text,text),
+  public.create_organization(uuid,text,text,text,text,jsonb,int,text,text), public.claim_admin(uuid,uuid,text,text)
+  from public, anon, authenticated;
+grant execute on function public.issue_wallet_nonce(uuid,text,text,int), public.consume_wallet_nonce(uuid,text,text,text),
+  public.create_organization(uuid,text,text,text,text,jsonb,int,text,text), public.claim_admin(uuid,uuid,text,text)
+  to service_role;
 grant execute on function public.member_role(uuid), public.is_member(uuid), public.is_admin(uuid),
   public.my_member_id(uuid), public.receipt_org(text), public.receipt_expense(text) to authenticated;
 
@@ -174,8 +244,8 @@ create trigger organizations_guard before update on public.organizations for eac
 
 create function public.guard_incomes() returns trigger language plpgsql set search_path = '' as $$
 begin
-  if not public.is_service() and (new.org_id, new.chain_signature, new.amount_units, new.from_address, new.detected_at)
-     is distinct from (old.org_id, old.chain_signature, old.amount_units, old.from_address, old.detected_at) then
+  if not public.is_service() and (new.org_id, new.chain_signature, new.amount_units, new.from_address, new.detected_at, new.block_time)
+     is distinct from (old.org_id, old.chain_signature, old.amount_units, old.from_address, old.detected_at, old.block_time) then
     raise exception 'only the assignment (fund, payer label) of an income can be edited';
   end if;
   if new.fund_id is distinct from old.fund_id and new.fund_id is not null and new.assigned_at is null then
@@ -212,6 +282,20 @@ begin
 end $$;
 create trigger proposals_guard before update on public.proposals for each row execute function public.guard_proposals();
 
+create function public.guard_members() returns trigger language plpgsql set search_path = '' as $$
+begin
+  if not public.is_service() then
+    if new.wallet_verified_at is not null then
+      raise exception 'wallet_verified_at is set only by the server after a signed proof';
+    end if;
+    if tg_op = 'UPDATE' and (new.user_id is distinct from old.user_id or new.org_id is distinct from old.org_id) then
+      raise exception 'user and organization of a member cannot change';
+    end if;
+  end if;
+  return new;
+end $$;
+create trigger members_guard before insert or update on public.members for each row execute function public.guard_members();
+
 create function public.events_append_only() returns trigger language plpgsql set search_path = '' as $$
 begin
   raise exception 'events is append-only';
@@ -227,8 +311,10 @@ alter table public.expenses      enable row level security;
 alter table public.proposals     enable row level security;
 alter table public.signatures    enable row level security;
 alter table public.events        enable row level security;
+alter table public.wallet_nonces enable row level security;   -- no policies: service role only
 
 revoke all on all tables in schema public from anon;
+revoke all on public.wallet_nonces from authenticated;
 
 -- organizations: members read; admins edit (name, reserve); creation only through create_organization()
 create policy organizations_select on public.organizations for select to authenticated using (public.is_member(id));
@@ -237,10 +323,13 @@ create policy organizations_update on public.organizations for update to authent
 
 -- members: members read the roster; admins manage it
 create policy members_select on public.members for select to authenticated using (public.is_member(org_id));
-create policy members_admin_insert on public.members for insert to authenticated with check (public.is_admin(org_id));
+-- Admins can never be created, changed or removed from the client: that goes through claim_admin() (service role).
+create policy members_admin_insert on public.members for insert to authenticated
+  with check (public.is_admin(org_id) and role <> 'admin');
 create policy members_admin_update on public.members for update to authenticated
-  using (public.is_admin(org_id)) with check (public.is_admin(org_id));
-create policy members_admin_delete on public.members for delete to authenticated using (public.is_admin(org_id));
+  using (public.is_admin(org_id) and role <> 'admin') with check (public.is_admin(org_id) and role <> 'admin');
+create policy members_admin_delete on public.members for delete to authenticated
+  using (public.is_admin(org_id) and role <> 'admin');
 
 -- funds: members read; admins write
 create policy funds_select on public.funds for select to authenticated using (public.is_member(org_id));

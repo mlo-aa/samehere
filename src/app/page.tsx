@@ -41,6 +41,7 @@ async function Session() {
           )}
           <div className="flex gap-3">
             <Link href="/orgs/new" className="rounded-full bg-lime px-5 py-3 font-medium text-ink">Create an organization</Link>
+            <Link href="/orgs/join" className="rounded-full border border-stone px-5 py-3">Join as admin</Link>
             <form action="/auth/signout" method="post"><button className="rounded-full border border-stone px-5 py-3">Sign out</button></form>
           </div>
         </div>

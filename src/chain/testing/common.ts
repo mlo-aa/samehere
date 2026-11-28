@@ -2,8 +2,25 @@ import type { AssetRef, TreasuryRef, WalletPort } from "../port";
 
 /** A wallet whose "signature" is just the signer's address attached to the payload. */
 export interface FakeSigned { payload: unknown; signedBy: string }
+const enc = new TextEncoder();
+/** Fake "signature": only the owner of `address` can produce it for a given message. */
+export const fakeSign = (address: string, message: Uint8Array): Uint8Array => {
+  const prefix = enc.encode(`fakesig|${address}|`);
+  const out = new Uint8Array(prefix.length + message.length);
+  out.set(prefix, 0);
+  out.set(message, prefix.length);
+  return out;
+};
+export const fakeVerify = (address: string, message: Uint8Array, signature: Uint8Array): boolean => {
+  const expected = fakeSign(address, message);
+  return expected.length === signature.length && expected.every((b, i) => b === signature[i]);
+};
+
 export class FakeWallet implements WalletPort {
   constructor(public readonly address: string) {}
+  async signMessage(message: Uint8Array): Promise<Uint8Array> {
+    return fakeSign(this.address, message);
+  }
   async signTransaction(tx: unknown): Promise<FakeSigned> {
     return { payload: tx, signedBy: this.address };
   }

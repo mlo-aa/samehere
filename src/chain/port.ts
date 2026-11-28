@@ -33,8 +33,13 @@ export interface ChainReader {
   /** Reads membership, threshold and the deposit address from the chain. Throws if the treasury does not exist. */
   getTreasuryConfig(multisigRef: string): Promise<TreasuryConfig>;
   getTreasuryBalance(t: TreasuryRef): Promise<Units>;
-  /** Newest first. `untilSignature` is exclusive: stops at (and excludes) that signature. */
-  listIncomingTransfers(t: TreasuryRef, opts?: { untilSignature?: string; limit?: number }): Promise<IncomingTransfer[]>;
+  /**
+   * Newest first. `untilSignature` is exclusive: stops at (and excludes) that signature.
+   * `beforeSignature` is exclusive too: starts right after (older than) that signature, to page backwards.
+   */
+  listIncomingTransfers(t: TreasuryRef, opts?: { untilSignature?: string; beforeSignature?: string; limit?: number }): Promise<IncomingTransfer[]>;
+  /** True only if `signature` is a valid signature of `message` by the key behind `address`. Never throws. */
+  verifyMessageSignature(address: string, message: Uint8Array, signature: Uint8Array): Promise<boolean>;
   getProposalState(t: TreasuryRef, p: ProposalRef): Promise<ProposalState>;
   /** Never throws for a bad payment: returns ok:false with a reason. */
   verifyPayment(t: TreasuryRef, req: PaymentRequest, signature: string): Promise<VerifiedPayment>;
@@ -43,7 +48,12 @@ export interface ChainReader {
 }
 
 // Used in the BROWSER (signs with the user's wallet)
-export interface WalletPort { address: string; signTransaction(tx: unknown): Promise<unknown> }
+export interface WalletPort {
+  address: string;
+  signTransaction(tx: unknown): Promise<unknown>;
+  /** Signs arbitrary bytes (used to prove control of the wallet). Throws if the wallet cannot sign messages. */
+  signMessage(message: Uint8Array): Promise<Uint8Array>;
+}
 export interface ChainSigner {
   readonly chain: ChainName;
   createTreasury(input: { members: string[]; threshold: number; asset: AssetRef }, wallet: WalletPort): Promise<TreasuryRef>;

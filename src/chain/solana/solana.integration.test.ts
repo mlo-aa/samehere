@@ -5,6 +5,7 @@ import fs from "node:fs";
 import path from "node:path";
 import { Connection, Keypair, LAMPORTS_PER_SOL, PublicKey, SystemProgram, Transaction } from "@solana/web3.js";
 import { createTransferInstruction, getAssociatedTokenAddressSync } from "@solana/spl-token";
+import nacl from "tweetnacl";
 import { describe } from "vitest";
 import type { ChainSigner, PaymentRequest, ProposalRef, TreasuryRef, WalletPort } from "../port";
 import { runChainContract, type ContractHarness } from "../testing/contract";
@@ -22,6 +23,9 @@ const loadKey = (name: string) =>
 class KeypairWallet implements WalletPort {
   readonly address: string;
   constructor(readonly keypair: Keypair) { this.address = keypair.publicKey.toBase58(); }
+  async signMessage(message: Uint8Array) {
+    return nacl.sign.detached(message, this.keypair.secretKey);
+  }
   async signTransaction(tx: unknown) {
     (tx as Transaction).partialSign(this.keypair);
     return tx;

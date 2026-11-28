@@ -18,6 +18,7 @@ export class StellarReader implements ChainReader {
   getProposalState(): Promise<ProposalState> { return ni("getProposalState"); }
   verifyPayment(): Promise<VerifiedPayment> { return ni("verifyPayment"); }
   validateAddress(): boolean { return ni("validateAddress"); }
+  verifyMessageSignature(): Promise<boolean> { return ni("verifyMessageSignature"); }
   explorerUrl(): string { return ni("explorerUrl"); }
 }
 
