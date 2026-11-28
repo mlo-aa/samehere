@@ -44,7 +44,7 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/incomes">["pa
   const fundName = new Map((funds ?? []).map((f) => [f.id, f.name]));
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-6">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-6">
       <Link href={`/orgs/${id}`} className="font-mono text-xs uppercase tracking-widest text-ink-500">Back to {org.name}</Link>
       <h1 className="text-4xl font-semibold tracking-tighter">Incomes and funds</h1>
       <LiveSync orgId={id} />
@@ -94,6 +94,6 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/incomes">["pa
           ))}
         </section>
       )}
-    </main>
+    </div>
   );
 }

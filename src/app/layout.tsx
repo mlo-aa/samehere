@@ -23,7 +23,10 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       lang="en"
       className={`${geistSans.variable} ${geistMono.variable} h-full antialiased`}
     >
-      <body className="min-h-full flex flex-col">{children}</body>
+      <body className="min-h-full flex flex-col">
+        {/* The only <main> of the app: pages render a <div>, so two pages that coexist during a navigation never give two landmarks. */}
+        <main className="flex flex-1 flex-col">{children}</main>
+      </body>
     </html>
   );
 }

@@ -35,7 +35,7 @@ function Form() {
 
   const input = "rounded-full border border-stone bg-off px-5 py-3";
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-col gap-4 p-6">
+    <div className="mx-auto flex w-full max-w-xl flex-col gap-4 p-6">
       <h1 className="text-4xl font-semibold tracking-tighter">Join as admin</h1>
       <p className="text-ink-500">Your wallet must be one of the multisig&apos;s members. You sign a message to prove it is yours. No funds move.</p>
       <ConnectWalletButton />
@@ -45,7 +45,7 @@ function Form() {
       <button onClick={join} disabled={!wallet || !multisig.trim() || !displayName.trim() || busy} className="rounded-full bg-lime px-5 py-3 font-medium text-ink disabled:opacity-40">
         {busy ? "Working..." : "Join organization"}
       </button>
-    </main>
+    </div>
   );
 }
 

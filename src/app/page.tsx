@@ -5,7 +5,7 @@ import { createSupabaseServer } from "@/lib/supabase/server";
 
 export default function Home() {
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-4 p-6">
+    <div className="mx-auto flex w-full max-w-xl flex-1 flex-col justify-center gap-4 p-6">
       <h1 className="text-6xl font-semibold tracking-tighter">
         Same<span className="text-ocean">Here</span>
       </h1>
@@ -14,7 +14,7 @@ export default function Home() {
       <Suspense fallback={<p className="text-sm text-ink-500">Loading...</p>}>
         <Session />
       </Suspense>
-    </main>
+    </div>
   );
 }
 

@@ -37,7 +37,7 @@ async function OrgContent({ params }: { params: PageProps<"/orgs/[id]">["params"
   const known = new Map((members ?? []).filter((m) => m.wallet).map((m) => [m.wallet as string, m.display_name]));
 
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-col gap-4 p-6">
+    <div className="mx-auto flex w-full max-w-xl flex-col gap-4 p-6">
       <Link href="/" className="font-mono text-xs uppercase tracking-widest text-ink-500">Back</Link>
       <h1 className="text-4xl font-semibold tracking-tighter">{org.name}</h1>
       <p className="font-mono text-xs uppercase tracking-widest text-ink-500">Solana devnet · {org.asset.code} (devnet)</p>
@@ -72,6 +72,6 @@ async function OrgContent({ params }: { params: PageProps<"/orgs/[id]">["params"
       <p className={`rounded-2xl p-3 text-sm ${verifiedAdmin ? "bg-lime text-ink" : "bg-sky-100"}`}>
         {verifiedAdmin ? "Admin verified: your wallet is one of the multisig's on-chain members." : `Your role: ${me?.role ?? "none"}. Admin status is checked against the multisig on-chain.`}
       </p>
-    </main>
+    </div>
   );
 }

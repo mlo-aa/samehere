@@ -35,7 +35,7 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/expenses">["p
   const canRequest = member.role === "admin" || member.role === "solicitante";
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-6">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-6">
       <Link href={`/orgs/${id}`} className="font-mono text-xs uppercase tracking-widest text-ink-500">Back to {org.name}</Link>
       <h1 className="text-4xl font-semibold tracking-tighter">Spending requests</h1>
       {member.role === "solicitante" && <p className="text-sm text-ink-500">You see your own requests.</p>}
@@ -64,6 +64,6 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/expenses">["p
           );
         })}
       </section>
-    </main>
+    </div>
   );
 }

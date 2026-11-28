@@ -70,7 +70,7 @@ function Form({ defaultMint }: { defaultMint: string }) {
 
   const input = "rounded-full border border-stone bg-off px-5 py-3";
   return (
-    <main className="mx-auto flex w-full max-w-xl flex-col gap-4 p-6">
+    <div className="mx-auto flex w-full max-w-xl flex-col gap-4 p-6">
       <h1 className="text-4xl font-semibold tracking-tighter">Create your organization</h1>
       <p className="text-ink-500">We set up a shared 2-of-3 account on Solana devnet. Two of the three admins must approve every payment.</p>
       <ConnectWalletButton />
@@ -95,7 +95,7 @@ function Form({ defaultMint }: { defaultMint: string }) {
       <button onClick={create} disabled={!!problem || busy} className="rounded-full bg-lime px-5 py-3 font-medium text-ink disabled:opacity-40">
         {busy ? "Working..." : created ? "Retry registration" : "Create organization"}
       </button>
-    </main>
+    </div>
   );
 }
 

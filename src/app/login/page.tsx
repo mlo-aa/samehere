@@ -29,7 +29,7 @@ export default function LoginPage() {
   }
 
   return (
-    <main className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 p-6">
+    <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 p-6">
       <h1 className="text-4xl font-semibold tracking-tighter">Sign in to {BRAND.name}</h1>
       <p className="text-ink-500">We email you a link. No passwords.</p>
       {!configured && <p className="rounded-2xl bg-lime-200 p-3 text-sm">Supabase is not configured in this environment.</p>}
@@ -47,6 +47,6 @@ export default function LoginPage() {
           {state === "error" && <p className="text-sm text-red-700">{message}</p>}
         </form>
       )}
-    </main>
+    </div>
   );
 }

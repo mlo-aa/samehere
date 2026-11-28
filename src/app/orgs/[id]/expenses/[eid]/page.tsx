@@ -46,7 +46,7 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/expenses/[eid
   const r = (e.ai_extraction ?? {}) as { provider?: string; amountUnits?: string; currency?: string; date?: string; category?: string; amount_matches_request?: boolean };
 
   return (
-    <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-6">
+    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-6">
       <Link href={`/orgs/${id}/expenses`} className="font-mono text-xs uppercase tracking-widest text-ink-500">Back to requests</Link>
       <h1 className="text-4xl font-semibold tracking-tighter">{e.concept}</h1>
       <div className="flex flex-wrap items-center gap-3">
@@ -79,6 +79,6 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/expenses/[eid
         chainMembers={chainMembers} names={names}
         paid={e.status === "pagado" && prop?.execute_signature && prop.verified_at ? { signature: prop.execute_signature, verifiedAt: prop.verified_at, url: reader.explorerUrl("tx", prop.execute_signature) } : null}
       />
-    </main>
+    </div>
   );
 }
