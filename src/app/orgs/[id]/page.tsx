@@ -64,6 +64,8 @@ async function OrgContent({ params }: { params: PageProps<"/orgs/[id]">["params"
         ) : <p>Could not read the multisig right now.</p>}
       </section>
 
+      <Link href={`/orgs/${id}/incomes`} className="w-fit rounded-full bg-lime px-5 py-3 font-medium text-ink">Incomes and funds</Link>
+
       <p className={`rounded-2xl p-3 text-sm ${verifiedAdmin ? "bg-lime text-ink" : "bg-sky-100"}`}>
         {verifiedAdmin ? "Admin verified: your wallet is one of the multisig's on-chain members." : `Your role: ${me?.role ?? "none"}. Admin status is checked against the multisig on-chain.`}
       </p>

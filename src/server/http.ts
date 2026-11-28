@@ -3,8 +3,15 @@ import { getChainReader } from "@/chain/registry";
 import { SOLANA_RPC_URL } from "@/lib/supabase/env";
 import { ChainUnavailableError, ForbiddenError } from "./auth";
 import { OrgVerificationError } from "./orgs";
+import { SyncTooLargeError } from "./syncIncomes";
 import { WalletProofError } from "./walletProof";
 
+export class HttpError extends Error {
+  constructor(readonly status: number, message: string) {
+    super(message);
+    this.name = "HttpError";
+  }
+}
 
 export const solanaReader = () => getChainReader("solana", { solana: { rpcUrl: SOLANA_RPC_URL, cluster: "devnet" } });
 
@@ -14,6 +21,8 @@ export function requestDomain(request: Request): string {
 }
 
 export function errorResponse(e: unknown): NextResponse {
+  if (e instanceof HttpError) return NextResponse.json({ error: e.message }, { status: e.status });
+  if (e instanceof SyncTooLargeError) return NextResponse.json({ error: e.message, code: "sync_too_large" }, { status: 413 });
   if (e instanceof WalletProofError) return NextResponse.json({ error: e.message, code: e.code }, { status: e.code === "invalid_input" ? 422 : 401 });
   if (e instanceof OrgVerificationError) {
     const status = e.code === "not_a_member" ? 403 : e.code === "not_found" ? 404 : 422;

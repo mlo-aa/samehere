@@ -131,3 +131,28 @@ Límites conocidos:
 - La prueba confirma control de la wallet en el momento del registro. Si más adelante alguien cambia de wallet, hay que repetir la prueba (no hay sesión de wallet persistente).
 - El dominio firmado sale de `x-forwarded-host` o del host de la petición; en Vercel lo fija la plataforma.
 - Sin Supabase real no pude ejecutar el flujo completo (migración, rutas y Phantom): sigue pendiente tu paso de aplicar la migración (ahora actualizada: si ya aplicaste la anterior, hay que reaplicarla en un proyecto limpio o borrar las tablas, porque cambió el esquema).
+
+## C3 · Ingresos y fondos: código listo y verificado contra devnet; falta probarlo con tu Supabase
+Entregado:
+- `src/server/syncIncomes.ts`: lee los depósitos de la bóveda con `ChainReader.listIncomingTransfers` (en Solana se calcula por diferencia de saldos de token de la cuenta de la bóveda en cada transacción confirmada, no por instrucciones; el remitente es quien perdió saldo) y guarda cada uno una sola vez. Idempotente por firma: restricción `unique (org_id, chain_signature)` + `ON CONFLICT DO NOTHING`, y además solo mira lo más nuevo que el último ingreso guardado. Pagina hacia atrás con `beforeSignature` hasta agotar el historial.
+- Decisión de diseño: si el historial supera el tope de páginas (50 de 100 transferencias) el sync FALLA sin guardar nada (`SyncTooLargeError`). Mi primera versión guardaba lo más nuevo y cortaba, lo que habría dejado huecos permanentes (nunca recupera lo más viejo); lo encontré porque mi propia prueba era demasiado débil, y la corregí con una prueba que exige que no se guarde nada parcial.
+- `POST /api/orgs/[id]/sync`: lo puede llamar cualquier miembro; una sola ejecución por organización a la vez y un resultado de menos de 4 s se reutiliza (`SingleFlight`), así que varias pantallas abiertas cuestan un escaneo, no uno cada una.
+- Pantalla `/orgs/[id]/incomes`: consulta cada ~10 s mientras está abierta y visible, más botón "Sync now"; ingresos "sin asignar" con enlace al explorador; fondos con su presupuesto (suma de ingresos asignados, en BigInt, mostrado como "USDC (devnet)"); crear fondo; asignar un ingreso a un fondo con la etiqueta del pagador.
+- Acciones de administración (`POST .../funds`, `POST .../incomes/[incomeId]/assign`): relee en cada llamada, desde la cadena, que la wallet verificada del admin siga siendo miembro de la multisig (`getAdminContext`), y escribe con la sesión del usuario, o sea bajo RLS (doble barrera). Un ingreso se asigna una sola vez; no se puede mover después (hacerlo podría dejar un fondo con más obligaciones que presupuesto).
+- Migración: `incomes.block_time` (hora de la cadena), inmutable salvo para el servidor.
+
+Evidencia en devnet (`scripts/c3-sync-check.ts`, sync real contra la bóveda de C0):
+- Primer sync: encontró el depósito de 3000 USDC (devnet) de C0. Segundo sync: 0 nuevos.
+- Envié 12.345678 USDC (devnet) a la bóveda: https://explorer.solana.com/tx/9KJNs96PmTPH7ooMePevfMKiVZgCqiRjPjgy8VYF8PfZCCtNVSgCYzBmtB2P5E9k63eAg8HLxoenaYvuodMfYRK?cluster=devnet
+  El ingreso apareció a los 11.2 s (incluye 4 reintentos por 429 del RPC público), con monto y remitente correctos. Sincronizar de nuevo: 0 duplicados. Asignado a un fondo, el presupuesto pasa de 0 a 12.345678 y los 3000 siguen sin asignar.
+- Pruebas automáticas: 16 de sync (incluye concurrencia, paginación, historial gigante, errores de cadena), 2 del almacenamiento Supabase (ON CONFLICT y errores), 2 de SingleFlight, y en la base: duplicado de firma rechazado, mismo `signature` en otra organización permitido, admin asigna pero no puede tocar monto ni `block_time`.
+
+Qué NO se verificó (necesita tu Supabase):
+- La ruta `/api/orgs/[id]/sync`, la pantalla y los formularios corriendo contra Supabase real: la lógica está probada, el cableado HTTP/UI no se ejecutó de punta a punta (solo compila, pasa lint y renderiza las páginas públicas).
+- La latencia real con la pantalla abierta: en el script salió 11.2 s; con la pantalla, el peor caso es ~10 s de intervalo + confirmación + escaneo, o sea un poco más; sigue siendo menor que los 30 s pedidos con margen, pero no lo medí en la pantalla.
+- El RPC público devuelve 429 con frecuencia (aparecen reintentos en el script). Un RPC propio en `NEXT_PUBLIC_SOLANA_RPC_URL` lo mejora.
+
+Para probarlo (tuyo):
+1. La migración cambió desde C2 (nonces, funciones solo de `service_role`, `block_time`...). Si ya aplicaste la anterior: en el SQL Editor corré `supabase/dev-reset.sql` (DESTRUCTIVO, solo desarrollo) y luego `supabase/migrations/0001_init.sql` completo. Si no aplicaste ninguna, solo la segunda.
+2. Confirmá que `SUPABASE_SERVICE_ROLE_KEY` está en Vercel (la usa el servidor para el sync y para registrar organizaciones).
+3. Creá la organización (firmará un mensaje en Phantom además de crear la multisig), abrí "Incomes and funds", enviá tokens de prueba a la bóveda y comprobá que aparece "sin asignar" en menos de 30 s.

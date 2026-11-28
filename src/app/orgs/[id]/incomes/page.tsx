@@ -1,0 +1,99 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { fundBudget, type IncomeRow } from "@/domain/liquidity";
+import { formatUnits } from "@/domain/money";
+import { getOrgContext } from "@/server/context";
+import { HttpError, solanaReader } from "@/server/http";
+import AssignForm from "./AssignForm";
+import CreateFundForm from "./CreateFundForm";
+import LiveSync from "./LiveSync";
+
+export default function IncomesPage(props: PageProps<"/orgs/[id]/incomes">) {
+  return (
+    <Suspense fallback={<p className="p-6 text-sm text-ink-500">Loading...</p>}>
+      <Content params={props.params} />
+    </Suspense>
+  );
+}
+
+const short = (a: string | null) => (a ? `${a.slice(0, 4)}…${a.slice(-4)}` : "unknown sender");
+
+async function Content({ params }: { params: PageProps<"/orgs/[id]/incomes">["params"] }) {
+  const { id } = await params;
+  let ctx;
+  try {
+    ctx = await getOrgContext(id);
+  } catch (e) {
+    if (e instanceof HttpError) notFound();
+    throw e;
+  }
+  const { supabase, org, member } = ctx;
+  const isAdmin = member.role === "admin";
+  const [{ data: funds }, { data: incomes }] = await Promise.all([
+    supabase.from("funds").select("id, name, description").eq("org_id", id).order("created_at"),
+    supabase.from("incomes").select("id, fund_id, amount_units, from_address, payer_label, chain_signature, block_time, detected_at").eq("org_id", id)
+      .order("block_time", { ascending: false, nullsFirst: false }),
+  ]);
+  const rows = incomes ?? [];
+  const reader = solanaReader();
+  const dec = org.asset.decimals;
+  const money = (u: string) => `${formatUnits(u, dec)} ${org.asset.code} (devnet)`;
+  const budgetRows: IncomeRow[] = rows.map((i) => ({ fundId: i.fund_id, amountUnits: i.amount_units }));
+  const unassigned = rows.filter((i) => !i.fund_id);
+  const fundName = new Map((funds ?? []).map((f) => [f.id, f.name]));
+
+  return (
+    <main className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-6">
+      <Link href={`/orgs/${id}`} className="font-mono text-xs uppercase tracking-widest text-ink-500">Back to {org.name}</Link>
+      <h1 className="text-4xl font-semibold tracking-tighter">Incomes and funds</h1>
+      <LiveSync orgId={id} />
+
+      <section className="flex flex-col gap-3">
+        <h2 className="font-mono text-xs uppercase tracking-widest text-ink-500">Unassigned incomes ({unassigned.length})</h2>
+        {unassigned.length === 0 && <p className="rounded-3xl border border-stone bg-off p-4 text-sm text-ink-500">Nothing waiting. New deposits to the vault show up here within seconds.</p>}
+        {unassigned.map((i) => (
+          <div key={i.id} className="flex flex-col gap-3 rounded-3xl border border-stone bg-off p-4">
+            <div className="flex flex-wrap items-baseline justify-between gap-2">
+              <span className="text-2xl font-semibold tracking-tight">{money(i.amount_units)}</span>
+              <a href={reader.explorerUrl("tx", i.chain_signature)} target="_blank" rel="noreferrer" className="text-sm text-ocean underline">View on explorer</a>
+            </div>
+            <div className="text-sm text-ink-500">From {short(i.from_address)} · {new Date(i.block_time ?? i.detected_at).toLocaleString()}</div>
+            {isAdmin ? <AssignForm orgId={id} incomeId={i.id} funds={(funds ?? []).map((f) => ({ id: f.id, name: f.name }))} />
+              : <p className="text-xs text-ink-500">An administrator assigns this income to a fund.</p>}
+          </div>
+        ))}
+      </section>
+
+      <section className="flex flex-col gap-3">
+        <h2 className="font-mono text-xs uppercase tracking-widest text-ink-500">Funds</h2>
+        {(funds ?? []).length === 0 && <p className="rounded-3xl border border-stone bg-off p-4 text-sm text-ink-500">No funds yet.</p>}
+        {(funds ?? []).map((f) => (
+          <div key={f.id} className="flex flex-wrap items-baseline justify-between gap-2 rounded-3xl border border-stone bg-off p-4">
+            <div>
+              <div className="font-medium">{f.name}</div>
+              {f.description && <div className="text-sm text-ink-500">{f.description}</div>}
+            </div>
+            <div className="text-right">
+              <div className="font-mono text-xs uppercase tracking-widest text-ink-500">Budget</div>
+              <div className="font-semibold">{money(fundBudget(budgetRows, f.id).toString())}</div>
+            </div>
+          </div>
+        ))}
+        {isAdmin && <CreateFundForm orgId={id} />}
+      </section>
+
+      {rows.some((i) => i.fund_id) && (
+        <section className="flex flex-col gap-2">
+          <h2 className="font-mono text-xs uppercase tracking-widest text-ink-500">Assigned incomes</h2>
+          {rows.filter((i) => i.fund_id).map((i) => (
+            <div key={i.id} className="flex flex-wrap items-baseline justify-between gap-2 rounded-2xl bg-sky-100 p-3 text-sm">
+              <span><b>{money(i.amount_units)}</b> from {i.payer_label} to {fundName.get(i.fund_id as string)}</span>
+              <a href={reader.explorerUrl("tx", i.chain_signature)} target="_blank" rel="noreferrer" className="text-ocean underline">Explorer</a>
+            </div>
+          ))}
+        </section>
+      )}
+    </main>
+  );
+}
