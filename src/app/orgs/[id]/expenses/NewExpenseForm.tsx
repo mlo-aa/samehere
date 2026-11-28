@@ -51,7 +51,7 @@ export default function NewExpenseForm({ orgId, funds, decimals, assetCode }: { 
       if (!rAmount.trim()) { setRAmount(formatUnits(s.amountUnits, decimals)); filled.push("amount"); }
       if (!date) { setDate(s.date); filled.push("date"); }
       if (!category) { setCategory(s.category); filled.push("category"); }
-      setCurrency(s.currency);
+      if (!currency.trim() || currency === assetCode) { setCurrency(s.currency); if (s.currency !== currency) filled.push("currency"); }
       setAi({ state: "ok", note: `Suggested by AI (confidence ${Math.round(s.confidence * 100)}%). Check every field against the receipt.`, suggested: filled });
     } catch {
       setAi({ state: "off", note: "Automatic reading did not respond. Fill in the details by hand.", suggested: [] });

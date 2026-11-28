@@ -31,6 +31,8 @@ describe("AnthropicReceiptReader", () => {
     const [pdf, png] = create.mock.calls.map((c) => c[0] as MessageCreateParamsNonStreaming);
     expect(pdf.model).toBe("test-model");
     expect(pdf.system).toBe(SYSTEM_PROMPT);
+    expect(pdf.max_tokens).toBe(2048); // thinking counts inside max_tokens
+    expect(pdf.output_config).toEqual({ effort: "low" });
     expect(pdf).not.toHaveProperty("tools");
     expect(JSON.stringify(pdf.messages)).toContain('"type":"document"');
     expect(JSON.stringify(png.messages)).toContain('"type":"image"');

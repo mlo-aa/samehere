@@ -84,7 +84,9 @@ export class AnthropicReceiptReader implements ReceiptReader {
     try {
       const msg = await this.create({
         model: this.model,
-        max_tokens: 400,
+        // Adaptive thinking counts inside max_tokens, so leave room; effort "low" keeps this simple extraction short.
+        max_tokens: 2048,
+        output_config: { effort: "low" },
         system: SYSTEM_PROMPT,
         messages: [{ role: "user", content: [file, { type: "text", text: "Extract the fields from the attached receipt. Reply with the JSON object only." }] }],
       });

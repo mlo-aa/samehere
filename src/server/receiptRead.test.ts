@@ -3,6 +3,7 @@ import { getReceiptReader, UnavailableReceiptReader, type ReceiptReader } from "
 import { receiptSha256 } from "@/domain/receipt";
 import { compareAmounts } from "@/domain/receiptFields";
 import { demoReceiptPdf, DEMO_RECEIPT_SHA256 } from "@/server/demo/story";
+import { createRateLimiter } from "./rateLimit";
 import { readReceiptForForm } from "./receiptRead";
 
 const PDF = new TextEncoder().encode("%PDF-1.4\n%fake\n%%EOF");
@@ -42,4 +43,16 @@ describe.skipIf(!process.env.ANTHROPIC_API_KEY)("real API (demo receipt)", () =>
     const r = await getReceiptReader().read({ bytes, mimeType: "application/pdf", decimals: 6 });
     expect(r).toMatchObject({ status: "ok", extraction: { amountUnits: "1000000000", category: "venue", date: "2026-01-15" } });
   }, 60_000);
+});
+
+describe("rate limit for readings", () => {
+  it("20 per hour per user, then refused; other users and the next hour are unaffected", () => {
+    let t = 0;
+    const lim = createRateLimiter(20, 3600_000, () => t);
+    for (let i = 0; i < 20; i++) expect(lim.take("u1")).toBe(true);
+    expect(lim.take("u1")).toBe(false);
+    expect(lim.take("u2")).toBe(true);
+    t = 3600_001;
+    expect(lim.take("u1")).toBe(true);
+  });
 });
