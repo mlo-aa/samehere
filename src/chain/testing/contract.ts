@@ -1,0 +1,236 @@
+// One contract suite for every chain adapter. If a test here only makes sense for one model
+// (on-chain approvals vs off-chain signatures), the interface is wrong and must be fixed.
+import { describe, expect, it, afterAll } from "vitest";
+import type { AssetRef, ChainReader, ChainSigner, TreasuryRef, WalletPort, Units } from "../port";
+
+export interface ContractHarness {
+  reader: ChainReader;
+  signer: ChainSigner;
+  asset: AssetRef;
+  /** A wallet that can sign and pay its own fees. */
+  newWallet(): Promise<WalletPort>;
+  /** A valid recipient address. */
+  newAddress(): Promise<string>;
+  /** Money arriving at the treasury from outside the app. */
+  deposit(t: TreasuryRef, amountUnits: Units): Promise<{ signature: string }>;
+  teardown?(): Promise<void>;
+}
+
+export interface ContractOptions { timeoutMs?: number }
+
+const HASH_A = "a".repeat(64);
+const HASH_B = "b".repeat(64);
+
+export function runChainContract(label: string, makeHarness: () => Promise<ContractHarness> | ContractHarness, opts: ContractOptions = {}) {
+  const T = opts.timeoutMs ?? 5_000;
+  let hp: Promise<ContractHarness> | undefined;
+  const harness = () => (hp ??= Promise.resolve(makeHarness()));
+
+  afterAll(async () => { await (await harness()).teardown?.(); }, T);
+
+  async function setup(fund: Units | null = "5000000", n = 3, threshold = 2) {
+    const h = await harness();
+    const wallets: WalletPort[] = [];
+    for (let i = 0; i < n; i++) wallets.push(await h.newWallet());
+    const t = await h.signer.createTreasury({ members: wallets.map((w) => w.address), threshold, asset: h.asset }, wallets[0]);
+    if (fund) await h.deposit(t, fund);
+    return { h, t, wallets, [Symbol.iterator]: undefined };
+  }
+  async function propose(amount: Units, memo?: string, fund: Units | null = "5000000") {
+    const s = await setup(fund);
+    const to = await s.h.newAddress();
+    const p = await s.h.signer.createPaymentProposal(s.t, { to, amountUnits: amount, memo }, s.wallets[0]);
+    return { ...s, to, p };
+  }
+
+  describe(`chain contract: ${label}`, () => {
+    describe("treasury", () => {
+      it("creates a treasury that reflects its inputs", async () => {
+        const { h, t, wallets } = await setup(null);
+        expect(t.chain).toBe(h.reader.chain);
+        expect(t.chain).toBe(h.signer.chain);
+        expect(t.members).toEqual(wallets.map((w) => w.address));
+        expect(t.threshold).toBe(2);
+        expect(t.asset).toEqual(h.asset);
+        expect(h.reader.validateAddress(t.multisigRef)).toBe(true);
+        expect(h.reader.validateAddress(t.treasuryAddress)).toBe(true);
+        expect(await h.reader.getTreasuryBalance(t)).toBe("0");
+      }, T);
+
+      it("rejects invalid treasury inputs", async () => {
+        const h = await harness();
+        const w = [await h.newWallet(), await h.newWallet(), await h.newWallet()];
+        const members = w.map((x) => x.address);
+        const make = (m: string[], threshold: number) => h.signer.createTreasury({ members: m, threshold, asset: h.asset }, w[0]);
+        await expect(make(members, 0)).rejects.toThrow();
+        await expect(make(members, 4)).rejects.toThrow();
+        await expect(make([], 1)).rejects.toThrow();
+        await expect(make([members[0], members[0]], 1)).rejects.toThrow();
+        await expect(make([members[0], "not an address!"], 1)).rejects.toThrow();
+      }, T);
+
+      it("validates addresses and builds explorer links", async () => {
+        const h = await harness();
+        const a = await h.newAddress();
+        expect(h.reader.validateAddress(a)).toBe(true);
+        for (const bad of ["", " ", "!!", "x".repeat(200)]) expect(h.reader.validateAddress(bad)).toBe(false);
+        expect(h.reader.explorerUrl("tx", "SIG123")).toContain("SIG123");
+        expect(h.reader.explorerUrl("address", a)).toContain(a);
+      }, T);
+    });
+
+    describe("incoming transfers", () => {
+      it("lists deposits newest first and updates the balance", async () => {
+        const { h, t } = await setup(null);
+        const d1 = await h.deposit(t, "1000000");
+        const d2 = await h.deposit(t, "2500000");
+        expect(await h.reader.getTreasuryBalance(t)).toBe("3500000");
+        const list = await h.reader.listIncomingTransfers(t);
+        expect(list.map((x) => x.signature)).toEqual([d2.signature, d1.signature]);
+        expect(list.map((x) => x.amountUnits)).toEqual(["2500000", "1000000"]);
+      }, T * 2);
+
+      it("supports limit and untilSignature (exclusive)", async () => {
+        const { h, t } = await setup(null);
+        const d1 = await h.deposit(t, "1000000");
+        const d2 = await h.deposit(t, "2000000");
+        const d3 = await h.deposit(t, "3000000");
+        expect((await h.reader.listIncomingTransfers(t, { limit: 2 })).map((x) => x.signature)).toEqual([d3.signature, d2.signature]);
+        expect((await h.reader.listIncomingTransfers(t, { untilSignature: d1.signature })).map((x) => x.signature)).toEqual([d3.signature, d2.signature]);
+        expect(await h.reader.listIncomingTransfers(t, { untilSignature: d3.signature })).toEqual([]);
+      }, T * 3);
+    });
+
+    describe("proposals and votes", () => {
+      it("a new proposal is active with no votes", async () => {
+        const { h, t, p } = await propose("1000000");
+        const s = await h.reader.getProposalState(t, p);
+        expect(s).toMatchObject({ status: "activa", approvals: [], rejections: [], threshold: 2 });
+        expect(s.executeSignature).toBeUndefined();
+      }, T * 2);
+
+      it("rejects invalid payment requests", async () => {
+        const { h, t, wallets } = await setup();
+        const to = await h.newAddress();
+        for (const amountUnits of ["0", "-1", "1.5", "", "abc"]) {
+          await expect(h.signer.createPaymentProposal(t, { to, amountUnits }, wallets[0])).rejects.toThrow();
+        }
+        await expect(h.signer.createPaymentProposal(t, { to: "!!bad", amountUnits: "1" }, wallets[0])).rejects.toThrow();
+      }, T * 2);
+
+      it("needs the threshold: 1 approval is not enough, 2 are", async () => {
+        const { h, t, wallets, p } = await propose("1000000");
+        await h.signer.approve(t, p, wallets[0]);
+        let s = await h.reader.getProposalState(t, p);
+        expect(s.status).toBe("activa");
+        expect(s.approvals).toEqual([wallets[0].address]);
+        await expect(h.signer.execute(t, p, wallets[0])).rejects.toThrow();
+        await h.signer.approve(t, p, wallets[1]);
+        s = await h.reader.getProposalState(t, p);
+        expect(s.status).toBe("aprobada");
+        expect(s.approvals).toEqual([wallets[0].address, wallets[1].address]);
+      }, T * 4);
+
+      it("a member cannot vote twice and a non-member cannot vote", async () => {
+        const { h, t, wallets, p } = await propose("1000000");
+        await h.signer.approve(t, p, wallets[0]);
+        await expect(h.signer.approve(t, p, wallets[0])).rejects.toThrow();
+        await expect(h.signer.reject(t, p, wallets[0])).rejects.toThrow();
+        const outsider = await h.newWallet();
+        await expect(h.signer.approve(t, p, outsider)).rejects.toThrow();
+        const s = await h.reader.getProposalState(t, p);
+        expect(s.approvals).toEqual([wallets[0].address]);
+        expect(s.rejections).toEqual([]);
+      }, T * 4);
+
+      it("rejections that make the threshold unreachable reject the proposal", async () => {
+        const { h, t, wallets, p } = await propose("1000000");
+        await h.signer.reject(t, p, wallets[0]);
+        expect((await h.reader.getProposalState(t, p)).status).toBe("activa");
+        await h.signer.reject(t, p, wallets[1]);
+        const s = await h.reader.getProposalState(t, p);
+        expect(s.status).toBe("rechazada");
+        expect(s.rejections).toEqual([wallets[0].address, wallets[1].address]);
+        await expect(h.signer.approve(t, p, wallets[2])).rejects.toThrow();
+        await expect(h.signer.execute(t, p, wallets[2])).rejects.toThrow();
+      }, T * 5);
+    });
+
+    describe("execution and verification", () => {
+      async function executed(memo?: string) {
+        const ctx = await propose("1000000", memo);
+        await ctx.h.signer.approve(ctx.t, ctx.p, ctx.wallets[0]);
+        await ctx.h.signer.approve(ctx.t, ctx.p, ctx.wallets[1]);
+        const { signature } = await ctx.h.signer.execute(ctx.t, ctx.p, ctx.wallets[0]);
+        return { ...ctx, signature };
+      }
+
+      it("executes once the threshold is met and moves the money", async () => {
+        const { h, t, p, signature } = await executed();
+        expect(signature).toBeTruthy();
+        const s = await h.reader.getProposalState(t, p);
+        expect(s.status).toBe("ejecutada");
+        expect(s.executeSignature).toBe(signature);
+        expect(await h.reader.getTreasuryBalance(t)).toBe("4000000");
+      }, T * 8);
+
+      it("cannot execute twice", async () => {
+        const { h, t, p, wallets } = await executed();
+        await expect(h.signer.execute(t, p, wallets[0])).rejects.toThrow();
+        expect(await h.reader.getTreasuryBalance(t)).toBe("4000000");
+      }, T * 10);
+
+      it("fails to execute without funds and stays approved", async () => {
+        const { h, t, wallets, p } = await propose("9000000", undefined, "1000000");
+        await h.signer.approve(t, p, wallets[0]);
+        await h.signer.approve(t, p, wallets[1]);
+        await expect(h.signer.execute(t, p, wallets[0])).rejects.toThrow();
+        expect((await h.reader.getProposalState(t, p)).status).toBe("aprobada");
+        expect(await h.reader.getTreasuryBalance(t)).toBe("1000000");
+      }, T * 6);
+
+      it("verifyPayment accepts the real payment", async () => {
+        const { h, t, to, signature } = await executed(HASH_A);
+        const v = await h.reader.verifyPayment(t, { to, amountUnits: "1000000", memo: HASH_A }, signature);
+        expect(v).toMatchObject({ ok: true, signature, paidUnits: "1000000", to });
+        expect(v.reason).toBeUndefined();
+      }, T * 8);
+
+      it("verifyPayment skips the memo check when no memo is requested", async () => {
+        const { h, t, to, signature } = await executed(HASH_A);
+        expect((await h.reader.verifyPayment(t, { to, amountUnits: "1000000" }, signature)).ok).toBe(true);
+      }, T * 8);
+
+      it("verifyPayment returns ok:false with a reason on a memo mismatch", async () => {
+        const { h, t, to, signature } = await executed(HASH_A);
+        const v = await h.reader.verifyPayment(t, { to, amountUnits: "1000000", memo: HASH_B }, signature);
+        expect(v.ok).toBe(false);
+        expect(v.reason).toMatch(/memo/i);
+      }, T * 8);
+
+      it("verifyPayment rejects a different amount or a different recipient", async () => {
+        const { h, t, to, signature } = await executed(HASH_A);
+        const amount = await h.reader.verifyPayment(t, { to, amountUnits: "1000001", memo: HASH_A }, signature);
+        expect(amount.ok).toBe(false);
+        expect(amount.reason).toBeTruthy();
+        const other = await h.reader.verifyPayment(t, { to: await h.newAddress(), amountUnits: "1000000", memo: HASH_A }, signature);
+        expect(other.ok).toBe(false);
+        expect(other.reason).toBeTruthy();
+      }, T * 8);
+
+      it("verifyPayment returns ok:false (does not throw) for an unknown signature", async () => {
+        const { h, t, to } = await propose("1000000");
+        const v = await h.reader.verifyPayment(t, { to, amountUnits: "1000000" }, "does-not-exist-" + "1".repeat(40));
+        expect(v.ok).toBe(false);
+        expect(v.reason).toBeTruthy();
+      }, T * 3);
+
+      it("verifyPayment does not accept a payment of another treasury", async () => {
+        const a = await executed();
+        const b = await setup();
+        const v = await a.h.reader.verifyPayment(b.t, { to: a.to, amountUnits: "1000000" }, a.signature);
+        expect(v.ok).toBe(false);
+      }, T * 10);
+    });
+  });
+}

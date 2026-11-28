@@ -1,0 +1,48 @@
+// Chain port: the only contract the rest of the app knows about. See CLAUDE.md section 5.
+// Changes from the original CLAUDE.md draft are documented in docs/progress.md (C1).
+
+export type Units = string; // decimal integer as text, minimum units ("1000000000" = 1000 with 6 decimals)
+export interface AssetRef { code: string; id: string; decimals: number }
+export type ChainName = "solana" | "stellar";
+export interface TreasuryRef {
+  chain: ChainName;
+  multisigRef: string;        // Solana: multisig address
+  treasuryAddress: string;    // Solana: vault (vault index 0)
+  asset: AssetRef;
+  threshold: number;
+  members: string[];
+}
+export interface IncomingTransfer { signature: string; amountUnits: Units; fromAddress: string | null; blockTime: number | null }
+export interface PaymentRequest {
+  to: string;                 // recipient wallet address (Solana: owner wallet, the adapter derives its token account)
+  amountUnits: Units;
+  memo?: string;              // SHA-256 hex of the receipt; sent in the vault transaction and checked by verifyPayment
+}
+export interface ProposalRef { chainRef: string; payload?: unknown } // Solana: transaction index
+export type ProposalStatus = "activa" | "aprobada" | "ejecutada" | "rechazada" | "fallida";
+export interface ProposalState { status: ProposalStatus; approvals: string[]; rejections: string[]; threshold: number; executeSignature?: string }
+export interface VerifiedPayment { ok: boolean; reason?: string; signature: string; paidUnits?: Units; to?: string; blockTime?: number }
+
+// Used on the SERVER (no wallet needed)
+export interface ChainReader {
+  readonly chain: ChainName;
+  getTreasuryBalance(t: TreasuryRef): Promise<Units>;
+  /** Newest first. `untilSignature` is exclusive: stops at (and excludes) that signature. */
+  listIncomingTransfers(t: TreasuryRef, opts?: { untilSignature?: string; limit?: number }): Promise<IncomingTransfer[]>;
+  getProposalState(t: TreasuryRef, p: ProposalRef): Promise<ProposalState>;
+  /** Never throws for a bad payment: returns ok:false with a reason. */
+  verifyPayment(t: TreasuryRef, req: PaymentRequest, signature: string): Promise<VerifiedPayment>;
+  validateAddress(address: string): boolean;
+  explorerUrl(kind: "tx" | "address", value: string): string;
+}
+
+// Used in the BROWSER (signs with the user's wallet)
+export interface WalletPort { address: string; signTransaction(tx: unknown): Promise<unknown> }
+export interface ChainSigner {
+  readonly chain: ChainName;
+  createTreasury(input: { members: string[]; threshold: number; asset: AssetRef }, wallet: WalletPort): Promise<TreasuryRef>;
+  createPaymentProposal(t: TreasuryRef, req: PaymentRequest, wallet: WalletPort): Promise<ProposalRef>;
+  approve(t: TreasuryRef, p: ProposalRef, wallet: WalletPort): Promise<void>;
+  reject(t: TreasuryRef, p: ProposalRef, wallet: WalletPort): Promise<void>;
+  execute(t: TreasuryRef, p: ProposalRef, wallet: WalletPort): Promise<{ signature: string }>;
+}

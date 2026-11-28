@@ -43,3 +43,35 @@ Sin resolver o dudoso:
 - `/c0` y los scripts importan `@solana/*` fuera de `src/chain/solana`. Es temporal: la regla de ESLint llega en C1, y `/c0` se elimina o se mueve entonces.
 
 Siguiente: C1 (puerto de cadena, dominio con pruebas, ESLint de importaciones, adaptadores falsos y suite de contrato).
+
+## C1 · Capa de cadena y dominio: entregado, con un punto sin verificar en devnet
+Entregables:
+- `src/chain/port.ts` (puerto), `src/chain/registry.ts` (adaptador por `chain`), `src/chain/solana/` (adaptador real), `src/chain/stellar/` (esqueleto: todo lanza `NotImplemented`).
+- `src/domain/`: `money` (BigInt), `expense` (máquina de estados), `liquidity`, `receipt` (SHA-256), `report` (reporte puro). 38 pruebas, incluidos los casos exactos -1, 0 y +1 de liquidez en fondo y en bóveda, y las 25 transiciones de estado (toda transición inválida lanza error para los tres actores; solo `verifier` llega a `pagado`).
+- `src/chain/testing/`: `FakeOnchainAdapter` (aprobaciones en la cadena, estilo Squads), `FakeOffchainSigAdapter` (firmas fuera de la cadena hasta el umbral, estilo Stellar; el pago se liquida con todas las firmas y `verifyPayment` exige el umbral) y una suite de contrato única (`contract.ts`, 19 casos) que corre contra los dos. Los dos modelan el memo.
+- Regla de ESLint (`eslint.config.mjs`): fuera de `src/chain/<nombre>/**` falla cualquier import de `@solana/*`, `@sqds/*` o `@stellar/*` (también `export ... from`, `import()` y `require()`); dentro de `solana` se prohíbe `@stellar/*` y viceversa. Prueba automática `src/chain/eslint-boundary.test.ts` (48+ casos) comprueba que falla donde debe y no falla donde no. Exención documentada: `scripts/**` (scripts sueltos de devnet, no entran en el bundle).
+- `/c0` eliminada (cumplió su función en C0; la evidencia queda arriba). Las dependencias de wallet-adapter se quedan para C2, donde el proveedor de wallet vivirá dentro de `src/chain/solana/`.
+
+Verificación de la suite de contrato (mutación): rompí a propósito un falso (umbral `>` en vez de `>=`) y el otro (sin chequeo de memo) y la suite falló en ambos, así que no es un verde vacío.
+
+Cambios sobre el puerto de la sección 5 (todos documentados):
+1. `PaymentRequest.memo?: string` (hash SHA-256 hex del recibo), decidido tras C0. `createPaymentProposal` lo envía; `verifyPayment` lo compara si viene y devuelve `ok:false` con `reason` si no coincide.
+2. `ChainSigner.chain` (readonly): para que el registro y la suite comprueben que lector y firmante son del mismo modelo. Antes solo lo tenía `ChainReader`.
+3. Semántica fijada en comentarios del puerto (la suite la exige): `listIncomingTransfers` devuelve lo más nuevo primero y `untilSignature` es exclusivo; `verifyPayment` nunca lanza por un pago malo, devuelve `ok:false` con motivo; en Solana `PaymentRequest.to` es la dirección de la wallet dueña (el adaptador deriva su cuenta de token y la crea dentro de la transacción si falta).
+4. Memo en Solana: el `memo` de `vaultTransactionCreate` solo queda en la transacción de creación, no en la firma de ejecución que recibe `verifyPayment`. Por eso el adaptador, además de pasarlo a `vaultTransactionCreate`, mete una instrucción SPL Memo dentro del mensaje de bóveda; al ejecutar, el memo queda en los logs de la transacción de ejecución y `verifyPayment` lo busca ahí. (Decisión de implementación, no cambio de interfaz.)
+5. `createTreasury` en Solana, además de la multisig, crea la ATA de la bóveda y le transfiere 0.01 SOL (hallazgo 3 de C0: la bóveda paga la renta de la ATA del destinatario).
+6. `getProposalState().executeSignature` en Solana es de mejor esfuerzo: la propuesta no guarda esa firma, se toma la firma exitosa más reciente que toca la cuenta de la transacción de bóveda.
+7. El adaptador de Solana reintenta con espera las lecturas que devuelven 429 (`withRetry`, probado offline).
+
+Otros cambios: `typecheck` ahora es `next typegen && tsc --noEmit` (en un clon limpio `LayoutProps` no existe hasta generar los tipos); `tsconfig` target ES2020 (hecho en C0).
+
+Prueba de integración en devnet (OPCIONAL, `src/chain/solana/solana.integration.test.ts`): corre la MISMA suite de contrato contra el adaptador real. Se activa con:
+`RUN_DEVNET_INTEGRATION=1 pnpm vitest run src/chain/solana --reporter=verbose`
+Estado: NO verificada del todo.
+- Primera corrida: 16 de 19 pasaron, 3 fallaron con muchos errores 429 del RPC público de devnet. El detalle de cuáles fallaron se perdió (la salida estaba cortada con `tail`).
+- Segunda corrida: 6 pasaron y 13 fallaron con `Transfer: insufficient lamports`: las dos corridas gastaron los ~2 SOL del payer (queda 0.005 SOL). Esos 13 fallos son falta de fondos, no un bug del adaptador.
+- Después de eso reduje el gasto (las wallets de prueba devuelven el SOL sobrante al payer al terminar, top-up de 0.035 en vez de 0.04) y agregué el reintento de 429. Esos cambios NO se han vuelto a correr contra devnet.
+- Sin confirmar en la red real: la verificación del memo vía logs (punto 4), `executeSignature` (punto 6) y `listIncomingTransfers`/`verifyPayment` en el flujo completo. Lo que sí pasó en la primera corrida incluye creación de multisig, depósitos y lectura de propuesta nueva, pero no puedo afirmar el resto.
+- Para cerrarla hace falta fondear el payer (6mZkyFgvY83MnDH7xscmFT9uAokLNwKPBjDryYEZLfig) con ~1 SOL de devnet y, idealmente, un RPC propio en `NEXT_PUBLIC_SOLANA_RPC_URL` para evitar los 429.
+
+Siguiente: C2 (Supabase, RLS, Auth, "Crear organización"), a la espera de tu aprobación.
