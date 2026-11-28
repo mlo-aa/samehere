@@ -19,7 +19,7 @@ Historia guía: BAF paga 3000 USDC a ZEEK para un evento → fondo "Evento BAF" 
 No es: custodia, asesoría contable/fiscal, ni producto para mainnet.
 
 ## 3. Stack
-Next.js (App Router), TypeScript estricto, Tailwind, pnpm. `@solana/web3.js`, `@solana/spl-token`, `@sqds/multisig` (Squads v4, program `SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf`), `@solana/wallet-adapter-*` (Phantom). Supabase (Postgres, Auth por enlace mágico, Storage privado `receipts`, RLS). GitHub `mlo-aa/common-mvp` (privado) + Vercel con despliegue desde `main`. Vitest, ESLint, `zod`. Token de prueba SPL de 6 decimales mostrado como "USDC (devnet)"; el activo se configura por organización. RPC de devnet por variable de entorno.
+Next.js (App Router), TypeScript estricto, Tailwind, pnpm. `@solana/web3.js`, `@solana/spl-token`, `@sqds/multisig` (Squads v4, program `SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf`), `@solana/wallet-adapter-*` (Phantom). Supabase (Postgres, Auth por enlace mágico, Storage privado `receipts`, RLS). GitHub `mlo-aa/samehere` (privado) + Vercel con despliegue desde `main`. Vitest, ESLint, `zod`. Token de prueba SPL de 6 decimales mostrado como "USDC (devnet)"; el activo se configura por organización. RPC de devnet por variable de entorno.
 
 ## 4. Estructura y regla de cadena
 ```
