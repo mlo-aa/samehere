@@ -41,7 +41,7 @@ pnpm build
 | `NEXT_PUBLIC_DEFAULT_ASSET_MINT` | mint del token de prueba que se muestra como "USDC (devnet)" | cliente |
 | `DEMO_ADMIN_EMAIL` | solo para `seed:demo`: el correo con el que iniciás sesión | scripts |
 | `NEXT_PUBLIC_APP_URL` | opcional: la URL base que imprime el seed | scripts |
-| `ANTHROPIC_API_KEY`, `AI_MODEL` | **todavía sin uso**: la lectura de recibos y el resumen con IA están desactivados | servidor |
+| `ANTHROPIC_API_KEY`, `AI_MODEL` | lectura de recibos con IA (C4b; sin clave se llena a mano; `AI_MODEL` por defecto `claude-sonnet-5-5`). El resumen con IA sigue desactivado | solo servidor, nunca `NEXT_PUBLIC_` |
 
 En Supabase → Authentication → URL Configuration: poné la URL del sitio y agregá `<tu-url>/auth/callback` a las URLs de redirección (el inicio de sesión es por enlace mágico).
 

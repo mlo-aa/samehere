@@ -1,6 +1,5 @@
 // Server-side receipt finalization: the file was uploaded straight to the private bucket by the browser
 // (with the user's own session). Here the SERVER reads the real bytes back, checks them, hashes them, and records the result.
-import type { ReceiptReader } from "@/ai/receiptReader";
 import { isOwnReceiptPath, validateReceiptBytes, ReceiptFileError, type ReceiptMime } from "@/domain/receiptFile";
 import { receiptSha256 } from "@/domain/receipt";
 
@@ -19,10 +18,10 @@ export interface ReceiptPorts {
   save(expenseId: string, r: { path: string; sha256: string; aiStatus: "manual" | "ok" }): Promise<void>;
 }
 
-export interface FinalizeResult { sha256: string; mime: ReceiptMime; aiStatus: "manual" | "ok"; reader: string }
+export interface FinalizeResult { sha256: string; mime: ReceiptMime; aiStatus: "manual" | "ok" }
 
 export async function finalizeReceipt(
-  ports: ReceiptPorts, reader: ReceiptReader,
+  ports: ReceiptPorts,
   i: { orgId: string; expenseId: string; path: string; alreadyHasReceipt: boolean },
 ): Promise<FinalizeResult> {
   if (i.alreadyHasReceipt) throw new ReceiptError("This request already has a receipt", 409, "already_attached");
@@ -43,9 +42,9 @@ export async function finalizeReceipt(
   }
 
   const sha256 = receiptSha256(bytes); // computed here, on the bytes the server read, never taken from the client
-  // The reader only suggests. While it is unavailable (or fails) the manual details typed by the requester stand.
-  const read = await reader.read({ bytes, mimeType: mime }).catch(() => ({ status: "error" as const, reason: "reader failed" }));
-  const aiStatus: "manual" | "ok" = "manual"; // an "ok" reading will only ever pre-fill the form for the person to confirm
+  // AI reading is NOT done here: it happens earlier (src/server/receiptRead.ts, before the request exists) and only pre-fills
+  // the form. What gets stored is always what the person confirmed, so the status stays "manual".
+  const aiStatus: "manual" | "ok" = "manual";
   await ports.save(i.expenseId, { path: i.path, sha256, aiStatus });
-  return { sha256, mime, aiStatus, reader: read.status };
+  return { sha256, mime, aiStatus };
 }

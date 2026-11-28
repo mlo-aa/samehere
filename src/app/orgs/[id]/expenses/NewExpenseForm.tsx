@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { EXPENSE_CATEGORIES } from "@/domain/categories";
-import { parseDecimalToUnits } from "@/domain/money";
+import { formatUnits, parseDecimalToUnits } from "@/domain/money";
 import { validateReceiptMeta } from "@/domain/receiptFile";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 
@@ -26,12 +26,37 @@ export default function NewExpenseForm({ orgId, funds, decimals, assetCode }: { 
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState("");
   const [error, setError] = useState("");
+  const [ai, setAi] = useState<{ state: "idle" | "reading" | "ok" | "off"; note: string; suggested: string[] }>({ state: "idle", note: "", suggested: [] });
   const [created, setCreated] = useState<{ expenseId: string; path: string } | null>(null);
 
   const units = (v: string) => { try { return v.trim() ? parseDecimalToUnits(v, decimals) : null; } catch { return null; } };
   const reqUnits = units(amount), recUnits = units(rAmount);
   const differs = reqUnits !== null && recUnits !== null && reqUnits !== recUnits;
   const ready = !!(fundId && concept.trim() && reqUnits && reqUnits > 0n && payout.trim() && file && provider.trim() && recUnits && recUnits > 0n && currency.trim() && date && category);
+
+  // Optional help: the AI reads the file and PRE-FILLS the empty fields. Everything stays editable and any failure leaves the manual form as is.
+  async function pickFile(f: File | null) {
+    setFile(f);
+    setAi({ state: "idle", note: "", suggested: [] });
+    if (!f) return;
+    setAi({ state: "reading", note: "Reading the receipt...", suggested: [] });
+    try {
+      const fd = new FormData();
+      fd.set("file", f);
+      const res = await fetch(`/api/orgs/${orgId}/receipts/read`, { method: "POST", body: fd, signal: AbortSignal.timeout(35_000) });
+      const body = (await res.json()) as { status?: string; reason?: string; suggestion?: { provider: string; amountUnits: string; currency: string; date: string; category: string; confidence: number } };
+      if (!res.ok || body.status !== "ok" || !body.suggestion) { setAi({ state: "off", note: body.reason ?? "Automatic reading is not available. Fill in the details by hand.", suggested: [] }); return; }
+      const s = body.suggestion, filled: string[] = [];
+      if (!provider.trim()) { setProvider(s.provider); filled.push("provider"); }
+      if (!rAmount.trim()) { setRAmount(formatUnits(s.amountUnits, decimals)); filled.push("amount"); }
+      if (!date) { setDate(s.date); filled.push("date"); }
+      if (!category) { setCategory(s.category); filled.push("category"); }
+      setCurrency(s.currency);
+      setAi({ state: "ok", note: `Suggested by AI (confidence ${Math.round(s.confidence * 100)}%). Check every field against the receipt.`, suggested: filled });
+    } catch {
+      setAi({ state: "off", note: "Automatic reading did not respond. Fill in the details by hand.", suggested: [] });
+    }
+  }
 
   async function submit() {
     if (!file || !reqUnits || !recUnits) return;
@@ -85,14 +110,15 @@ export default function NewExpenseForm({ orgId, funds, decimals, assetCode }: { 
       <input className={`${field} font-mono text-xs`} placeholder="Wallet address to pay" value={payout} onChange={(e) => setPayout(e.target.value)} />
 
       <h3 className={`${label} mt-2`}>Receipt (JPG, PNG or PDF, max 5 MB)</h3>
-      <input type="file" accept="image/jpeg,image/png,application/pdf" onChange={(e) => setFile(e.target.files?.[0] ?? null)} className="text-sm" />
-      <p className="text-xs text-ink-500">Type the details exactly as the receipt says. Automatic reading is not available yet.</p>
+      <input type="file" accept="image/jpeg,image/png,application/pdf" onChange={(e) => void pickFile(e.target.files?.[0] ?? null)} className="text-sm" />
+      <p className="text-xs text-ink-500">We try to read the receipt for you. It is only a suggestion: type or correct the details exactly as the receipt says.</p>
+      {ai.state !== "idle" && <p role="status" className="rounded-2xl bg-sky-100 p-3 text-sm">{ai.note}{ai.suggested.length > 0 && ` Filled: ${ai.suggested.join(", ")}.`}</p>}
       <input className={field} placeholder="Provider (who issued it)" value={provider} onChange={(e) => setProvider(e.target.value)} />
       <label className="flex flex-col gap-1"><span className={label}>Amount on the receipt</span>
         <input className={field} inputMode="decimal" placeholder="1000" value={rAmount} onChange={(e) => setRAmount(e.target.value)} />
         {recUnits !== null && <span className="text-xs text-ink-500">= {recUnits.toString()} minimum units</span>}
       </label>
-      {differs && <p className="rounded-2xl bg-lime-200 p-3 text-sm">The receipt amount is different from the amount you are asking to pay. Check both before sending.</p>}
+      {differs && <p role="alert" className="rounded-2xl bg-lime-200 p-3 text-sm">The receipt amount ({rAmount} {currency}) is different from the amount you are asking to pay ({amount} {assetCode}). Check both before sending.</p>}
       <div className="flex flex-wrap gap-2">
         <input className={`${field} w-28`} placeholder="Currency" value={currency} onChange={(e) => setCurrency(e.target.value)} />
         <input className={field} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
