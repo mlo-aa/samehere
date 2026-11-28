@@ -170,7 +170,43 @@ Cómo probé el RLS del bucket entre organizaciones con dos usuarios:
 1. Método: la migración REAL corre sobre Postgres en memoria (PGlite), con un stub mínimo de `auth` y `storage`. Cada usuario se simula con `request.jwt.claim.sub` y `set role authenticated`, igual que hace Supabase con el JWT.
 2. Usuarios: Alice (admin) y Bob y Bobby (solicitantes) de la organización A, Dave (admin) de la B, Carol (lectora) y Eve (sin organización). Hay objetos reales en `org/gasto/archivo` de las dos organizaciones.
 3. Qué se intenta: Dave sube a la carpeta de A, sube bajo el id de A con un gasto suyo, lee los recibos de A y lista el bucket; Bob lee el recibo de Bobby; Carol (lectora) sube; un anónimo lee; cualquiera sobrescribe o borra; subir a un gasto rechazado o que ya tiene recibo. Todo lo ajeno devuelve 0 filas o error; lo propio funciona.
-4. Resultado: 69 pruebas de RLS en verde (28 sobre el bucket y el hash). Quitar una política hace fallar las pruebas (mutación).
+4. Resultado: 69 pruebas de RLS en verde. Verificado por mutación sobre el bucket: abrir la política de lectura (`receipts_select`) hace fallar 3 pruebas, y quitar la condición de "gasto pendiente y sin recibo" de la política de subida hace fallar 1.
 5. Límite: el stub de `storage` NO es el de Supabase. Para probar contra el real escribí `scripts/check-storage-rls.ts` (15 comprobaciones con dos usuarios temporales de dos organizaciones, incluidas subida cruzada, lectura cruzada, enlace firmado, listado, anónimo, URL pública, sobrescritura, borrado, GIF y archivo de más de 5 MB; limpia todo al terminar). NO lo corrí porque necesita tus claves: `NEXT_PUBLIC_SUPABASE_URL=... NEXT_PUBLIC_SUPABASE_ANON_KEY=... SUPABASE_SERVICE_ROLE_KEY=... pnpm tsx scripts/check-storage-rls.ts`.
 
 NO verificado: rutas y formulario corriendo contra Supabase real (compilan y su lógica está probada); la subida directa del navegador al bucket; el script anterior.
+
+## C5 · Propuesta, aprobación, ejecución y verificación: ENTREGADO y verificado de punta a punta en devnet; falta probar la interfaz con tu Supabase y Phantom
+Flujo (todo en `src/server/proposals.ts`, con las escrituras en funciones atómicas de la base que solo ejecuta el `service_role`):
+1. Proponer (`.../propose/prepare` y `.../propose/register`): un admin (releído contra la multisig on-chain) pide qué firmar. El servidor BLOQUEA si el libre del fondo o el libre de la bóveda quedaría `< 0` (con -1 unidad bloquea, con 0 permite; la propia solicitud ya cuenta como obligación abierta) y exige recibo adjunto. El navegador crea la propuesta con Phantom (el hash del recibo va de memo). Antes de guardarla, el servidor vuelve a comprobar la liquidez y lee la propuesta de la cadena: solo la registra si paga exactamente el destinatario, el monto, el token y el memo de la solicitud. Una sola propuesta on-chain no puede servir a dos solicitudes.
+2. Aprobar y rechazar: pantalla `/orgs/[id]/expenses/[eid]` con el estado leído de la cadena (quién aprobó, "k de n"), botones Aprobar/Rechazar con Phantom para miembros de la multisig que aún no votaron, y consulta cada ~10 s mientras espera. Con 1 aprobación no se puede ejecutar; con 2 pasa a "aprobado".
+3. Ejecutar: cualquier miembro de la multisig ejecuta con Phantom al llegar al umbral (así funciona Squads).
+4. Verificar: `verifyAndMarkPaid` es el único camino a `pagado`. Exige que la propuesta figure ejecutada en la cadena, que la firma sea la de esa ejecución, y que `verifyPayment` confirme con compromiso `confirmed`: transacción exitosa, de ESTA multisig, token correcto, monto y destinatario exactos por diferencia de saldos (la bóveda perdió ese monto y el destinatario lo recibió), y el memo del recibo. Solo entonces `mark_expense_paid` guarda en una sola transacción `execute_signature`, `verified_at` y el estado `pagado`. La interfaz solo muestra "Paid · verified on-chain" cuando la base dice `pagado`.
+
+Hallazgos de seguridad de esta etapa (corregidos):
+- Propuesta hostil: una propuesta puede contener la transferencia de tokens correcta MÁS una transferencia de SOL escondida fuera de la bóveda (o llamar a otro programa). Si el servidor solo comparara destinatario y monto, la aprobaría. Nuevo `ChainReader.getProposalDetails` decodifica la propuesta y la RECHAZA si hace algo más que un pago simple (una sola TransferChecked del activo de la tesorería, la creación de la cuenta del destinatario y un memo). Probado en devnet con una propuesta hostil real.
+- Un pago ya hecho no puede pagar otra solicitud: con mismo destinatario, monto y recibo, la firma de OTRA ejecución pasaría `verifyPayment`. Por eso el verificador exige que la propuesta de ESTA solicitud esté ejecutada en la cadena y que la firma sea la suya, y un índice único impide usar una firma dos veces. Lo encontré porque una mutación (quitar esa comprobación) NO rompía ninguna prueba; escribí la prueba que faltaba.
+- La base ya no deja que un admin cambie estados a mano: desde el cliente solo se puede rechazar una solicitud pendiente; propuesto, aprobado y pagado salen de funciones del servidor. `proposals` y `signatures` no se pueden escribir desde el cliente.
+
+Cambios sobre el puerto: `ChainReader.getProposalDetails(t, p) -> { to, amountUnits, assetId, memo? }`.
+
+Evidencia en devnet (`scripts/c5-e2e.ts`, adaptadores reales y lógica real del servidor; 22 comprobaciones, todas PASS):
+- Multisig 6kipQnM6Ad1dp3H4w3vqCbdV9PaYgb8Cqkjo2jDvg3ab, bóveda 9peyNFN7ed7AiGBC2ehAn3ig3APZzPg7n525KH1gpibs, 2 de 3, fondeada con 5 USDC (devnet).
+- Liquidez en el límite exacto sobre el saldo real: presupuesto 999999 para un pago de 1000000 BLOQUEA; 1000000 PERMITE.
+- Propuesta #1 registrada con memo; la propuesta hostil (con SOL escondido) fue RECHAZADA y no quedó nada guardado.
+- Con 1 aprobación la cadena rechaza ejecutar; con 2, ejecuta: https://explorer.solana.com/tx/5Ax1KaE38mzg2YFittEC98cJG8r53gF8GvkM3jxThyytgcDN2GhiaqL9Ky1Voe6fS7KqZ319gBSM6FdKiqh67xsz?cluster=devnet
+- Sobre esa transacción real, `verifyPayment` RECHAZA: monto +1 unidad, otro memo, otro destinatario y la vista de otra multisig. Antes de verificar la solicitud NO está pagada; al verificar pasa a `pagado` con firma y hora, y el saldo de la bóveda baja de 5 a 4.
+- Prueba de contrato `getProposalDetails` en devnet: pasa.
+
+Pruebas automáticas nuevas: 34 de la lógica del servidor (liquidez -1/0/+1 en fondo y bóveda, reserva, obligaciones de otros fondos, propuestas que no coinciden, 1 vs 2 aprobaciones, transacción fallida SIMULADA, monto distinto SIMULADO, destinatario o memo distintos, error de lectura, reutilización de un pago, idempotencia) contra los dos modelos de cadena (aprobaciones on-chain y firmas off-chain); 11 del decodificador de propuestas (incluye la hostil, dos transferencias, otro programa, otro token, decimales, autoridad, lookup tables); 8 de `verifyPayment` de Solana con transacciones simuladas; 6 nuevas de RLS sobre las funciones del servidor y las transiciones; y las de ESLint. Verificado por mutación: ignorar el resultado de `verifyPayment` rompe 6 pruebas, ignorar el monto al registrar rompe 1, y las dos comprobaciones del verificador que mi primera versión no cubría rompen 1 cada una tras agregar su prueba.
+Estado: `pnpm lint && pnpm typecheck && pnpm test` en verde (343 pasan, 25 son de devnet y quedan omitidas), `pnpm build` en verde.
+
+NO verificado (necesita tu Supabase y Phantom):
+- La interfaz y las rutas HTTP corriendo contra Supabase real: la lógica y la base están probadas por separado, pero el cableado completo (pantalla, `fetch`, funciones RPC de Supabase) no se ejecutó junta. Es lo primero que probaría.
+- Que las funciones `register_proposal`, `advance_expense` y `mark_expense_paid` se invoquen bien desde `supabase-js` (el nombre y los tipos de los argumentos los probé en PGlite y con un stub, no contra el servidor real).
+- Phantom firmando las transacciones de proponer, aprobar y ejecutar desde la pantalla: los mismos adaptadores sí corrieron en devnet con claves del repositorio.
+
+Decisiones y límites que conviene que conozcas:
+- Si la verificación falla (transacción fallida, monto distinto), la solicitud queda `aprobado`, sigue contando como obligación abierta, y el motivo queda en `events` (`payment.verification_failed`). No hay pantalla ni flujo para resolverlo; habría que decidirlo a mano.
+- Si un admin crea la propuesta on-chain y el registro es rechazado (no coincide, o ya cambió la liquidez), la propuesta queda huérfana en la cadena: la pantalla avisa su número para que nadie la apruebe. No hay forma de cancelarla desde la app.
+- En Squads un miembro puede cambiar su voto; la pantalla oculta los botones una vez que votaste.
+- La migración cambió de nuevo: corré `supabase/dev-reset.sql` (DESTRUCTIVO, solo desarrollo) y luego `supabase/migrations/0001_init.sql` completo.

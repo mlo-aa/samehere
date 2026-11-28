@@ -201,17 +201,16 @@ describe("roles", () => {
     });
   });
 
-  it("admin creates funds, assigns incomes and creates proposals", async () => {
+  it("admin creates funds and assigns incomes", async () => {
     await as(as_(U.alice), async () => {
       const f = await db.query<{ id: string }>(`insert into funds (org_id, name) values ('${ORG_A}', 'Event') returning id`);
       expect(f.rows).toHaveLength(1);
       const upd = await db.query<{ assigned_at: string | null }>(`update incomes set fund_id = '${FUND_A}', payer_label = 'BAF' where id = '${INC_A}' returning assigned_at`);
       expect(upd.rows).toHaveLength(1);
       expect(upd.rows[0].assigned_at).not.toBeNull();
-      expect((await db.query(`insert into proposals (expense_id, chain_ref) values ('${EXP_BOBBY}', '2') returning id`)).rows).toHaveLength(1);
       expect((await db.query("select * from expenses")).rows).toHaveLength(3);
     });
-    await db.exec(`delete from proposals where expense_id = '${EXP_BOBBY}'; update incomes set fund_id = null, assigned_at = null, payer_label = null where id = '${INC_A}'; delete from funds where name = 'Event'`);
+    await db.exec(`update incomes set fund_id = null, assigned_at = null, payer_label = null where id = '${INC_A}'; delete from funds where name = 'Event'`);
   });
 
   it("admin cannot rewrite what the chain recorded in an income", async () => {
@@ -275,12 +274,99 @@ describe("'pagado' belongs to the server verifier", () => {
       await expectDenied(db.query(`update expenses set concept = 'rewrite' where id = '${EXP_BOBBY}'`));
     });
   });
-  it("only the server sets the execution signature of a proposal", async () => {
-    await as(as_(U.alice), () => expectDenied(db.query(`update proposals set execute_signature = 'fake' where id = '${PROP_A}'`)));
+  it("an admin cannot write proposals or signatures at all: only the server does, after checking the chain", async () => {
     await as(as_(U.alice), async () => {
-      expect((await db.query(`update proposals set status = 'aprobada' where id = '${PROP_A}' returning id`)).rows).toHaveLength(1);
+      await expectDenied(db.query(`insert into proposals (expense_id, chain_ref) values ('${EXP_ALICE}', '77')`));
+      await expectDenied(db.query(`insert into signatures (proposal_id, signer, signature) values ('${PROP_A}', 's', 'x')`));
+      for (const sql of [
+        `update proposals set execute_signature = 'fake' where id = '${PROP_A}' returning id`,
+        `update proposals set status = 'ejecutada' where id = '${PROP_A}' returning id`,
+        `update proposals set verified_at = now() where id = '${PROP_A}' returning id`,
+        `delete from proposals where id = '${PROP_A}' returning id`,
+      ]) expect((await db.query(sql)).rows, sql).toHaveLength(0);
     });
-    await db.exec(`update proposals set status = 'activa' where id = '${PROP_A}'`);
+    expect((await db.query<{ status: string; execute_signature: string | null }>(`select status, execute_signature from proposals where id = '${PROP_A}'`)).rows[0]).toEqual({ status: "activa", execute_signature: null });
+  });
+});
+
+describe("expense status: a client can only decline; the server derives the rest from the chain", () => {
+  const X = "50000000-0000-4000-8000-0000000000e1";
+  const mk = (status = "solicitado") => asServer(() => db.exec(`insert into expenses (id, org_id, fund_id, requester_id, concept, amount_units, payout_address, status) values ('${X}','${ORG_A}','${FUND_A}','${M.bob}','tmp','5','p','${status}')`));
+  const rm = () => asServer(() => db.exec(`delete from proposals where expense_id = '${X}'; delete from expenses where id = '${X}'`));
+  const status = async () => (await db.query<{ status: string }>(`select status from expenses where id = '${X}'`)).rows[0].status;
+
+  it("an admin can decline a pending request but cannot skip to proposed, approved or paid", async () => {
+    await mk();
+    await as(as_(U.alice), async () => {
+      for (const to of ["propuesto", "aprobado", "pagado"]) await expectDenied(db.query(`update expenses set status = '${to}' where id = '${X}'`));
+      expect((await db.query(`update expenses set status = 'rechazado' where id = '${X}' returning id`)).rows).toHaveLength(1);
+    });
+    expect(await status()).toBe("rechazado");
+    await rm();
+  });
+  it("an admin cannot reject a request that is already proposed or approved (that is done on the chain)", async () => {
+    for (const st of ["propuesto", "aprobado"]) {
+      await mk(st);
+      await as(as_(U.alice), () => expectDenied(db.query(`update expenses set status = 'rechazado' where id = '${X}'`)));
+      await rm();
+    }
+  });
+
+  it("register_proposal: one atomic step from pending to proposed, and one on-chain proposal cannot serve two requests", async () => {
+    await mk();
+    const reg = (chainRef: string, expense = X) => asServer(() => db.query(`select public.register_proposal('${expense}', '${chainRef}', '{"memo":"m"}'::jsonb, '${M.alice}')`));
+    await reg("42");
+    expect(await status()).toBe("propuesto");
+    expect((await db.query(`select 1 from proposals where expense_id = '${X}' and chain_ref = '42' and status = 'activa'`)).rows).toHaveLength(1);
+    await expectDenied(reg("43")); // not pending anymore
+    await asServer(() => db.exec(`insert into expenses (id, org_id, fund_id, requester_id, concept, amount_units, payout_address) values ('50000000-0000-4000-8000-0000000000e2','${ORG_A}','${FUND_A}','${M.bob}','tmp2','5','p')`));
+    await expectDenied(reg("42", "50000000-0000-4000-8000-0000000000e2")); // same chain proposal, another request
+    await asServer(() => db.exec(`delete from expenses where id = '50000000-0000-4000-8000-0000000000e2'`));
+    await rm();
+  });
+
+  it("advance_expense only allows what the chain can cause, and only from the expected state", async () => {
+    await mk("propuesto");
+    await asServer(() => db.exec(`insert into proposals (expense_id, chain_ref) values ('${X}', '50')`));
+    const adv = (from: string, to: string) => asServer(async () => (await db.query<{ ok: boolean }>(`select public.advance_expense('${X}', '${from}', '${to}') as ok`)).rows[0].ok);
+    await expectDenied(adv("propuesto", "pagado"));
+    await expectDenied(adv("solicitado", "propuesto"));
+    expect(await adv("aprobado", "rechazado")).toBe(false); // wrong "from": nothing happens
+    expect(await adv("propuesto", "aprobado")).toBe(true);
+    expect(await status()).toBe("aprobado");
+    expect((await db.query<{ status: string }>(`select status from proposals where expense_id = '${X}'`)).rows[0].status).toBe("aprobada");
+    expect(await adv("propuesto", "aprobado")).toBe(false); // already advanced: idempotent
+    await rm();
+  });
+
+  it("mark_expense_paid: only an approved expense, with its proposal, atomically; one signature pays one expense", async () => {
+    const paid = (sig: string, expense = X) => asServer(() => db.query(`select public.mark_expense_paid('${expense}', '${sig}', now())`));
+    await mk("propuesto");
+    await asServer(() => db.exec(`insert into proposals (expense_id, chain_ref) values ('${X}', '51')`));
+    await expectDenied(paid("sigPaid1")); // still only proposed
+    await asServer(() => db.exec(`select public.advance_expense('${X}', 'propuesto', 'aprobado')`));
+    await paid("sigPaid1");
+    expect(await status()).toBe("pagado");
+    expect((await db.query(`select 1 from proposals where expense_id = '${X}' and status = 'ejecutada' and execute_signature = 'sigPaid1' and verified_at is not null`)).rows).toHaveLength(1);
+    await expectDenied(paid("sigPaid1")); // already paid
+    // a second approved expense cannot reuse the same on-chain signature
+    const Y = "50000000-0000-4000-8000-0000000000e3";
+    await asServer(() => db.exec(`insert into expenses (id, org_id, fund_id, requester_id, concept, amount_units, payout_address, status) values ('${Y}','${ORG_A}','${FUND_A}','${M.bob}','tmp3','5','p','aprobado'); insert into proposals (expense_id, chain_ref) values ('${Y}', '52')`));
+    await expectDenied(paid("sigPaid1", Y));
+    expect((await db.query<{ status: string }>(`select status from expenses where id = '${Y}'`)).rows[0].status).toBe("aprobado"); // the failed call left nothing half done
+    await asServer(() => db.exec(`delete from proposals where expense_id in ('${X}','${Y}'); delete from expenses where id in ('${X}','${Y}')`));
+  });
+
+  it("a signed-in user cannot call any of these functions", async () => {
+    await mk("aprobado");
+    await asServer(() => db.exec(`insert into proposals (expense_id, chain_ref) values ('${X}', '60')`));
+    await as(as_(U.alice), async () => {
+      await expectDenied(db.query(`select public.mark_expense_paid('${X}', 'fake', now())`));
+      await expectDenied(db.query(`select public.advance_expense('${X}', 'aprobado', 'rechazado')`));
+      await expectDenied(db.query(`select public.register_proposal('${X}', '61', null, '${M.alice}')`));
+    });
+    expect(await status()).toBe("aprobado");
+    await rm();
   });
 });
 

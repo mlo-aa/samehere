@@ -228,6 +228,56 @@ grant execute on function public.issue_wallet_nonce(uuid,text,text,int), public.
 grant execute on function public.member_role(uuid), public.is_member(uuid), public.is_admin(uuid),
   public.my_member_id(uuid), public.receipt_org(text), public.receipt_expense(text) to authenticated;
 
+-- Chain-derived expense state. Each function is one atomic step and only the service role can run it.
+create function public.register_proposal(_expense uuid, _chain_ref text, _payload jsonb, _created_by uuid)
+  returns uuid language plpgsql security definer set search_path = '' as $$
+declare _p uuid; _org uuid;
+begin
+  select e.org_id into _org from public.expenses e where e.id = _expense and e.status = 'solicitado' for update;
+  if _org is null then raise exception 'the expense is not a pending request'; end if;
+  if exists (select 1 from public.proposals p join public.expenses e2 on e2.id = p.expense_id where e2.org_id = _org and p.chain_ref = _chain_ref) then
+    raise exception 'that on-chain proposal is already registered for another request' using errcode = '23505';
+  end if;
+  insert into public.proposals (expense_id, chain_ref, chain_payload, created_by) values (_expense, _chain_ref, _payload, _created_by) returning id into _p;
+  update public.expenses set status = 'propuesto' where id = _expense;
+  insert into public.events (org_id, actor, type, payload) values (_org, _created_by::text, 'proposal.registered', jsonb_build_object('expense_id', _expense, 'chain_ref', _chain_ref));
+  return _p;
+end $$;
+
+-- Only the transitions the chain can cause: approved, or rejected (never paid: that is mark_expense_paid).
+create function public.advance_expense(_expense uuid, _from text, _to text)
+  returns boolean language plpgsql security definer set search_path = '' as $$
+declare _n int;
+begin
+  if (_from, _to) not in (('propuesto','aprobado'), ('propuesto','rechazado'), ('aprobado','rechazado')) then
+    raise exception 'transition % -> % is not allowed', _from, _to;
+  end if;
+  update public.expenses set status = _to where id = _expense and status = _from;
+  get diagnostics _n = row_count;
+  if _n = 1 then
+    update public.proposals set status = case _to when 'aprobado' then 'aprobada' else 'rechazada' end where expense_id = _expense;
+  end if;
+  return _n = 1;
+end $$;
+
+-- The only way to reach 'pagado': proposal executed + verified and expense paid, in one transaction.
+create function public.mark_expense_paid(_expense uuid, _signature text, _verified_at timestamptz)
+  returns boolean language plpgsql security definer set search_path = '' as $$
+declare _org uuid; _n int;
+begin
+  select e.org_id into _org from public.expenses e where e.id = _expense and e.status = 'aprobado' for update;
+  if _org is null then raise exception 'the expense is not approved, so it cannot be marked as paid'; end if;
+  update public.proposals set status = 'ejecutada', execute_signature = _signature, verified_at = _verified_at where expense_id = _expense;
+  get diagnostics _n = row_count;
+  if _n <> 1 then raise exception 'the expense has no proposal'; end if;
+  update public.expenses set status = 'pagado' where id = _expense;
+  insert into public.events (org_id, actor, type, payload) values (_org, 'verifier', 'payment.verified', jsonb_build_object('expense_id', _expense, 'signature', _signature));
+  return true;
+end $$;
+
+revoke all on function public.register_proposal(uuid,text,jsonb,uuid), public.advance_expense(uuid,text,text), public.mark_expense_paid(uuid,text,timestamptz) from public, anon, authenticated;
+grant execute on function public.register_proposal(uuid,text,jsonb,uuid), public.advance_expense(uuid,text,text), public.mark_expense_paid(uuid,text,timestamptz) to service_role;
+
 -- ---------------------------------------------------------------- guard triggers (defense in depth; the server verifier uses service_role)
 create function public.is_service() returns boolean language sql stable set search_path = '' as $$
   select coalesce(auth.role(), '') = 'service_role'
@@ -264,6 +314,10 @@ begin
     end if;
     if old.status in ('pagado','rechazado') then
       raise exception 'expense is in a final state (%)', old.status;
+    end if;
+    -- A client can only decline a pending request. Proposed, approved and paid are facts read from the chain.
+    if new.status is distinct from old.status and not (old.status = 'solicitado' and new.status = 'rechazado') then
+      raise exception 'status % -> % is changed only by the server', old.status, new.status;
     end if;
     if (new.org_id, new.requester_id, new.fund_id) is distinct from (old.org_id, old.requester_id, old.fund_id) then
       raise exception 'org, fund and requester of an expense cannot change';
@@ -367,19 +421,12 @@ create policy expenses_requester_update on public.expenses for update to authent
   using (public.member_role(org_id) = 'solicitante' and requester_id = public.my_member_id(org_id) and status = 'solicitado')
   with check (requester_id = public.my_member_id(org_id) and status = 'solicitado');
 
--- proposals / signatures: visible when the expense is visible; written by admins
+-- proposals / signatures: visible when the expense is visible. They are written ONLY by the server (service role),
+-- after it has checked on the chain that the proposal pays exactly what the expense says.
 create policy proposals_select on public.proposals for select to authenticated
   using (exists (select 1 from public.expenses e where e.id = expense_id));
-create policy proposals_admin_insert on public.proposals for insert to authenticated
-  with check (exists (select 1 from public.expenses e where e.id = expense_id and public.is_admin(e.org_id)));
-create policy proposals_admin_update on public.proposals for update to authenticated
-  using (exists (select 1 from public.expenses e where e.id = expense_id and public.is_admin(e.org_id)))
-  with check (exists (select 1 from public.expenses e where e.id = expense_id and public.is_admin(e.org_id)));
 create policy signatures_select on public.signatures for select to authenticated
   using (exists (select 1 from public.proposals p where p.id = proposal_id));
-create policy signatures_admin_insert on public.signatures for insert to authenticated
-  with check (exists (select 1 from public.proposals p join public.expenses e on e.id = p.expense_id
-                      where p.id = proposal_id and public.is_admin(e.org_id)));
 
 -- events: insert + select for members of the org. No update or delete policy (and a trigger blocks it for everyone).
 create policy events_select on public.events for select to authenticated using (public.is_member(org_id));

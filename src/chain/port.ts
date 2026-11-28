@@ -22,6 +22,8 @@ export interface ProposalRef { chainRef: string; payload?: unknown } // Solana: 
 export type ProposalStatus = "activa" | "aprobada" | "ejecutada" | "rechazada" | "fallida";
 /** `approvals`/`rejections` are sets of member addresses: their order is NOT the vote order. */
 export interface ProposalState { status: ProposalStatus; approvals: string[]; rejections: string[]; threshold: number; executeSignature?: string }
+/** What a proposal would actually pay, read from the chain (not from what anyone claims). */
+export interface ProposalDetails { to: string; amountUnits: Units; assetId: string; memo?: string }
 export interface VerifiedPayment { ok: boolean; reason?: string; signature: string; paidUnits?: Units; to?: string; blockTime?: number }
 
 /** What the chain itself says about a treasury (source of truth for admin checks). Members are a set. */
@@ -41,6 +43,11 @@ export interface ChainReader {
   /** True only if `signature` is a valid signature of `message` by the key behind `address`. Never throws. */
   verifyMessageSignature(address: string, message: Uint8Array, signature: Uint8Array): Promise<boolean>;
   getProposalState(t: TreasuryRef, p: ProposalRef): Promise<ProposalState>;
+  /**
+   * The payment a proposal contains, decoded from the chain. Throws if the proposal does anything else than ONE plain
+   * payment of the treasury asset (extra instructions, other programs, several transfers): it must never look harmless.
+   */
+  getProposalDetails(t: TreasuryRef, p: ProposalRef): Promise<ProposalDetails>;
   /** Never throws for a bad payment: returns ok:false with a reason. */
   verifyPayment(t: TreasuryRef, req: PaymentRequest, signature: string): Promise<VerifiedPayment>;
   validateAddress(address: string): boolean;

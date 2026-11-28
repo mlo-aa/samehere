@@ -1,5 +1,5 @@
 // Skeleton only: every method throws. A real Stellar adapter is out of scope for the MVP (CLAUDE.md section 11).
-import type { ChainReader, ChainSigner, IncomingTransfer, ProposalRef, ProposalState, TreasuryConfig, TreasuryRef, Units, VerifiedPayment } from "../port";
+import type { ChainReader, ChainSigner, IncomingTransfer, ProposalDetails, ProposalRef, ProposalState, TreasuryConfig, TreasuryRef, Units, VerifiedPayment } from "../port";
 
 export class NotImplementedError extends Error {
   constructor(what: string) {
@@ -16,6 +16,7 @@ export class StellarReader implements ChainReader {
   getTreasuryBalance(): Promise<Units> { return ni("getTreasuryBalance"); }
   listIncomingTransfers(): Promise<IncomingTransfer[]> { return ni("listIncomingTransfers"); }
   getProposalState(): Promise<ProposalState> { return ni("getProposalState"); }
+  getProposalDetails(): Promise<ProposalDetails> { return ni("getProposalDetails"); }
   verifyPayment(): Promise<VerifiedPayment> { return ni("verifyPayment"); }
   validateAddress(): boolean { return ni("validateAddress"); }
   verifyMessageSignature(): Promise<boolean> { return ni("verifyMessageSignature"); }

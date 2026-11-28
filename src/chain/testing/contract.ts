@@ -179,6 +179,16 @@ export function runChainContract(label: string, makeHarness: () => Promise<Contr
         await expect(h.signer.createPaymentProposal(t, { to: "!!bad", amountUnits: "1" }, wallets[0])).rejects.toThrow();
       }, T * 2);
 
+      it("shows what a proposal really pays: recipient, amount, asset and memo", async () => {
+        const { h, t, to, p } = await propose("1234567", HASH_A);
+        expect(await h.reader.getProposalDetails(t, p)).toEqual({ to, amountUnits: "1234567", assetId: h.asset.id, memo: HASH_A });
+        const noMemo = await propose("7", undefined);
+        const d = await noMemo.h.reader.getProposalDetails(noMemo.t, noMemo.p);
+        expect(d).toMatchObject({ to: noMemo.to, amountUnits: "7", assetId: noMemo.h.asset.id });
+        expect(d.memo).toBeUndefined();
+        await expect(h.reader.getProposalDetails(t, { chainRef: "9999" })).rejects.toThrow();
+      }, T * 4);
+
       it("needs the threshold: 1 approval is not enough, 2 are", async () => {
         const { h, t, wallets, p } = await propose("1000000");
         await h.signer.approve(t, p, wallets[0]);

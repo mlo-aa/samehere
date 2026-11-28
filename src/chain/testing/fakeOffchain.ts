@@ -1,6 +1,6 @@
 import type {
   AssetRef, ChainReader, ChainSigner, IncomingTransfer, PaymentRequest, ProposalRef, ProposalState,
-  TreasuryConfig, TreasuryRef, Units, VerifiedPayment, WalletPort,
+  ProposalDetails, TreasuryConfig, TreasuryRef, Units, VerifiedPayment, WalletPort,
 } from "../port";
 import { assertPositiveUnits, assertTreasuryInput, fakeVerify, isFakeAddress, nextId, rejectionCutoff, signWith } from "./common";
 
@@ -64,6 +64,11 @@ export class FakeOffchainSigAdapter implements ChainReader, ChainSigner {
     else if (rejections.length >= rejectionCutoff(t)) status = "rechazada";
     else if (approvals.length >= t.threshold) status = "aprobada";
     return { status, approvals, rejections, threshold: t.threshold, ...(pr.executeSignature ? { executeSignature: pr.executeSignature } : {}) };
+  }
+
+  async getProposalDetails(t: TreasuryRef, p: ProposalRef): Promise<ProposalDetails> {
+    const pr = this.pending(this.get(t), p);
+    return { to: pr.to, amountUnits: pr.amount.toString(), assetId: t.asset.id, ...(pr.memo !== undefined ? { memo: pr.memo } : {}) };
   }
 
   async verifyPayment(t: TreasuryRef, req: PaymentRequest, signature: string): Promise<VerifiedPayment> {

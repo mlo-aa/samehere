@@ -6,6 +6,9 @@ drop function if exists public.create_organization(uuid,text,text,text,text,json
 drop function if exists public.create_organization(text,text,text,text,jsonb,int,text,text);
 drop function if exists public.claim_admin(uuid,uuid,text,text);
 drop function if exists public.issue_wallet_nonce(uuid,text,text,int);
+drop function if exists public.register_proposal(uuid,text,jsonb,uuid);
+drop function if exists public.advance_expense(uuid,text,text);
+drop function if exists public.mark_expense_paid(uuid,text,timestamptz);
 drop function if exists public.consume_wallet_nonce(uuid,text,text,text);
 drop function if exists public.member_role(uuid), public.is_member(uuid), public.is_admin(uuid), public.my_member_id(uuid),
   public.receipt_org(text), public.receipt_expense(text), public.is_service(),

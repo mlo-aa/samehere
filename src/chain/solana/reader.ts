@@ -3,9 +3,10 @@ import { Connection, PublicKey, type ParsedTransactionWithMeta } from "@solana/w
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import nacl from "tweetnacl";
 import type {
-  ChainReader, IncomingTransfer, PaymentRequest, ProposalRef, ProposalState, TreasuryConfig, TreasuryRef, Units, VerifiedPayment,
+  ChainReader, IncomingTransfer, PaymentRequest, ProposalDetails, ProposalRef, ProposalState, TreasuryConfig, TreasuryRef, Units, VerifiedPayment,
 } from "../port";
 import { SQUADS_PROGRAM_ID, pk, toTransactionIndex, withRetry, type Cluster } from "./common";
+import { UnsupportedProposalError, decodePaymentDetails } from "./details";
 
 type TokenBal = NonNullable<NonNullable<ParsedTransactionWithMeta["meta"]>["preTokenBalances"]>[number];
 
@@ -104,6 +105,18 @@ export class SolanaReader implements ChainReader {
       if (exec) state.executeSignature = exec.signature;
     }
     return state;
+  }
+
+  async getProposalDetails(t: TreasuryRef, p: ProposalRef): Promise<ProposalDetails> {
+    const multisigPda = pk(t.multisigRef, "multisig");
+    const [txPda] = multisig.getTransactionPda({ multisigPda, index: toTransactionIndex(p.chainRef) });
+    const vt = await withRetry(() => multisig.accounts.VaultTransaction.fromAccountAddress(this.connection, txPda, "confirmed"));
+    const [vault] = multisig.getVaultPda({ multisigPda, index: 0 });
+    if (!vt.multisig.equals(multisigPda)) throw new UnsupportedProposalError("it belongs to another multisig");
+    if (vt.vaultIndex !== 0 || vault.toBase58() !== t.treasuryAddress) {
+      throw new UnsupportedProposalError("it spends from a vault that is not the treasury");
+    }
+    return decodePaymentDetails(vt.message, vault, pk(t.asset.id, "mint"), t.asset.decimals);
   }
 
   async verifyPayment(t: TreasuryRef, req: PaymentRequest, signature: string): Promise<VerifiedPayment> {

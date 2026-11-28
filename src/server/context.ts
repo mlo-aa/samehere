@@ -3,6 +3,7 @@ import type { TreasuryRef } from "@/chain/port";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { assertOnChainAdmin, type MemberRow } from "./auth";
 import { HttpError, solanaReader } from "./http";
+import type { ExpenseRec, Ledger } from "./proposals";
 
 export interface OrgRow {
   id: string; name: string; chain: "solana" | "stellar"; multisig_ref: string; treasury_address: string;
@@ -32,4 +33,28 @@ export async function getAdminContext(orgId: string): Promise<OrgContext> {
   const ctx = await getOrgContext(orgId);
   await assertOnChainAdmin(solanaReader(), ctx.org, ctx.member);
   return ctx;
+}
+
+/** The expense (as the server needs it) and its proposal, read with the user's session (RLS decides what they can see). */
+export async function loadExpense(ctx: OrgContext, expenseId: string): Promise<{ expense: ExpenseRec; proposal: { chainRef: string; status: string } | null }> {
+  const { data: e } = await ctx.supabase.from("expenses").select("id, fund_id, status, amount_units, payout_address, receipt_sha256").eq("id", expenseId).eq("org_id", ctx.org.id).maybeSingle();
+  if (!e) throw new HttpError(404, "Request not found");
+  const { data: p } = await ctx.supabase.from("proposals").select("chain_ref, status").eq("expense_id", expenseId).maybeSingle();
+  return {
+    expense: { id: e.id, fundId: e.fund_id, status: e.status, amountUnits: e.amount_units, payoutAddress: e.payout_address, receiptSha256: e.receipt_sha256 },
+    proposal: p ? { chainRef: p.chain_ref, status: p.status } : null,
+  };
+}
+
+/** Organization-wide figures for the liquidity check. Only meaningful for admins, who can read all of it. */
+export async function loadLedger(ctx: OrgContext): Promise<Ledger> {
+  const [{ data: incomes }, { data: expenses }] = await Promise.all([
+    ctx.supabase.from("incomes").select("fund_id, amount_units").eq("org_id", ctx.org.id),
+    ctx.supabase.from("expenses").select("fund_id, status, amount_units").eq("org_id", ctx.org.id),
+  ]);
+  return {
+    incomes: (incomes ?? []).map((i) => ({ fundId: i.fund_id, amountUnits: i.amount_units })),
+    expenses: (expenses ?? []).map((x) => ({ fundId: x.fund_id, status: x.status, amountUnits: x.amount_units })),
+    reserveUnits: ctx.org.reserve_units,
+  };
 }

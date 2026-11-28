@@ -4,8 +4,10 @@ import { notFound } from "next/navigation";
 import type { ExpenseStatus } from "@/domain/expense";
 import { formatUnits } from "@/domain/money";
 import { STATUS_LABEL, STATUS_STYLE } from "@/lib/expenseUi";
-import { getOrgContext } from "@/server/context";
-import { HttpError } from "@/server/http";
+import type { ProposalState } from "@/chain/port";
+import { getOrgContext, treasuryOf } from "@/server/context";
+import { HttpError, solanaReader } from "@/server/http";
+import ExpenseActions from "./ExpenseActions";
 
 export default function ExpensePage(props: PageProps<"/orgs/[id]/expenses/[eid]">) {
   return (
@@ -30,6 +32,16 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/expenses/[eid
   const { data: fund } = await supabase.from("funds").select("name").eq("id", e.fund_id).maybeSingle();
   // A short-lived link to the private file, created with the viewer's own session (storage RLS applies).
   const signed = e.receipt_path ? (await supabase.storage.from("receipts").createSignedUrl(e.receipt_path, 120)).data?.signedUrl : undefined;
+  const { data: prop } = await supabase.from("proposals").select("chain_ref, status, execute_signature, verified_at").eq("expense_id", eid).maybeSingle();
+  const { data: people } = await supabase.from("members").select("display_name, wallet").eq("org_id", id);
+  const reader = solanaReader();
+  const treasury = treasuryOf(org);
+  // The state shown here is read from the chain, not from our database.
+  let chain: ProposalState | null = null;
+  let chainMembers: string[] | null = null;
+  try { chainMembers = (await reader.getTreasuryConfig(org.multisig_ref)).members; } catch { /* shown as unavailable */ }
+  if (prop) { try { chain = await reader.getProposalState(treasury, { chainRef: prop.chain_ref }); } catch { /* shown as unavailable */ } }
+  const names = Object.fromEntries((people ?? []).filter((m) => m.wallet).map((m) => [m.wallet as string, m.display_name]));
   const money = (u: string) => `${formatUnits(u, org.asset.decimals)} ${org.asset.code} (devnet)`;
   const r = (e.ai_extraction ?? {}) as { provider?: string; amountUnits?: string; currency?: string; date?: string; category?: string; amount_matches_request?: boolean };
 
@@ -59,6 +71,14 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/expenses/[eid
           </>
         ) : <p>No receipt attached yet.</p>}
       </section>
+
+      <ExpenseActions
+        orgId={id} expenseId={eid} status={e.status as ExpenseStatus} isAdmin={ctx.member.role === "admin"} hasReceipt={!!e.receipt_sha256}
+        decimals={org.asset.decimals} assetCode={org.asset.code} treasury={treasury} chainRef={prop?.chain_ref ?? null}
+        chain={chain ? { status: chain.status, approvals: chain.approvals, rejections: chain.rejections, threshold: chain.threshold } : null}
+        chainMembers={chainMembers} names={names}
+        paid={e.status === "pagado" && prop?.execute_signature && prop.verified_at ? { signature: prop.execute_signature, verifiedAt: prop.verified_at, url: reader.explorerUrl("tx", prop.execute_signature) } : null}
+      />
     </main>
   );
 }

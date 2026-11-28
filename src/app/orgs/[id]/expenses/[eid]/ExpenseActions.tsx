@@ -1,0 +1,177 @@
+"use client";
+
+import { useEffect, useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { getChainSigner } from "@/chain/registry";
+import type { TreasuryRef } from "@/chain/port";
+import { ConnectWalletButton, SolanaWalletProvider, useWalletPort } from "@/chain/solana/wallet";
+import type { ExpenseStatus } from "@/domain/expense";
+import { formatUnits } from "@/domain/money";
+import { SOLANA_RPC_URL } from "@/lib/supabase/env";
+
+export interface ChainView { status: "activa" | "aprobada" | "ejecutada" | "rechazada" | "fallida"; approvals: string[]; rejections: string[]; threshold: number }
+interface Props {
+  orgId: string; expenseId: string; status: ExpenseStatus; isAdmin: boolean; hasReceipt: boolean; decimals: number; assetCode: string;
+  treasury: TreasuryRef; chainRef: string | null; chain: ChainView | null; chainMembers: string[] | null; names: Record<string, string>;
+  paid: { signature: string; verifiedAt: string; url: string } | null;
+}
+
+const btn = "rounded-full px-5 py-3 font-medium disabled:opacity-40";
+const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
+const CONFIG = { solana: { rpcUrl: SOLANA_RPC_URL, cluster: "devnet" as const } };
+
+function Panel(p: Props) {
+  const router = useRouter();
+  const wallet = useWalletPort();
+  const signer = useMemo(() => getChainSigner("solana", CONFIG), []);
+  const [busy, setBusy] = useState("");
+  const [error, setError] = useState("");
+  const [note, setNote] = useState("");
+
+  const post = async (path: string, body?: unknown) => {
+    const res = await fetch(`/api/orgs/${p.orgId}/expenses/${p.expenseId}/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body ?? {}) });
+    const json = (await res.json()) as Record<string, unknown> & { error?: string; details?: { fundFreeUnits?: string; treasuryFreeUnits?: string; reasons?: string[] } };
+    return { ok: res.ok, json };
+  };
+  const refreshChain = async (signature?: string) => (await post("refresh", signature ? { signature } : undefined)).json as { paid?: { paid: boolean; reason?: string }; expense?: string };
+
+  async function run(label: string, fn: () => Promise<void>) {
+    setBusy(label); setError(""); setNote("");
+    try { await fn(); } catch (e) { setError((e as Error).message); } finally { setBusy(""); router.refresh(); }
+  }
+
+  // While the request is waiting on the chain, check it every ~10 s (other admins may have voted).
+  useEffect(() => {
+    if (p.status !== "propuesto" && p.status !== "aprobado") return;
+    let stopped = false;
+    const tick = async () => {
+      if (stopped || document.visibilityState !== "visible") return;
+      const r = await fetch(`/api/orgs/${p.orgId}/expenses/${p.expenseId}/refresh`, { method: "POST", headers: { "content-type": "application/json" }, body: "{}" }).then((x) => x.json()).catch(() => null) as { expense?: string } | null;
+      if (!stopped && r?.expense && r.expense !== p.status) router.refresh();
+      else if (!stopped) router.refresh();
+    };
+    const id = setInterval(tick, 10_000);
+    return () => { stopped = true; clearInterval(id); };
+  }, [p.status, p.orgId, p.expenseId, router]);
+
+  const isMember = !!(wallet && p.chainMembers?.includes(wallet.address));
+  const voted = !!(wallet && p.chain && (p.chain.approvals.includes(wallet.address) || p.chain.rejections.includes(wallet.address)));
+  const canVote = isMember && !voted && p.chain?.status === "activa";
+  const canExecute = isMember && p.chain?.status === "aprobada";
+  const ref = p.chainRef ? { chainRef: p.chainRef } : null;
+
+  const propose = () => run("propose", async () => {
+    if (!wallet) return;
+    const prep = await post("propose/prepare");
+    if (!prep.ok) {
+      const d = prep.json.details;
+      const fmt = (u?: string) => (u ? ` (free after this request: ${formatUnits(u, p.decimals)} ${p.assetCode} (devnet))` : "");
+      throw new Error(`${prep.json.error}${d?.reasons?.includes("fund") ? fmt(d.fundFreeUnits) : fmt(d?.treasuryFreeUnits)}`);
+    }
+    setNote("Approve in Phantom: creating the payment proposal...");
+    const created = await signer.createPaymentProposal(p.treasury, prep.json.request as never, wallet);
+    setNote("Checking on the chain that the proposal pays exactly what was requested...");
+    const reg = await post("propose/register", { chainRef: created.chainRef });
+    if (!reg.ok) throw new Error(`${reg.json.error ?? "Could not register the proposal"} (it exists on the chain as #${created.chainRef}; do not approve it)`);
+  });
+  const vote = (kind: "approve" | "reject") => run(kind, async () => {
+    if (!wallet || !ref) return;
+    setNote("Approve in Phantom...");
+    await signer[kind](p.treasury, ref, wallet);
+    await refreshChain();
+  });
+  const execute = () => run("execute", async () => {
+    if (!wallet || !ref) return;
+    setNote("Approve in Phantom: executing the payment...");
+    const { signature } = await signer.execute(p.treasury, ref, wallet);
+    setNote("Executed. Verifying the payment on the chain...");
+    const r = await refreshChain(signature);
+    if (r.paid && r.paid.paid === false) throw new Error(`Executed on the chain, but it is NOT marked as paid: ${r.paid.reason}`);
+  });
+  const verify = () => run("verify", async () => {
+    const r = await refreshChain();
+    if (r.paid && r.paid.paid === false) throw new Error(`Not marked as paid: ${r.paid.reason}`);
+  });
+  const decline = () => run("decline", async () => {
+    const r = await post("decline");
+    if (!r.ok) throw new Error(r.json.error ?? "Could not decline");
+  });
+
+  return (
+    <section className="flex flex-col gap-3 rounded-3xl border border-stone bg-off p-4 text-sm">
+      <div className="font-mono text-xs uppercase tracking-widest text-ink-500">Approvals</div>
+
+      {p.status === "pagado" && p.paid && (
+        <div className="flex flex-col gap-1 rounded-2xl bg-lime p-3 text-ink">
+          <b>Paid · verified on-chain</b>
+          <span>Verified {new Date(p.paid.verifiedAt).toLocaleString()}</span>
+          <a href={p.paid.url} target="_blank" rel="noreferrer" className="break-all underline">{short(p.paid.signature)} on the explorer</a>
+        </div>
+      )}
+      {p.status === "rechazado" && <p className="rounded-2xl bg-stone p-3">This request was rejected. No payment will be made.</p>}
+
+      {p.status === "solicitado" && (
+        <div className="flex flex-col gap-2">
+          {!p.hasReceipt && <p className="rounded-2xl bg-lime-200 p-3">The receipt is not attached yet, so a payment cannot be proposed.</p>}
+          {p.isAdmin ? (
+            <>
+              <p className="text-ink-500">An administrator proposes the payment. Two of three admins must then approve it on the chain.</p>
+              <div className="flex flex-wrap gap-3">
+                <button onClick={propose} disabled={!wallet || !p.hasReceipt || !!busy} className={`${btn} bg-lime text-ink`}>{busy === "propose" ? "Working..." : "Propose the payment"}</button>
+                <button onClick={decline} disabled={!!busy} className={`${btn} border border-stone`}>Decline</button>
+              </div>
+            </>
+          ) : <p className="text-ink-500">Waiting for an administrator to review this request.</p>}
+        </div>
+      )}
+
+      {p.chain && p.chainMembers && (
+        <>
+          <div className="text-base font-semibold">{p.chain.approvals.length} of {p.chain.threshold} approvals{p.chain.status === "rechazada" ? " · rejected" : ""}</div>
+          <ul className="flex flex-col gap-1">
+            {p.chainMembers.map((m) => {
+              const a = p.chain!.approvals.includes(m), r = p.chain!.rejections.includes(m);
+              return (
+                <li key={m} className="flex items-center justify-between gap-2">
+                  <span>{p.names[m] ?? short(m)}{wallet?.address === m ? " (you)" : ""}</span>
+                  <span className={`rounded-full px-3 py-1 text-xs font-medium ${a ? "bg-lime text-ink" : r ? "bg-stone text-ink" : "bg-sky-100 text-ink"}`}>{a ? "Approved" : r ? "Rejected" : "Waiting"}</span>
+                </li>
+              );
+            })}
+          </ul>
+        </>
+      )}
+
+      {(p.status === "propuesto" || p.status === "aprobado") && (
+        <div className="flex flex-col gap-2">
+          <ConnectWalletButton />
+          {wallet && p.chainMembers && !isMember && <p className="text-ink-500">This wallet is not a member of the multisig, so it cannot vote.</p>}
+          <div className="flex flex-wrap gap-3">
+            {p.chain?.status === "activa" && (
+              <>
+                <button onClick={() => vote("approve")} disabled={!canVote || !!busy} className={`${btn} bg-lime text-ink`}>{busy === "approve" ? "Working..." : "Approve"}</button>
+                <button onClick={() => vote("reject")} disabled={!canVote || !!busy} className={`${btn} border border-stone`}>{busy === "reject" ? "Working..." : "Reject"}</button>
+              </>
+            )}
+            {p.chain?.status === "aprobada" && (
+              <button onClick={execute} disabled={!canExecute || !!busy} className={`${btn} bg-ocean text-off`}>{busy === "execute" ? "Working..." : "Execute the payment"}</button>
+            )}
+            {p.chain?.status === "ejecutada" && <button onClick={verify} disabled={!!busy} className={`${btn} border border-stone`}>{busy === "verify" ? "Verifying..." : "Verify the payment"}</button>}
+          </div>
+          {p.chain?.status === "aprobada" && <p className="text-ink-500">Approved by {p.chain.threshold} admins. Any multisig member can execute it. It only counts as paid after the server verifies it on the chain.</p>}
+          {p.chain?.status === "ejecutada" && <p className="text-ink-500">Executed on the chain. It will show as paid only after the server verifies the transaction.</p>}
+        </div>
+      )}
+      {note && <p>{note}</p>}
+      {error && <p className="break-words text-red-700">{error}</p>}
+    </section>
+  );
+}
+
+export default function ExpenseActions(props: Props) {
+  return (
+    <SolanaWalletProvider rpcUrl={SOLANA_RPC_URL}>
+      <Panel {...props} />
+    </SolanaWalletProvider>
+  );
+}
