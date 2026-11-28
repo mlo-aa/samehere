@@ -241,7 +241,7 @@ Límites que conviene que conozcas:
 - Para un fondo inexistente o privado la respuesta HTTP es 200 con el contenido de "404" (la página hace streaming y ya envió la cabecera cuando detecta que no existe). Indistinguibles entre sí; con `noindex` no afecta a buscadores.
 - El reporte interno solo se ofrece a admin y lector, porque un solicitante solo ve sus propias solicitudes y su "reporte" sería incorrecto.
 
-## C7 · Demo, marca y README: código listo y ensayado en devnet; falta correr el seed contra tu Supabase y recorrer las pantallas
+## C7 · Demo, marca y README: seed corrido contra tu Supabase y devnet reales; faltan solo las firmas de Phantom y mirar las pantallas
 Sin el resumen con IA, como se pidió: el reporte sigue con el resumen determinista y sin la etiqueta de IA.
 
 Nombres: todo dato de la demo es ficticio y genérico, sin personas, empresas ni correos reales: "Orbit Community (demo)", patrocinador "Acme Sponsor (demo)", fondo "Community Event (demo)", solicitante "Requester (demo)", "Admin A/B/C (demo)", proveedor "Venue Demo SA". Todos llevan la marca "(demo)" (una prueba lo exige y también que no haya correos ni teléfonos). Se quitaron ZEEK, BAF y los nombres de pila de la interfaz, el seed, las pruebas, el README y `CLAUDE.md`. Los registros históricos de este archivo no los mencionan.
@@ -286,9 +286,8 @@ Lo que falló o quedó frágil (encontrado en C7):
 - Un fondo privado o inexistente responde HTTP 200 con el contenido de "404" (streaming); sigue siendo igual para ambos.
 - Las capturas son de un servidor local sin Supabase (la landing muestra "Supabase is not configured"); no vi las pantallas autenticadas con datos reales.
 
-Qué falta para el "Listo cuando" (desde cero, la historia corre completa en devnet sin pasos manuales fuera de la app, salvo el depósito y las firmas de Phantom): ejecutar `pnpm seed:demo` contra tu Supabase y recorrer las pantallas. Necesito de vos, y no los tengo:
-  1. La URL del proyecto de Supabase (es pública) y la clave anon (pública).
-  2. La clave de servicio, que NO voy a pedirte pegada en el chat: la cargo con el formulario seguro de credenciales de la sesión, con tu permiso.
-  3. El correo con el que iniciás sesión (`DEMO_ADMIN_EMAIL`).
-  4. Que apliques `supabase/migrations/0002_demo_purge.sql` en el SQL Editor (sin ella el reinicio falla con un mensaje que lo dice).
-Con eso corro `seed:demo`, genero una sesión de prueba y recorro las pantallas con capturas y tiempos reales (las firmas de Phantom no se pueden automatizar: ese tramo ya lo validaste a mano en C5).
+Corrida real contra tu Supabase y devnet (hecha después de que cargaras la URL, la clave anon, `DEMO_ADMIN_EMAIL` y la clave de servicio, y aplicaras la 0002):
+- `pnpm seed:demo`: 5.6 s (reinicio 0 organizaciones previas; multisig 2 de 3 nueva en devnet; organización, fondo, solicitud y recibo con SHA-256 `ca5d7bf2…3ca8`, el fijado). Repetido una segunda vez: "reset: 1 previous demo organization(s) removed" y quedó UNA sola organización demo, 6.5 s en total. El reinicio funciona de verdad con la 0002.
+- `pnpm demo:deposit`: 2.3 s (pago del patrocinador de 3000 USDC devnet, confirmado en 1.4 s). Quedó listo el estado inicial de la demo para tu cuenta.
+- Qué NO hice: recorrer las pantallas autenticadas con capturas, porque entrar exige tu sesión y las firmas de Phantom no son automatizables; las firmas (proponer, aprobar, ejecutar con Admin B) las hacés vos y `pnpm demo:cosign` pone la 2.ª aprobación.
+- Frágil, encontrado acá: los scripts usan `fetch` de Node, que NO pasa por el proxy de salida del contenedor de esta sesión: sin `NODE_USE_ENV_PROXY=1` Supabase recibe la petición sin credencial inyectada y responde "permission denied for table organizations". En tu máquina, con tu clave de servicio en `.env.local`, no hace falta. La clave de servicio guardada en esta sesión no está en `.env.local` (ahí solo hay la anon y un marcador).
