@@ -1,0 +1,45 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { notFound } from "next/navigation";
+import { getReportSummarizer, summaryFor } from "@/ai/reportSummarizer";
+import ReportView from "@/components/ReportView";
+import { describeReport } from "@/domain/reportText";
+import { getOrgContext } from "@/server/context";
+import { HttpError, solanaReader } from "@/server/http";
+import { loadPublicReport, publicFigures, supabasePublicSource, type PublicDb } from "@/server/publicReport";
+import PublicToggle from "./PublicToggle";
+
+export default function FundReportPage(props: PageProps<"/orgs/[id]/funds/[fundId]">) {
+  return (
+    <Suspense fallback={<p className="p-6 text-sm text-ink-500">Loading...</p>}>
+      <Content params={props.params} />
+    </Suspense>
+  );
+}
+
+async function Content({ params }: { params: PageProps<"/orgs/[id]/funds/[fundId]">["params"] }) {
+  const { id, fundId } = await params;
+  let ctx;
+  try { ctx = await getOrgContext(id); } catch (e) { if (e instanceof HttpError) notFound(); throw e; }
+  const { supabase, member } = ctx;
+  // Admins and readers can read every request of the organization, so only they get a complete report.
+  if (member.role !== "admin" && member.role !== "lector") {
+    return <p className="p-6 text-sm text-ink-500">Fund reports are shown to administrators and readers.</p>;
+  }
+  const { data: fund } = await supabase.from("funds").select("id, public_report").eq("id", fundId).eq("org_id", id).maybeSingle();
+  if (!fund) notFound();
+  const reader = solanaReader();
+  // This source runs under the member's own session (RLS); the public flag is ignored because members may see it either way.
+  const report = await loadPublicReport(supabasePublicSource(supabase as unknown as PublicDb), fundId, (s) => reader.explorerUrl("tx", s), { ignorePublicFlag: true });
+  if (!report) notFound();
+  const summary = await summaryFor(publicFigures(report), getReportSummarizer(), describeReport);
+  return (
+    <>
+      <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 px-6 pt-6">
+        <Link href={`/orgs/${id}/incomes`} className="font-mono text-xs uppercase tracking-widest text-ink-500">Back to funds</Link>
+        <PublicToggle orgId={id} fundId={fundId} initial={fund.public_report} isAdmin={member.role === "admin"} />
+      </div>
+      <ReportView report={report} summary={summary} />
+    </>
+  );
+}

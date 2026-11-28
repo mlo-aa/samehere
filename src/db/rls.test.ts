@@ -370,6 +370,20 @@ describe("expense status: a client can only decline; the server derives the rest
   });
 });
 
+describe("who can publish a fund report", () => {
+  const toggle = (uid: string, v: boolean) => as(as_(uid), async () => (await db.query(`update funds set public_report = ${v} where id = '${FUND_A}' returning id`)).rows.length);
+  it("an admin can turn the public report on and off; nobody else can, and not in another organization", async () => {
+    expect(await toggle(U.alice, true)).toBe(1);
+    expect((await db.query<{ public_report: boolean }>(`select public_report from funds where id = '${FUND_A}'`)).rows[0].public_report).toBe(true);
+    for (const uid of [U.bob, U.carol, U.dave, U.eve]) expect(await toggle(uid, false), uid).toBe(0);
+    expect((await db.query<{ public_report: boolean }>(`select public_report from funds where id = '${FUND_A}'`)).rows[0].public_report).toBe(true);
+    expect(await toggle(U.alice, false)).toBe(1);
+  });
+  it("a private fund is private by default", async () => {
+    expect((await db.query<{ public_report: boolean }>(`select public_report from funds where id = '${FUND_A}'`)).rows[0].public_report).toBe(false);
+  });
+});
+
 describe("events are append-only", () => {
   it("members insert and read events of their own org", async () => {
     await as(as_(U.bob), async () => {

@@ -84,7 +84,10 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/incomes">["pa
           return (
             <div key={f.id} className="flex flex-col gap-3 rounded-3xl border border-stone bg-off p-4">
               <div>
-                <div className="font-medium">{f.name}</div>
+                <div className="flex flex-wrap items-baseline justify-between gap-2">
+                  <span className="font-medium">{f.name}</span>
+                  {seesAllRequests && <Link href={`/orgs/${id}/funds/${f.id}`} className="text-sm text-ocean underline">Report</Link>}
+                </div>
                 {f.description && <div className="text-sm text-ink-500">{f.description}</div>}
               </div>
               <div className="grid grid-cols-2 gap-3 text-sm sm:grid-cols-4">

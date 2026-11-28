@@ -1,0 +1,35 @@
+import { Suspense } from "react";
+import type { Metadata } from "next";
+import { notFound } from "next/navigation";
+import { getReportSummarizer, summaryFor } from "@/ai/reportSummarizer";
+import ReportView from "@/components/ReportView";
+import { describeReport } from "@/domain/reportText";
+import { createSupabaseAdmin } from "@/lib/supabase/admin";
+import { solanaReader } from "@/server/http";
+import { loadPublicReport, publicFigures, supabasePublicSource, type PublicDb } from "@/server/publicReport";
+
+// Public, read-only. No account needed. Not indexed by search engines: it is shared by link.
+export const metadata: Metadata = { title: "Fund report", robots: { index: false, follow: false } };
+
+export default function PublicReportPage(props: PageProps<"/r/[fundId]">) {
+  return (
+    <Suspense fallback={<p className="p-6 text-sm text-ink-500">Loading...</p>}>
+      <Content params={props.params} />
+    </Suspense>
+  );
+}
+
+const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
+
+async function Content({ params }: { params: PageProps<"/r/[fundId]">["params"] }) {
+  const { fundId } = await params;
+  if (!UUID.test(fundId)) notFound();
+  const admin = createSupabaseAdmin();
+  if (!admin) return <p className="p-6 text-sm text-ink-500">This report is not available right now.</p>;
+  const reader = solanaReader();
+  // A private fund and a fund that does not exist give the same 404.
+  const report = await loadPublicReport(supabasePublicSource(admin as unknown as PublicDb), fundId, (s) => reader.explorerUrl("tx", s));
+  if (!report) notFound();
+  const summary = await summaryFor(publicFigures(report), getReportSummarizer(), describeReport);
+  return <ReportView report={report} summary={summary} />;
+}
