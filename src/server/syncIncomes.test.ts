@@ -20,10 +20,10 @@ async function setup() {
 describe("syncIncomes", () => {
   it("a deposit to the vault becomes an unassigned income with its amount and sender", async () => {
     const { chain, t, store, sync } = await setup();
-    const d = chain.deposit(t, "3000000000", "BAFWallet001");
+    const d = chain.deposit(t, "3000000000", "SponsorWallet001");
     const r = await sync();
     expect(r).toMatchObject({ fetched: 1, inserted: 1 });
-    expect(store.all(ORG)).toMatchObject([{ chainSignature: d.signature, amountUnits: "3000000000", fromAddress: "BAFWallet001" }]);
+    expect(store.all(ORG)).toMatchObject([{ chainSignature: d.signature, amountUnits: "3000000000", fromAddress: "SponsorWallet001" }]);
   });
 
   it("syncing twice does not duplicate", async () => {
@@ -107,11 +107,11 @@ describe("syncIncomes", () => {
 describe("assigned incomes add to the fund budget", () => {
   it("only incomes assigned to a fund count, and sums are exact in BigInt", async () => {
     const { chain, t, store, sync } = await setup();
-    chain.deposit(t, "3000000000", "BAF");
+    chain.deposit(t, "3000000000", "Acme Sponsor");
     chain.deposit(t, "999");
     await sync();
     const [big, small] = store.all(ORG).sort((a, b) => b.amountUnits.length - a.amountUnits.length);
-    const FUND = "fund-evento-baf";
+    const FUND = "fund-community-event";
     const incomes = (assigned: Record<string, string | null>): IncomeRow[] =>
       store.all(ORG).map((i) => ({ fundId: assigned[i.chainSignature] ?? null, amountUnits: i.amountUnits }));
     expect(fundBudget(incomes({}), FUND)).toBe(0n); // everything unassigned

@@ -74,7 +74,7 @@ function Form({ defaultMint }: { defaultMint: string }) {
       <h1 className="text-4xl font-semibold tracking-tighter">Create your organization</h1>
       <p className="text-ink-500">We set up a shared 2-of-3 account on Solana devnet. Two of the three admins must approve every payment.</p>
       <ConnectWalletButton />
-      <input className={input} placeholder="Organization name (e.g. ZEEK)" value={name} onChange={(e) => setName(e.target.value)} />
+      <input className={input} placeholder="Organization name (e.g. Orbit Community)" value={name} onChange={(e) => setName(e.target.value)} />
       <input className={input} placeholder="Your name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
       <div className="flex flex-col gap-2">
         <span className="font-mono text-xs uppercase tracking-widest text-ink-500">Admin wallets</span>
@@ -91,7 +91,7 @@ function Form({ defaultMint }: { defaultMint: string }) {
       {created && <p className="rounded-2xl bg-lime-200 p-3 text-sm">Your multisig exists on-chain ({created.multisigRef}). Retrying only registers it.</p>}
       {problem && <p className="text-sm text-ink-500">{problem}</p>}
       {step && <p className="text-sm">{step}</p>}
-      {error && <p className="break-words text-sm text-red-700">{error}</p>}
+      {error && <p className="break-words text-sm text-danger">{error}</p>}
       <button onClick={create} disabled={!!problem || busy} className="rounded-full bg-lime px-5 py-3 font-medium text-ink disabled:opacity-40">
         {busy ? "Working..." : created ? "Retry registration" : "Create organization"}
       </button>

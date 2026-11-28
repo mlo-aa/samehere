@@ -15,7 +15,7 @@ Desarrollador principal: Claude. Emilio aprueba y prueba. Este archivo es la esp
 
 ## 2. Producto
 App web para comunidades, startups, agencias y asociaciones web3. Crean una multisig (Squads v4, 2 de 3), reciben fondos de patrocinadores; la app asigna ingresos a fondos, recibe solicitudes de gasto con recibo, la IA lee el recibo, los admins aprueban 2 de 3, el pago se ejecuta y se verifica en la red, y el reporte del fondo se arma solo.
-Historia guía: BAF paga 3000 USDC a ZEEK para un evento → fondo "Evento BAF" → Sebastián pide 1000 USDC por el venue con recibo → IA lo lee → 2 de 3 aprueban → se ejecuta, se verifica, "Pagado", reporte actualizado.
+Historia guía: un patrocinador paga 3000 USDC a la organización para un evento → fondo "Community Event" → la persona solicitante pide 1000 USDC por el venue con recibo → IA lo lee → 2 de 3 aprueban → se ejecuta, se verifica, "Pagado", reporte actualizado.
 No es: custodia, asesoría contable/fiscal, ni producto para mainnet.
 
 ## 3. Stack
@@ -64,7 +64,7 @@ Plataforma financiera sobre Solana para fondos colectivos, reembolsos, aprobacio
 - Nombre y tagline solo en `BRAND`: "SameHere" / "Shared money. Shared decisions."
 - Tono (inglés): cálido, inteligente, directo. Frases cortas. Ej.: "Upload the receipt. Your team approves. We check the payment on-chain.", "Paid · verified on-chain".
 - Colores como tokens de Tailwind (sin hex en componentes): `ocean` #1257A6 (900 #0A2F5C, 700 #0E4585, 400 #4A8AC8), `sky` #8DBCE3 y `sky-100` #DCEAF7, `lime` #CBEA4E (700 #8FA82A, 200 #EAF6B6; una sola señal de acción/estado por zona, siempre con texto `ink`; nunca como texto sobre claro), `off` #FAFAF8 (lienzo), `stone` #E4E4DE (bordes), `ink` #101116, `ink-500` #5B5E69. `sky` sobre `ocean` solo para texto grande.
-- Tipografía: Geist (next/font): titulares SemiBold, tracking -3% a -5%, line-height cerrado (display 92/92, H1 56/60, H2 32/38), cuerpo 18/28; Geist Mono en mayúsculas, tracking +8%, para etiquetas (12/16). Sin serif.
+- Tipografía: **Inter Tight** para titulares (SemiBold, tracking -5%, line-height cerrado, sentence case; display 92/92, H1 56/60, H2 32/38) y **DM Sans** para textos e interfaces (body 18/28, UI 14/20 Medium, caption 12/16, cifras tabulares en montos). Etiquetas de metadatos en **DM Mono**, mayúsculas, +8%. Cargadas con `next/font/google` (`Inter_Tight`, `DM_Sans`, `DM_Mono`). Sin serif.
 - Logo: dos formas asimétricas (arriba `ocean`, abajo `lime`) conectadas por el espacio negativo central, con terminaciones distintas; la silueta conjunta sugiere una S abstracta. El isotipo es un SVG maestro APROBADO: no lo redibujes, no lo simplifiques y no lo reconstruyas con rectángulos redondeados + skew. Usá EXACTAMENTE este SVG (viewBox 100 × 87.47, lima primero, azul encima):
 
   ```svg

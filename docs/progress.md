@@ -240,3 +240,55 @@ Límites que conviene que conozcas:
 - El nombre de la organización y del fondo sí se muestran. Conviene no poner datos personales ahí antes de publicar.
 - Para un fondo inexistente o privado la respuesta HTTP es 200 con el contenido de "404" (la página hace streaming y ya envió la cabecera cuando detecta que no existe). Indistinguibles entre sí; con `noindex` no afecta a buscadores.
 - El reporte interno solo se ofrece a admin y lector, porque un solicitante solo ve sus propias solicitudes y su "reporte" sería incorrecto.
+
+## C7 · Demo, marca y README: código listo y ensayado en devnet; falta correr el seed contra tu Supabase y recorrer las pantallas
+Sin el resumen con IA, como se pidió: el reporte sigue con el resumen determinista y sin la etiqueta de IA.
+
+Nombres: todo dato de la demo es ficticio y genérico, sin personas, empresas ni correos reales: "Orbit Community (demo)", patrocinador "Acme Sponsor (demo)", fondo "Community Event (demo)", solicitante "Requester (demo)", "Admin A/B/C (demo)", proveedor "Venue Demo SA". Todos llevan la marca "(demo)" (una prueba lo exige y también que no haya correos ni teléfonos). Se quitaron ZEEK, BAF y los nombres de pila de la interfaz, el seed, las pruebas, el README y `CLAUDE.md`. Los registros históricos de este archivo no los mencionan.
+
+1. Seed repetible (`pnpm seed:demo`, `pnpm reset:demo`, `pnpm demo:deposit`, `pnpm demo:cosign`):
+   - `seed:demo` reinicia la demo anterior (borra la organización demo, su solicitud y su recibo del bucket), crea una multisig 2 de 3 NUEVA en devnet con las claves de prueba, la organización con Admin B (la wallet de Phantom) como tu usuario, Admin A y Admin C, el fondo sin dinero, y la solicitud del solicitante con un recibo PDF generado en código y determinista (SHA-256 fijo, quedó anotado en el README). Escribe `.keys/demo-state.json`. No hace el ingreso del patrocinador: es el primer momento de la demo.
+   - `demo:deposit` hace el pago del patrocinador (3000 USDC devnet). `demo:cosign` pone la 2.ª aprobación de admin-a SIN argumentos: busca en la cadena la propuesta que paga exactamente la solicitud (destinatario, monto, hash del recibo), la verifica y solo entonces aprueba; nunca ejecuta.
+   - Migración nueva `0002_demo_purge.sql` (hay que aplicarla después de la 0001, sin rehacer nada): el trigger de solo-escritura de `events` impedía borrar CUALQUIER organización que tuviera eventos, así que el reinicio no era posible. La función `purge_demo_organization` es el único camino, solo para el `service_role` y solo para nombres que terminan en "(demo)". 5 pruebas de RLS nuevas: una organización real no se puede borrar ni purgar, ni siquiera con el rol de servicio.
+   - La lógica del seed (orden, repetibilidad, que quede UNA sola organización demo, que el hash guardado sea el de los bytes subidos, que el reinicio no toque organizaciones reales, que no haya datos personales) está probada con una base en memoria. La parte que habla con Supabase (`scripts/lib/demoSupabase.ts`) NO está ejecutada contra un Supabase real.
+2. Pulido visual con los tokens: fuentes Inter Tight, DM Sans y DM Mono (la spec final; `CLAUDE.md` seguía diciendo Geist y se corrigió); cifras tabulares; etiquetas DM Mono en mayúscula; cabecera con el `<Logo>`; landing con hero (degradado ocean→sky provisional con TODO para la foto de cielo), tarjetas flotantes con perspectiva leve (desactivada con `prefers-reduced-motion`), una sola forma lima al 10 % de opacidad, y el wordmark gigante recortado en el pie; chips de estado con la forma lima como glifo; stepper de aprobaciones con las tres formas (rellena = aprobada, contorno = pendiente, lima = ejecutada); estados vacíos y de error con el mismo componente (`not-found` y `error`); reporte interno y público reescritos; un token `danger` para errores (reemplaza `text-red-700`, que no era de la marca). Isotipo: el SVG maestro sin tocar, fijado por una prueba que compara los dos trazos y el viewBox byte a byte con el original, más que ninguna variante agrega contorno, sombra ni degradado y que nunca baja de 16 px. `<Logo variant="primary|mono|negative|mark">` cambia solo el fill. Favicon: `icon.png` de 32 px y `icon.svg` (el isotipo maestro), más `apple-icon.png` de 180 px sobre ocean. Revisado a ojo con capturas de landing (escritorio y celular), login, formularios, 404, reporte con datos de ejemplo y todas las variantes de los componentes; sin desbordes horizontales.
+3. `README.md`: instalar, variables de entorno sin valores (tabla), migraciones, scripts de devnet, la demo y la sección "Demo de 3 minutos" con el guion en tabla y la cifra exacta de cada pantalla. Esas cifras salen de `demoScreens()` (el mismo código de dominio que usa la app) y una prueba falla si el README y el código dejan de coincidir; además comprueba que los comandos citados existan en `package.json` y que cada variable de `.env.example` esté documentada.
+4. Recorrido en devnet. HECHO la parte de cadena y servidor (`pnpm demo:rehearsal`, adaptadores reales de Solana y lógica real del servidor, base en memoria). PENDIENTE las pantallas y Supabase (necesito valores tuyos, ver abajo). Última corrida, tiempos reales:
+
+   | Paso | Segundos |
+   | --- | --- |
+   | Dejar fondeados a los admins de prueba | 0.2 |
+   | Crear la multisig 2 de 3 en devnet (Squads) | 1.1 |
+   | Seed: organización, admins, fondo, solicitud y recibo (en memoria) | 1.1 |
+   | El patrocinador paga 3000 USDC (devnet) | 1.0 |
+   | La app detecta el ingreso | 0.4 |
+   | Proponer ANTES de asignar: bloqueado, libre -1000 | 0.0 |
+   | Asignar y proponer: permitido | 0.0 |
+   | 1.ª firma: crear la propuesta (Admin B) | 1.1 |
+   | Servidor: comprobar en la cadena que paga lo pedido y registrarla | 0.1 |
+   | 2.ª firma: Admin B aprueba (1 de 2) | 1.0 |
+   | `demo:cosign`: admin-a verifica y aprueba (2 de 2) | 8.9 |
+   | 3.ª firma: Admin B ejecuta | 2.0 |
+   | Servidor: verificar en la cadena y marcar pagado | 0.4 |
+   | **Total (13 pasos cronometrados)** | **16.4** |
+
+   Las tres corridas del ensayo pasaron las 20 comprobaciones; las dos primeras (con los nombres viejos) dieron 15.5 s y la última (con los nombres nuevos) 16.4 s. Quedó verificado en la red real: el ingreso se detecta y no se duplica, la propuesta se bloquea con libre exactamente -1000 y se permite al asignar, la propuesta se registra solo si la cadena confirma que paga lo pedido, 1 aprobación + admin-a = 2 de 2, la verificación marca pagado, la bóveda queda en 2000 y la wallet del solicitante recibió exactamente 1000.
+   Lo que estos tiempos NO incluyen: lo que tarda una persona en tocar Phantom y leer (cada firma pide una confirmación humana), la carga de pantallas, ni el intervalo de consulta de la pantalla de ingresos (cada ~10 s, así que el ingreso puede tardar hasta ~10 s más en aparecer).
+
+Lo que falló o quedó frágil (encontrado en C7):
+- Bug real de la aplicación, ya corregido: `formatUnits` rechazaba cantidades negativas como texto. La demo empieza con un libre de -1000, de modo que la tarjeta del fondo en "Incomes and funds", el mensaje "propuesta bloqueada" y el reporte de un fondo sobrecomprometido habrían fallado justo en el momento central. Mis pruebas no lo vieron porque usaban `bigint`; lo encontró el ensayo. Corregido con pruebas para el texto negativo, el reporte con cifras negativas y la guarda del resumen.
+- Comprobaciones vacías que yo mismo había escrito en el ensayo (una terminaba en `|| true`, otra era `check(..., true)`): las reemplacé por comprobaciones reales.
+- El paso de `demo:cosign` tarda ~9 s en vez de ~1 s: hace varias lecturas seguidas y el RPC público de devnet devuelve 429, que se reintentan con espera. Con un RPC propio en `NEXT_PUBLIC_SOLANA_RPC_URL` debería bajar. Es lo más lento de la demo.
+- `seed:demo` crea una multisig nueva en cada corrida (~0.03 SOL de devnet de `admin-a`); si se acaba el SOL hay que pedir más en faucet.solana.com. Al payer le quedan ~0.66 SOL.
+- El seed del lado del servidor omite el desafío de firma de wallet (es el servidor actuando como tal); en la aplicación nadie se vuelve admin sin firmar.
+- La demo exige 3 firmas de Phantom y 2 comandos de terminal (`demo:deposit` y `demo:cosign`). El de `cosign` queda fuera de la app; la alternativa es importar la clave de admin-a en otro perfil de Phantom.
+- Caché local de Next: tras cambiar `globals.css`, `pnpm build` reutilizó un CSS viejo y la interfaz se veía sin estilos globales hasta borrar `.next`. Solo afecta compilaciones locales; Vercel construye desde cero.
+- Un fondo privado o inexistente responde HTTP 200 con el contenido de "404" (streaming); sigue siendo igual para ambos.
+- Las capturas son de un servidor local sin Supabase (la landing muestra "Supabase is not configured"); no vi las pantallas autenticadas con datos reales.
+
+Qué falta para el "Listo cuando" (desde cero, la historia corre completa en devnet sin pasos manuales fuera de la app, salvo el depósito y las firmas de Phantom): ejecutar `pnpm seed:demo` contra tu Supabase y recorrer las pantallas. Necesito de vos, y no los tengo:
+  1. La URL del proyecto de Supabase (es pública) y la clave anon (pública).
+  2. La clave de servicio, que NO voy a pedirte pegada en el chat: la cargo con el formulario seguro de credenciales de la sesión, con tu permiso.
+  3. El correo con el que iniciás sesión (`DEMO_ADMIN_EMAIL`).
+  4. Que apliques `supabase/migrations/0002_demo_purge.sql` en el SQL Editor (sin ella el reinicio falla con un mensaje que lo dice).
+Con eso corro `seed:demo`, genero una sesión de prueba y recorro las pantallas con capturas y tiempos reales (las firmas de Phantom no se pueden automatizar: ese tramo ya lo validaste a mano en C5).

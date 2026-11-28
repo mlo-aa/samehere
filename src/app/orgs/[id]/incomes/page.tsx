@@ -5,6 +5,7 @@ import { fundSummary, type ExpenseRow, type IncomeRow } from "@/domain/liquidity
 import { formatUnits } from "@/domain/money";
 import { getOrgContext } from "@/server/context";
 import { HttpError, solanaReader } from "@/server/http";
+import EmptyState from "@/components/EmptyState";
 import AssignForm from "./AssignForm";
 import CreateFundForm from "./CreateFundForm";
 import LiveSync from "./LiveSync";
@@ -56,7 +57,7 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/incomes">["pa
 
       <section className="flex flex-col gap-3">
         <h2 className="font-mono text-xs uppercase tracking-widest text-ink-500">Unassigned incomes ({unassigned.length})</h2>
-        {unassigned.length === 0 && <p className="rounded-3xl border border-stone bg-off p-4 text-sm text-ink-500">Nothing waiting. New deposits to the vault show up here within seconds.</p>}
+        {unassigned.length === 0 && <EmptyState title="Nothing waiting">New deposits to the vault show up here within seconds, ready to be assigned to a fund.</EmptyState>}
         {unassigned.map((i) => (
           <div key={i.id} className="flex flex-col gap-3 rounded-3xl border border-stone bg-off p-4">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
@@ -72,7 +73,7 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/incomes">["pa
 
       <section className="flex flex-col gap-3">
         <h2 className="font-mono text-xs uppercase tracking-widest text-ink-500">Funds</h2>
-        {(funds ?? []).length === 0 && <p className="rounded-3xl border border-stone bg-off p-4 text-sm text-ink-500">No funds yet.</p>}
+        {(funds ?? []).length === 0 && <EmptyState title="No funds yet">{isAdmin ? "Create the first fund below, then assign a deposit to it." : "An administrator creates the funds."}</EmptyState>}
         {(funds ?? []).map((f) => {
           const sum = fundSummary(budgetRows, expenseLedger, f.id);
           const cell = (label: string, value: bigint, strong = false) => (

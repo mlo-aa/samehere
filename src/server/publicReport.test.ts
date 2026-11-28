@@ -9,7 +9,7 @@ type Exp = { id: string; fundId: string; amountUnits: string; status: ExpenseSta
 interface Db { funds: { id: string; name: string; orgId: string; publicReport: boolean; description: string }[]; incomes: Inc[]; expenses: Exp[]; pay: { expenseId: string; signature: string; verifiedAt: string }[] }
 
 // Poisoned data: every field that must NEVER appear on the public page carries a recognisable marker.
-const SECRETS = ["Maria Gonzalez", "Concierto Secreto", "Juan Perez SA", "WALLET_PAYOUT_SECRET", "receipts/org/exp/factura.pdf", "FROM_ADDRESS_SECRET", "Patrocinador Privado", "descripcion privada", "payer@example.com"];
+const SECRETS = ["Poison Person One", "Poison Concept", "Poison Provider", "WALLET_PAYOUT_SECRET", "receipts/org/exp/factura.pdf", "FROM_ADDRESS_SECRET", "Poison Sponsor", "descripcion privada", "payer@example.com"];
 const sha = (c: string) => c.repeat(64);
 const db = (): Db => ({
   funds: [
@@ -18,13 +18,13 @@ const db = (): Db => ({
     { id: "f3", name: "Other org fund", orgId: "o2", publicReport: true, description: "x" },
   ],
   incomes: [
-    { id: "i1", fundId: "f1", amountUnits: "50000000", signature: "incSig1", blockTime: "2026-01-01T00:00:00Z", payer: "Patrocinador Privado", from: "FROM_ADDRESS_SECRET" },
+    { id: "i1", fundId: "f1", amountUnits: "50000000", signature: "incSig1", blockTime: "2026-01-01T00:00:00Z", payer: "Poison Sponsor", from: "FROM_ADDRESS_SECRET" },
     { id: "i2", fundId: "f2", amountUnits: "777", signature: "incSigPrivate", blockTime: null, payer: "x", from: "x" },
     { id: "i3", fundId: "f3", amountUnits: "888", signature: "incSigOther", blockTime: null, payer: "x", from: "x" },
   ],
   expenses: [
-    { id: "e1", fundId: "f1", amountUnits: "5000000", status: "pagado", category: "venue", receiptSha256: sha("a"), concept: "Concierto Secreto", requester: "Maria Gonzalez", payout: "WALLET_PAYOUT_SECRET", receiptPath: "receipts/org/exp/factura.pdf" },
-    { id: "e2", fundId: "f1", amountUnits: "2000000", status: "solicitado", category: "food", receiptSha256: sha("b"), concept: "Juan Perez SA", requester: "Maria Gonzalez", payout: "WALLET_PAYOUT_SECRET", receiptPath: "receipts/org/exp/factura.pdf" },
+    { id: "e1", fundId: "f1", amountUnits: "5000000", status: "pagado", category: "venue", receiptSha256: sha("a"), concept: "Poison Concept", requester: "Poison Person One", payout: "WALLET_PAYOUT_SECRET", receiptPath: "receipts/org/exp/factura.pdf" },
+    { id: "e2", fundId: "f1", amountUnits: "2000000", status: "solicitado", category: "food", receiptSha256: sha("b"), concept: "Poison Provider", requester: "Poison Person One", payout: "WALLET_PAYOUT_SECRET", receiptPath: "receipts/org/exp/factura.pdf" },
     { id: "e3", fundId: "f1", amountUnits: "9000000", status: "rechazado", category: "venue", receiptSha256: null, concept: "x", requester: "x", payout: "x", receiptPath: "x" },
     { id: "e4", fundId: "f2", amountUnits: "1", status: "pagado", category: "other", receiptSha256: null, concept: "x", requester: "x", payout: "x", receiptPath: "x" },
   ],
@@ -33,7 +33,7 @@ const db = (): Db => ({
 // A source that returns ONLY what a real query for that fund would, and only the columns the loader asks for.
 const source = (d: Db): PublicSource => ({
   getFund: async (id) => { const f = d.funds.find((x) => x.id === id); return f ? { id: f.id, name: f.name, orgId: f.orgId, publicReport: f.publicReport } : null; },
-  getOrg: async (id) => (id === "o1" ? { name: "ZEEK", asset: { code: "USDC", decimals: 6 } } : id === "o2" ? { name: "Other", asset: { code: "USDC", decimals: 6 } } : null),
+  getOrg: async (id) => (id === "o1" ? { name: "Orbit Community", asset: { code: "USDC", decimals: 6 } } : id === "o2" ? { name: "Other", asset: { code: "USDC", decimals: 6 } } : null),
   incomes: async (fid) => d.incomes.filter((i) => i.fundId === fid).map((i) => ({ id: i.id, amountUnits: i.amountUnits, signature: i.signature, blockTime: i.blockTime })),
   expenses: async (fid) => d.expenses.filter((e) => e.fundId === fid).map((e) => ({ id: e.id, amountUnits: e.amountUnits, status: e.status, category: e.category, receiptSha256: e.receiptSha256 })),
   payments: async (fid) => d.pay.filter((p) => d.expenses.find((e) => e.id === p.expenseId)?.fundId === fid),

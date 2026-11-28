@@ -17,7 +17,9 @@ const NUMBER = /\d[\d,]*(?:\.\d+)?/g;
 function allowedNumbers(f: SummaryFigures): Set<string> {
   const out = new Set<string>([String(f.paymentCount), String(f.categories.length)]);
   const add = (u: string) => {
-    const full = formatUnits(u, f.decimals);
+    const signed = formatUnits(u, f.decimals);
+    const full = signed.startsWith("-") ? signed.slice(1) : signed; // a text says "overspent by 2000", without the sign
+    out.add(signed);
     out.add(full);
     const [whole, frac = ""] = full.split(".");
     out.add(whole.replace(/\B(?=(\d{3})+(?!\d))/g, ","));

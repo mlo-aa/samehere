@@ -10,7 +10,7 @@ async function setup(members = 3, threshold = 2) {
   const t = await chain.createTreasury({ members: wallets.map((w) => w.address), threshold, asset }, wallets[0]);
   return { chain, wallets, t };
 }
-const input = (t: { multisigRef: string }, wallet: string) => ({ name: "ZEEK", displayName: "Emilio", multisigRef: t.multisigRef, wallet, asset });
+const input = (t: { multisigRef: string }, wallet: string) => ({ name: "Orbit Community", displayName: "Admin Demo", multisigRef: t.multisigRef, wallet, asset });
 const code = (p: Promise<unknown>) => p.then(() => "ok", (e) => (e instanceof OrgVerificationError ? e.code : "other"));
 
 describe("verifyNewOrganization", () => {

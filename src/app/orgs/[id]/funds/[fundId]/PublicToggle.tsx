@@ -30,7 +30,7 @@ export default function PublicToggle({ orgId, fundId, initial, isAdmin }: { orgI
           {busy ? "Saving..." : isPublic ? "Make private" : "Make public"}
         </button>
       )}
-      {error && <p className="text-red-700">{error}</p>}
+      {error && <p className="text-danger">{error}</p>}
     </div>
   );
 }

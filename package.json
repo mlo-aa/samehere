@@ -8,7 +8,12 @@
     "start": "next start",
     "lint": "eslint",
     "typecheck": "next typegen && tsc --noEmit",
-    "test": "vitest run"
+    "test": "vitest run",
+    "seed:demo": "tsx scripts/seed-demo.ts",
+    "reset:demo": "tsx scripts/seed-demo.ts --reset-only",
+    "demo:deposit": "tsx scripts/demo-deposit.ts",
+    "demo:cosign": "tsx scripts/demo-cosign.ts",
+    "demo:rehearsal": "tsx scripts/demo-rehearsal.ts"
   },
   "dependencies": {
     "@solana/spl-token": "^0.4.15",

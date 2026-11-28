@@ -44,7 +44,7 @@ export default function LoginPage() {
           <button disabled={!configured || state === "sending"} className="rounded-full bg-lime px-5 py-3 font-medium text-ink disabled:opacity-40">
             {state === "sending" ? "Sending..." : "Email me a link"}
           </button>
-          {state === "error" && <p className="text-sm text-red-700">{message}</p>}
+          {state === "error" && <p className="text-sm text-danger">{message}</p>}
         </form>
       )}
     </div>

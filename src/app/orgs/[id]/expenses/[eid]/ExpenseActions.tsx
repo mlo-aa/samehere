@@ -4,6 +4,7 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getChainSigner } from "@/chain/registry";
 import type { TreasuryRef } from "@/chain/port";
+import { ApprovalStepper } from "@/components/BrandShapes";
 import { ConnectWalletButton, SolanaWalletProvider, useWalletPort } from "@/chain/solana/wallet";
 import type { ExpenseStatus } from "@/domain/expense";
 import { formatUnits } from "@/domain/money";
@@ -136,6 +137,7 @@ function Panel(p: Props) {
       {p.chain && p.chainMembers && (
         <>
           <div className="text-base font-semibold">{p.chain.approvals.length} of {p.chain.threshold} approvals{p.chain.status === "rechazada" ? " · rejected" : ""}</div>
+          <ApprovalStepper total={p.chainMembers.length} approved={p.chain.approvals.length} executed={p.chain.status === "ejecutada"} />
           <ul className="flex flex-col gap-1">
             {p.chainMembers.map((m) => {
               const a = p.chain!.approvals.includes(m), r = p.chain!.rejections.includes(m);
@@ -171,7 +173,7 @@ function Panel(p: Props) {
         </div>
       )}
       {note && <p>{note}</p>}
-      {error && <p className="break-words text-red-700">{error}</p>}
+      {error && <p className="break-words text-danger">{error}</p>}
     </section>
   );
 }

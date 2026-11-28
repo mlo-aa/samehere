@@ -41,7 +41,7 @@ function Form() {
       <ConnectWalletButton />
       <input className={`${input} font-mono text-xs`} placeholder="Multisig address" value={multisig} onChange={(e) => setMultisig(e.target.value)} />
       <input className={input} placeholder="Your name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
-      {error && <p className="break-words text-sm text-red-700">{error}</p>}
+      {error && <p className="break-words text-sm text-danger">{error}</p>}
       <button onClick={join} disabled={!wallet || !multisig.trim() || !displayName.trim() || busy} className="rounded-full bg-lime px-5 py-3 font-medium text-ink disabled:opacity-40">
         {busy ? "Working..." : "Join organization"}
       </button>

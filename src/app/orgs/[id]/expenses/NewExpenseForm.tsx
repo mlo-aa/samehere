@@ -77,7 +77,7 @@ export default function NewExpenseForm({ orgId, funds, decimals, assetCode }: { 
         <option value="">Fund...</option>
         {funds.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
       </select>
-      <input className={field} placeholder="What is it for? (e.g. Venue for the BAF event)" value={concept} onChange={(e) => setConcept(e.target.value)} />
+      <input className={field} placeholder="What is it for? (e.g. Venue for the community event)" value={concept} onChange={(e) => setConcept(e.target.value)} />
       <label className="flex flex-col gap-1"><span className={label}>Amount to pay ({assetCode} (devnet))</span>
         <input className={field} inputMode="decimal" placeholder="1000" value={amount} onChange={(e) => setAmount(e.target.value)} />
         {reqUnits !== null && <span className="text-xs text-ink-500">= {reqUnits.toString()} minimum units</span>}
@@ -102,7 +102,7 @@ export default function NewExpenseForm({ orgId, funds, decimals, assetCode }: { 
         </select>
       </div>
       {step && <p className="text-sm">{step}</p>}
-      {error && <p className="break-words text-sm text-red-700">{error}</p>}
+      {error && <p className="break-words text-sm text-danger">{error}</p>}
       <button onClick={submit} disabled={!ready || busy} className="rounded-full bg-lime px-5 py-3 font-medium text-ink disabled:opacity-40">
         {busy ? "Working..." : created ? "Retry upload" : "Send request"}
       </button>

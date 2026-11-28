@@ -63,7 +63,7 @@ beforeAll(async () => {
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
     alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
   `);
-  await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations/0001_init.sql"), "utf8"));
+  for (const m of ["0001_init.sql", "0002_demo_purge.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
   await db.query(`select set_config('request.jwt.claim.role', 'service_role', false)`);
   await db.exec(`
     insert into auth.users (id, email) values
@@ -205,7 +205,7 @@ describe("roles", () => {
     await as(as_(U.alice), async () => {
       const f = await db.query<{ id: string }>(`insert into funds (org_id, name) values ('${ORG_A}', 'Event') returning id`);
       expect(f.rows).toHaveLength(1);
-      const upd = await db.query<{ assigned_at: string | null }>(`update incomes set fund_id = '${FUND_A}', payer_label = 'BAF' where id = '${INC_A}' returning assigned_at`);
+      const upd = await db.query<{ assigned_at: string | null }>(`update incomes set fund_id = '${FUND_A}', payer_label = 'Acme Sponsor' where id = '${INC_A}' returning assigned_at`);
       expect(upd.rows).toHaveLength(1);
       expect(upd.rows[0].assigned_at).not.toBeNull();
       expect((await db.query("select * from expenses")).rows).toHaveLength(3);
@@ -384,6 +384,38 @@ describe("who can publish a fund report", () => {
   });
 });
 
+describe("purge_demo_organization: the only way to delete an organization, and only a demo one", () => {
+  const purge = (org: string) => asServer(async () => (await db.query<{ ok: boolean }>(`select public.purge_demo_organization('${org}') as ok`)).rows[0].ok);
+  const ORG_D = "10000000-0000-4000-8000-0000000000d0", ORG_D_FUND = "30000000-0000-4000-8000-0000000000d0", ORG_D_EXP = "50000000-0000-4000-8000-0000000000f0";
+
+  it("removes a demo organization with its members, funds, incomes, requests, proposals and events", async () => {
+    await asServer(() => db.exec(`
+      insert into organizations (id, name, multisig_ref, treasury_address, asset, created_by) values ('${ORG_D}','Orbit Community (demo)','msDemo','vDemo','{"code":"USDC","id":"m","decimals":6}','${U.eve}');
+      insert into members (id, org_id, user_id, display_name, role, wallet, wallet_verified_at) values ('20000000-0000-4000-8000-0000000000d0','${ORG_D}','${U.eve}','Admin (demo)','admin','wDemo', now());
+      insert into funds (id, org_id, name) values ('${ORG_D_FUND}','${ORG_D}','Fund (demo)');
+      insert into incomes (org_id, fund_id, chain_signature, amount_units) values ('${ORG_D}','${ORG_D_FUND}','sigDemo','5');
+      insert into expenses (id, org_id, fund_id, requester_id, concept, amount_units, payout_address) values ('${ORG_D_EXP}','${ORG_D}','${ORG_D_FUND}','20000000-0000-4000-8000-0000000000d0','c','5','p');
+      insert into proposals (expense_id, chain_ref) values ('${ORG_D_EXP}','1');
+      insert into events (org_id, type) values ('${ORG_D}','x');`));
+    expect(await purge(ORG_D)).toBe(true);
+    for (const t of ["organizations", "members", "funds", "incomes", "expenses", "events"]) {
+      expect((await db.query<{ n: number }>(`select count(*)::int as n from ${t} where ${t === "organizations" ? "id" : "org_id"} = '${ORG_D}'`)).rows[0].n, t).toBe(0);
+    }
+    expect((await db.query<{ n: number }>(`select count(*)::int as n from proposals where expense_id = '${ORG_D_EXP}'`)).rows[0].n).toBe(0);
+    expect(await purge(ORG_D)).toBe(false); // already gone: nothing happens
+  });
+  it("REFUSES a real organization, and leaves everything of it intact", async () => {
+    await expectDenied(purge(ORG_A));
+    expect((await db.query<{ n: number }>(`select count(*)::int as n from organizations where id = '${ORG_A}'`)).rows[0].n).toBe(1);
+    expect((await db.query<{ n: number }>(`select count(*)::int as n from events where org_id = '${ORG_A}'`)).rows[0].n).toBeGreaterThan(0);
+  });
+  it("a signed-in user cannot call it, and a real organization still cannot be deleted by anyone", async () => {
+    await as(as_(U.alice), () => expectDenied(db.query(`select public.purge_demo_organization('${ORG_A}')`)));
+    await asServer(() => expectDenied(db.query(`delete from organizations where id = '${ORG_A}'`))); // its events block the cascade
+    await asServer(() => expectDenied(db.query(`delete from events where org_id = '${ORG_A}'`)));
+  });
+});
+
 describe("events are append-only", () => {
   it("members insert and read events of their own org", async () => {
     await as(as_(U.bob), async () => {
@@ -556,8 +588,8 @@ describe("incomes: the sync cannot be duplicated and chain facts are frozen", ()
   });
   it("an admin assigns an income with a payer label but cannot move its block time or amount", async () => {
     await as(as_(U.alice), async () => {
-      const r = await db.query<{ payer_label: string; assigned_at: string | null }>(`update incomes set fund_id = '${FUND_A}', payer_label = 'BAF' where id = '${INC_A}' returning payer_label, assigned_at`);
-      expect(r.rows[0].payer_label).toBe("BAF");
+      const r = await db.query<{ payer_label: string; assigned_at: string | null }>(`update incomes set fund_id = '${FUND_A}', payer_label = 'Acme Sponsor' where id = '${INC_A}' returning payer_label, assigned_at`);
+      expect(r.rows[0].payer_label).toBe("Acme Sponsor");
       expect(r.rows[0].assigned_at).not.toBeNull();
       await expectDenied(db.query(`update incomes set block_time = now() where id = '${INC_A}'`));
     });

@@ -4,7 +4,7 @@ import type { PublicReport } from "@/server/publicReport";
 import ReportView from "./ReportView";
 
 const report: PublicReport = {
-  fundName: "Event fund", orgName: "ZEEK", asset: { code: "USDC", decimals: 6 }, network: "devnet",
+  fundName: "Event fund", orgName: "Orbit Community", asset: { code: "USDC", decimals: 6 }, network: "devnet",
   totals: { incomeUnits: "50000000", paidUnits: "5000000", pendingUnits: "0", balanceUnits: "45000000", freeUnits: "45000000" },
   categories: [{ category: "venue", paidUnits: "5000000", pendingUnits: "0" }],
   payments: [{ amountUnits: "5000000", category: "venue", signature: "paySig1abcdefghijklmnop", explorerUrl: "https://explorer.test/tx/paySig1", receiptSha256: "a".repeat(64), verifiedAt: "2026-02-02T00:00:00Z" }],
@@ -28,5 +28,14 @@ describe("ReportView", () => {
     expect(h).not.toContain("<main");
     expect(h).not.toMatch(/\.(pdf|png|jpe?g)\b/i);
     expect(h).not.toMatch(/signed|storage\/v1/i);
+  });
+});
+
+describe("ReportView with an overcommitted fund (negative figures)", () => {
+  it("renders negative balance and free amounts instead of crashing", () => {
+    const over: PublicReport = { ...report, totals: { incomeUnits: "1000000", paidUnits: "3000000", pendingUnits: "1000000", balanceUnits: "-2000000", freeUnits: "-3000000" } };
+    const h = renderToStaticMarkup(<ReportView report={over} summary={{ text: "x", ai: false }} />);
+    expect(h).toContain("-2 USDC (devnet)");
+    expect(h).toContain("-3 USDC (devnet)");
   });
 });

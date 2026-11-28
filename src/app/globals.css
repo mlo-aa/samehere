@@ -1,5 +1,6 @@
 @import "tailwindcss";
 
+/* Brand tokens (CLAUDE.md section 9). Components use these names, never raw hex. */
 @theme inline {
   --color-ocean: #1257a6;
   --color-ocean-900: #0a2f5c;
@@ -14,12 +15,36 @@
   --color-stone: #e4e4de;
   --color-ink: #101116;
   --color-ink-500: #5b5e69;
-  --font-sans: var(--font-geist-sans);
-  --font-mono: var(--font-geist-mono);
+  /* Not part of the brand palette: errors need a color of their own. 6.5:1 on off-white. */
+  --color-danger: #b42318;
+  --font-sans: var(--font-dm-sans);
+  --font-heading: var(--font-inter-tight);
+  --font-mono: var(--font-dm-mono);
 }
 
 body {
   background: var(--color-off);
   color: var(--color-ink);
-  font-family: var(--font-geist-sans), system-ui, sans-serif;
+  font-family: var(--font-dm-sans), system-ui, sans-serif;
+  font-size: 16px;
+  line-height: 1.55;
 }
+
+/* Headlines: Inter Tight SemiBold, tight tracking and line height, sentence case. */
+h1, h2, h3 { font-family: var(--font-inter-tight), system-ui, sans-serif; font-weight: 600; letter-spacing: -0.04em; line-height: 1.05; }
+h1 { font-size: clamp(2.25rem, 6vw, 3.5rem); line-height: 1.07; }
+h2 { font-size: 1.5rem; line-height: 1.2; }
+
+/* Amounts line up in columns. */
+.tabular { font-variant-numeric: tabular-nums; }
+
+/* Metadata labels: DM Mono, uppercase, +8% tracking. */
+.label { font-family: var(--font-dm-mono), ui-monospace, monospace; font-size: 12px; line-height: 16px; letter-spacing: 0.08em; text-transform: uppercase; color: var(--color-ink-500); }
+
+/* Floating cards on the landing: a slight perspective that is switched off for people who prefer less motion. */
+.tilt-stage { perspective: 1400px; }
+.tilt-a { transform: rotateX(5deg) rotateY(-9deg); }
+.tilt-b { transform: rotateX(4deg) rotateY(-6deg); }
+@media (prefers-reduced-motion: reduce) { .tilt-a, .tilt-b { transform: none; } }
+
+:focus-visible { outline: 3px solid var(--color-ocean); outline-offset: 2px; border-radius: 12px; }

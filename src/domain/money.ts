@@ -19,9 +19,16 @@ export function sumUnits(values: readonly Units[]): bigint {
   return values.reduce((acc, v) => acc + parseUnits(v), 0n);
 }
 
-/** Display only ("1000000000", 6 -> "1000"). Never use the result for calculations. */
-export function formatUnits(value: bigint | Units, decimals: number): string {
-  const v = typeof value === "bigint" ? value : parseUnits(value);
+/**
+ * Display only ("1000000000", 6 -> "1000"). Never use the result for calculations. Accepts a leading "-" because
+ * derived figures such as "free money" can be negative (e.g. an overcommitted fund); stored amounts never are,
+ * and parseUnits stays strict for those.
+ */
+export function formatUnits(value: bigint | string, decimals: number): string {
+  let v: bigint;
+  if (typeof value === "bigint") v = value;
+  else if (/^-?[0-9]+$/.test(value)) v = BigInt(value);
+  else throw new Error(`Invalid units "${String(value)}": expected an integer as text`);
   const neg = v < 0n;
   const abs = neg ? -v : v;
   const base = 10n ** BigInt(decimals);

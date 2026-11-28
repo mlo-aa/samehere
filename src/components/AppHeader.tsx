@@ -1,0 +1,26 @@
+import { Suspense } from "react";
+import Link from "next/link";
+import { createSupabaseServer } from "@/lib/supabase/server";
+import Logo from "./Logo";
+
+export default function AppHeader() {
+  return (
+    <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-6 py-4">
+      <Link href="/" aria-label="SameHere, home" className="rounded-full"><Logo size={22} /></Link>
+      <Suspense fallback={null}><UserMenu /></Suspense>
+    </header>
+  );
+}
+
+async function UserMenu() {
+  const supabase = await createSupabaseServer();
+  const user = supabase ? (await supabase.auth.getUser()).data.user : null;
+  if (!supabase) return null;
+  if (!user) return <Link href="/login" className="rounded-full border border-stone bg-off px-4 py-2 text-sm font-medium">Sign in</Link>;
+  return (
+    <div className="flex items-center gap-3 text-sm">
+      <span className="hidden text-ink-500 sm:inline">{user.email}</span>
+      <form action="/auth/signout" method="post"><button className="rounded-full border border-stone bg-off px-4 py-2 font-medium">Sign out</button></form>
+    </div>
+  );
+}

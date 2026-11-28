@@ -3,7 +3,7 @@ import Link from "next/link";
 import { notFound } from "next/navigation";
 import type { ExpenseStatus } from "@/domain/expense";
 import { formatUnits } from "@/domain/money";
-import { STATUS_LABEL, STATUS_STYLE } from "@/lib/expenseUi";
+import { StatusChip } from "@/components/BrandShapes";
 import type { ProposalState } from "@/chain/port";
 import { getOrgContext, treasuryOf } from "@/server/context";
 import { HttpError, solanaReader } from "@/server/http";
@@ -50,7 +50,7 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/expenses/[eid
       <Link href={`/orgs/${id}/expenses`} className="font-mono text-xs uppercase tracking-widest text-ink-500">Back to requests</Link>
       <h1 className="text-4xl font-semibold tracking-tighter">{e.concept}</h1>
       <div className="flex flex-wrap items-center gap-3">
-        <span className={`rounded-full px-3 py-1 text-sm font-medium ${STATUS_STYLE[e.status as ExpenseStatus]}`}>{STATUS_LABEL[e.status as ExpenseStatus]}</span>
+        <StatusChip status={e.status as ExpenseStatus} />
         <span className="text-2xl font-semibold tracking-tight">{money(e.amount_units)}</span>
       </div>
 

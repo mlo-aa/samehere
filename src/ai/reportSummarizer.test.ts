@@ -40,3 +40,13 @@ describe("summaryFor: the AI label is only for text that passed the guard", () =
     for (const r of [lying, down, boom]) { expect(r.ai).toBe(false); expect(r.text).toBe(describeReport(f)); }
   });
 });
+
+describe("guardSummary with a negative figure (an overcommitted fund)", () => {
+  const neg = { ...f, freeUnits: "-2000000000" };
+  it("accepts a text that mentions the amount without its sign", () => {
+    expect(guardSummary("The fund received 3000 USDC and paid 1000 USDC, and is overcommitted by 2000 USDC.", neg).ok).toBe(true);
+  });
+  it("still rejects an amount that is not in the figures", () => {
+    expect(guardSummary("The fund received 3000 USDC and paid 1000 USDC, and is overcommitted by 2500 USDC.", neg).ok).toBe(false);
+  });
+});
