@@ -1,14 +1,19 @@
 "use client";
 
-import { useState } from "react";
+import { Suspense, useState } from "react";
+import { useSearchParams } from "next/navigation";
 import { BRAND } from "@/config/brand";
-import { friendlyAuthError, MIN_PASSWORD, safeNext, validateCredentials } from "@/lib/authForm";
+import { AUTH_LINK_ERROR, friendlyAuthError, MIN_PASSWORD, safeNext, validateCredentials } from "@/lib/authForm";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 
 type Mode = "signin" | "signup";
 
 export default function LoginPage() {
+  return <Suspense fallback={null}><LoginForm /></Suspense>;
+}
+
+function LoginForm() {
   const [mode, setMode] = useState<Mode>("signin");
   const [email, setEmail] = useState("");
   const [password, setPassword] = useState("");
@@ -17,7 +22,9 @@ export default function LoginPage() {
   const [notice, setNotice] = useState("");
   const [link, setLink] = useState<"closed" | "open" | "sent">("closed");
   const configured = getSupabaseEnv() !== null;
-  const nextPath = () => safeNext(new URLSearchParams(window.location.search).get("next"));
+  const nextPath = () => safeNext(new URLSearchParams(window.location.search).get("next"), window.location.origin);
+  // /auth/callback sends people back here with ?error=auth when the link is expired, used already or opened in another browser.
+  const linkError = useSearchParams().get("error") === "auth" ? AUTH_LINK_ERROR : "";
 
   async function submitPassword(e: React.FormEvent) {
     e.preventDefault();
@@ -80,7 +87,7 @@ export default function LoginPage() {
         <button disabled={!configured || busy} className="rounded-full bg-lime px-5 py-3 font-medium text-ink disabled:opacity-40">
           {busy ? "Working..." : mode === "signin" ? "Sign in" : "Create account"}
         </button>
-        {error && <p role="alert" className="text-sm text-danger">{error}</p>}
+        {(error || linkError) && <p role="alert" className="text-sm text-danger">{error || linkError}</p>}
         {notice && <p role="status" className="rounded-2xl border border-stone bg-off p-3 text-sm">{notice}</p>}
       </form>
       <p className="text-sm text-ink-500">

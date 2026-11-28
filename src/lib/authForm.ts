@@ -7,8 +7,20 @@ export function validateCredentials(email: string, password: string): string | n
   return null;
 }
 
-/** Only same-origin paths ("/x"), never "//host" or full URLs. */
-export const safeNext = (raw: string | null): string => (raw && raw.startsWith("/") && !raw.startsWith("//") ? raw : "/");
+/**
+ * Post-login redirect target: a path on THIS origin or "/". Rejects backslashes (browsers treat "\\" like "/", so "/\\evil.com"
+ * can become "//evil.com"), control characters, and anything that resolves to a different origin.
+ */
+export function safeNext(raw: string | null, origin = "http://localhost"): string {
+  if (!raw || !raw.startsWith("/") || raw.startsWith("//") || /[\\\u0000-\u001f\u007f]/.test(raw)) return "/";
+  try {
+    const u = new URL(raw, origin);
+    if (u.origin !== new URL(origin).origin) return "/";
+    return `${u.pathname}${u.search}${u.hash}`;
+  } catch { return "/"; }
+}
+
+export const AUTH_LINK_ERROR = "The link expired or was opened in another browser. Request a new one.";
 
 export function friendlyAuthError(message: string, code?: string): string {
   const m = `${code ?? ""} ${message}`.toLowerCase();
