@@ -291,3 +291,9 @@ Corrida real contra tu Supabase y devnet (hecha después de que cargaras la URL,
 - `pnpm demo:deposit`: 2.3 s (pago del patrocinador de 3000 USDC devnet, confirmado en 1.4 s). Quedó listo el estado inicial de la demo para tu cuenta.
 - Qué NO hice: recorrer las pantallas autenticadas con capturas, porque entrar exige tu sesión y las firmas de Phantom no son automatizables; las firmas (proponer, aprobar, ejecutar con Admin B) las hacés vos y `pnpm demo:cosign` pone la 2.ª aprobación.
 - Frágil, encontrado acá: los scripts usan `fetch` de Node, que NO pasa por el proxy de salida del contenedor de esta sesión: sin `NODE_USE_ENV_PROXY=1` Supabase recibe la petición sin credencial inyectada y responde "permission denied for table organizations". En tu máquina, con tu clave de servicio en `.env.local`, no hace falta. La clave de servicio guardada en esta sesión no está en `.env.local` (ahí solo hay la anon y un marcador).
+
+## Login con contraseña (rama `login-password`, PR abierto, sin merge)
+- `/login`: correo + contraseña como opción principal, con "Create an account" en la misma pantalla (`signUp` / `signInWithPassword`, mínimo 8). Con "Confirm email" desactivado `signUp` devuelve sesión y entra de inmediato; si Supabase no devolviera sesión se muestra "revisá tu correo". El magic link quedó como opción secundaria ("Prefer no password?").
+- Aviso no bloqueante "Confirm your email" con botón "Resend" (`auth.resend`) bajo la cabecera cuando `email_confirmed_at` es nulo; si el envío falla (límite de envíos u otro) muestra un mensaje amable y nada se rompe. Se puede cerrar.
+- Mensajes de error amables (`src/lib/authForm.ts`, con pruebas); `next` solo acepta rutas del mismo sitio. No probado contra Supabase real desde esta sesión.
+- Pendiente conocido: `/login?error=auth` (enlace vencido) sigue sin mostrar mensaje.
