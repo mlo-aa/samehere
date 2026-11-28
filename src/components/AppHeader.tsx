@@ -1,14 +1,18 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { createSupabaseServer } from "@/lib/supabase/server";
+import ConfirmEmailNotice from "./ConfirmEmailNotice";
 import Logo from "./Logo";
 
 export default function AppHeader() {
   return (
-    <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-6 py-4">
-      <Link href="/" aria-label="SameHere, home" className="rounded-full"><Logo size={22} /></Link>
-      <Suspense fallback={null}><UserMenu /></Suspense>
-    </header>
+    <>
+      <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-6 py-4">
+        <Link href="/" aria-label="SameHere, home" className="rounded-full"><Logo size={22} /></Link>
+        <Suspense fallback={null}><UserMenu /></Suspense>
+      </header>
+      <Suspense fallback={null}><EmailNotice /></Suspense>
+    </>
   );
 }
 
@@ -23,4 +27,11 @@ async function UserMenu() {
       <form action="/auth/signout" method="post"><button className="rounded-full border border-stone bg-off px-4 py-2 font-medium">Sign out</button></form>
     </div>
   );
+}
+
+async function EmailNotice() {
+  const supabase = await createSupabaseServer();
+  const user = supabase ? (await supabase.auth.getUser()).data.user : null;
+  if (!user?.email || user.email_confirmed_at) return null;
+  return <div className="px-6"><ConfirmEmailNotice email={user.email} /></div>;
 }
