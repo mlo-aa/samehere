@@ -20,6 +20,7 @@ export interface PaymentRequest {
 }
 export interface ProposalRef { chainRef: string; payload?: unknown } // Solana: transaction index
 export type ProposalStatus = "activa" | "aprobada" | "ejecutada" | "rechazada" | "fallida";
+/** `approvals`/`rejections` are sets of member addresses: their order is NOT the vote order. */
 export interface ProposalState { status: ProposalStatus; approvals: string[]; rejections: string[]; threshold: number; executeSignature?: string }
 export interface VerifiedPayment { ok: boolean; reason?: string; signature: string; paidUnits?: Units; to?: string; blockTime?: number }
 

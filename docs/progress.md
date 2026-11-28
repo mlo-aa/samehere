@@ -44,7 +44,7 @@ Sin resolver o dudoso:
 
 Siguiente: C1 (puerto de cadena, dominio con pruebas, ESLint de importaciones, adaptadores falsos y suite de contrato).
 
-## C1 · Capa de cadena y dominio: entregado, con un punto sin verificar en devnet
+## C1 · Capa de cadena y dominio: ENTREGADO y verificado en devnet
 Entregables:
 - `src/chain/port.ts` (puerto), `src/chain/registry.ts` (adaptador por `chain`), `src/chain/solana/` (adaptador real), `src/chain/stellar/` (esqueleto: todo lanza `NotImplemented`).
 - `src/domain/`: `money` (BigInt), `expense` (máquina de estados), `liquidity`, `receipt` (SHA-256), `report` (reporte puro). 38 pruebas, incluidos los casos exactos -1, 0 y +1 de liquidez en fondo y en bóveda, y las 25 transiciones de estado (toda transición inválida lanza error para los tres actores; solo `verifier` llega a `pagado`).
@@ -65,13 +65,19 @@ Cambios sobre el puerto de la sección 5 (todos documentados):
 
 Otros cambios: `typecheck` ahora es `next typegen && tsc --noEmit` (en un clon limpio `LayoutProps` no existe hasta generar los tipos); `tsconfig` target ES2020 (hecho en C0).
 
-Prueba de integración en devnet (OPCIONAL, `src/chain/solana/solana.integration.test.ts`): corre la MISMA suite de contrato contra el adaptador real. Se activa con:
+Prueba de integración en devnet (OPCIONAL, `src/chain/solana/solana.integration.test.ts`): corre la MISMA suite de contrato contra el adaptador real (Squads v4). Se activa con:
 `RUN_DEVNET_INTEGRATION=1 pnpm vitest run src/chain/solana --reporter=verbose`
-Estado: NO verificada del todo.
-- Primera corrida: 16 de 19 pasaron, 3 fallaron con muchos errores 429 del RPC público de devnet. El detalle de cuáles fallaron se perdió (la salida estaba cortada con `tail`).
-- Segunda corrida: 6 pasaron y 13 fallaron con `Transfer: insufficient lamports`: las dos corridas gastaron los ~2 SOL del payer (queda 0.005 SOL). Esos 13 fallos son falta de fondos, no un bug del adaptador.
-- Después de eso reduje el gasto (las wallets de prueba devuelven el SOL sobrante al payer al terminar, top-up de 0.035 en vez de 0.04) y agregué el reintento de 429. Esos cambios NO se han vuelto a correr contra devnet.
-- Sin confirmar en la red real: la verificación del memo vía logs (punto 4), `executeSignature` (punto 6) y `listIncomingTransfers`/`verifyPayment` en el flujo completo. Lo que sí pasó en la primera corrida incluye creación de multisig, depósitos y lectura de propuesta nueva, pero no puedo afirmar el resto.
-- Para cerrarla hace falta fondear el payer (6mZkyFgvY83MnDH7xscmFT9uAokLNwKPBjDryYEZLfig) con ~1 SOL de devnet y, idealmente, un RPC propio en `NEXT_PUBLIC_SOLANA_RPC_URL` para evitar los 429.
+Resultado final: 19 de 19 pasan, código de salida 0, sin errores no manejados (~9.5 min, ~0.34 SOL de devnet por corrida). Quedó confirmado en la red real: creación de multisig 2 de 3 con ATA y SOL en la bóveda, depósitos y `listIncomingTransfers`, umbral (1 aprobación no ejecuta, 2 sí), ejecución, `executeSignature`, y `verifyPayment` con memo (acepta el correcto, rechaza el distinto, rechaza monto o destinatario distintos, no lanza con una firma desconocida y rechaza el pago de otra tesorería).
+Historia de la verificación (4 corridas fallidas antes de la verde, todas por causas distintas):
+1. Primeras corridas: falta de SOL del payer (el harness gastaba demasiado) y 429 del RPC público.
+2. La suite encontró dos supuestos del contrato que solo valían para los falsos y los corregí en el contrato, no en el adaptador: (a) el orden de `approvals`/`rejections` no es el orden de voto (Squads los guarda ordenados por clave) y ahora se compara como conjunto, documentado en `port.ts`; (b) en Squads un miembro puede cambiar su voto (aprobar y luego rechazar); solo repetir el mismo voto falla. El contrato ya no afirma nada sobre cambiar de voto (queda definido por cada adaptador).
+3. Los errores 429 no manejados venían de `Connection.confirmTransaction` de web3.js (vigilante de altura de bloque en segundo plano). El adaptador ahora confirma por polling de `getSignatureStatuses` (`confirmSignature`) con reintento ante 429.
+4. El harness de prueba retenía el SOL de las wallets hasta el final y dejaba al payer casi sin fondos a mitad de corrida; ahora devuelve el sobrante después de cada prueba (hook opcional `afterEach` del harness).
+Para correrla hace falta: `.keys/payer.json` con SOL de devnet, `.keys/c0-state.json` con el mint (se genera con `scripts/gen-keys.ts` y `scripts/create-test-token.ts`), y conviene un RPC propio en `NEXT_PUBLIC_SOLANA_RPC_URL` (el público tira 429 con frecuencia, aunque el adaptador reintenta).
+
+Pendiente / dudoso:
+- Cambiar de voto en Squads existe y los falsos lo prohíben. Si el producto debe permitir "cambiar mi voto", habrá que modelarlo en el puerto en C5.
+- `executeSignature` en Solana es de mejor esfuerzo (ver punto 6 arriba), pero la prueba en devnet lo comprobó para el caso normal.
+- El adaptador usa transacciones legacy sin tablas de direcciones: una propuesta que las necesite lanza un error claro.
 
 Siguiente: C2 (Supabase, RLS, Auth, "Crear organización"), a la espera de tu aprobación.

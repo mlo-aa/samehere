@@ -1,6 +1,6 @@
 // One contract suite for every chain adapter. If a test here only makes sense for one model
 // (on-chain approvals vs off-chain signatures), the interface is wrong and must be fixed.
-import { describe, expect, it, afterAll } from "vitest";
+import { describe, expect, it, afterAll, afterEach } from "vitest";
 import type { AssetRef, ChainReader, ChainSigner, TreasuryRef, WalletPort, Units } from "../port";
 
 export interface ContractHarness {
@@ -13,12 +13,16 @@ export interface ContractHarness {
   newAddress(): Promise<string>;
   /** Money arriving at the treasury from outside the app. */
   deposit(t: TreasuryRef, amountUnits: Units): Promise<{ signature: string }>;
+  /** Runs after every test (e.g. give leftover test funds back). */
+  afterEach?(): Promise<void>;
   teardown?(): Promise<void>;
 }
 
 export interface ContractOptions { timeoutMs?: number }
 
 const HASH_A = "a".repeat(64);
+// Vote lists have set semantics: Squads stores them sorted by address, not in vote order.
+const sorted = (xs: string[]) => [...xs].sort();
 const HASH_B = "b".repeat(64);
 
 export function runChainContract(label: string, makeHarness: () => Promise<ContractHarness> | ContractHarness, opts: ContractOptions = {}) {
@@ -26,7 +30,8 @@ export function runChainContract(label: string, makeHarness: () => Promise<Contr
   let hp: Promise<ContractHarness> | undefined;
   const harness = () => (hp ??= Promise.resolve(makeHarness()));
 
-  afterAll(async () => { await (await harness()).teardown?.(); }, T);
+  afterEach(async () => { if (hp) await (await hp).afterEach?.(); }, Math.max(T, 60_000));
+  afterAll(async () => { await (await harness()).teardown?.(); }, Math.max(T * 10, 60_000));
 
   async function setup(fund: Units | null = "5000000", n = 3, threshold = 2) {
     const h = await harness();
@@ -123,23 +128,23 @@ export function runChainContract(label: string, makeHarness: () => Promise<Contr
         await h.signer.approve(t, p, wallets[0]);
         let s = await h.reader.getProposalState(t, p);
         expect(s.status).toBe("activa");
-        expect(s.approvals).toEqual([wallets[0].address]);
+        expect(sorted(s.approvals)).toEqual([wallets[0].address]);
         await expect(h.signer.execute(t, p, wallets[0])).rejects.toThrow();
         await h.signer.approve(t, p, wallets[1]);
         s = await h.reader.getProposalState(t, p);
         expect(s.status).toBe("aprobada");
-        expect(s.approvals).toEqual([wallets[0].address, wallets[1].address]);
+        expect(sorted(s.approvals)).toEqual(sorted([wallets[0].address, wallets[1].address]));
       }, T * 4);
 
-      it("a member cannot vote twice and a non-member cannot vote", async () => {
+      it("a member cannot repeat the same vote and a non-member cannot vote", async () => {
+        // Changing a vote (approve -> reject) is adapter-defined: Squads allows it, the fakes do not. Not asserted here.
         const { h, t, wallets, p } = await propose("1000000");
         await h.signer.approve(t, p, wallets[0]);
         await expect(h.signer.approve(t, p, wallets[0])).rejects.toThrow();
-        await expect(h.signer.reject(t, p, wallets[0])).rejects.toThrow();
         const outsider = await h.newWallet();
         await expect(h.signer.approve(t, p, outsider)).rejects.toThrow();
         const s = await h.reader.getProposalState(t, p);
-        expect(s.approvals).toEqual([wallets[0].address]);
+        expect(sorted(s.approvals)).toEqual([wallets[0].address]);
         expect(s.rejections).toEqual([]);
       }, T * 4);
 
@@ -150,7 +155,7 @@ export function runChainContract(label: string, makeHarness: () => Promise<Contr
         await h.signer.reject(t, p, wallets[1]);
         const s = await h.reader.getProposalState(t, p);
         expect(s.status).toBe("rechazada");
-        expect(s.rejections).toEqual([wallets[0].address, wallets[1].address]);
+        expect(sorted(s.rejections)).toEqual(sorted([wallets[0].address, wallets[1].address]));
         await expect(h.signer.approve(t, p, wallets[2])).rejects.toThrow();
         await expect(h.signer.execute(t, p, wallets[2])).rejects.toThrow();
       }, T * 5);
