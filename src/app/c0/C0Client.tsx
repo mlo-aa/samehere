@@ -10,7 +10,7 @@ import { PhantomWalletAdapter } from "@solana/wallet-adapter-phantom";
 
 const RPC = process.env.NEXT_PUBLIC_SOLANA_RPC_URL || clusterApiUrl("devnet");
 const DEFAULT_MULTISIG = "8whzxjpnhqTPdBdRYQJAF7VAWJdFJn9csZmRYwPzRy5o";
-const DEFAULT_INDEX = "4";
+const DEFAULT_INDEX = "5";
 
 type View = { status: string; approved: string[]; threshold: number } | null;
 

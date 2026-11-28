@@ -12,7 +12,7 @@ Producción: https://samehere-iota.vercel.app (200, sin login de Vercel)
 ### Variables pendientes
 Todas (`.env.example`): aún sin valores.
 
-## C0 · Verificación de riesgos (casi cerrado; falta la aprobación con Phantom)
+## C0 · Verificación de riesgos (casi cerrado; falta probar el botón Approve de /c0 con Phantom)
 Evidencia en devnet (todo con claves de prueba de `.keys/`):
 - Mint de prueba (6 decimales): https://explorer.solana.com/address/FufaVaffveFVweH5P32PJrVqDXvEbYKemPct7cq1aWpF?cluster=devnet
 - Multisig 2 de 3: https://explorer.solana.com/address/8whzxjpnhqTPdBdRYQJAF7VAWJdFJn9csZmRYwPzRy5o?cluster=devnet
@@ -20,7 +20,8 @@ Evidencia en devnet (todo con claves de prueba de `.keys/`):
 - Pago ejecutado y verificado: https://explorer.solana.com/tx/2FGRJTBRQmyazqsGurAQ5cJ3Mv7oFrZyzh2f5kGLyjVtAvLiyJQ2YLPTkSbyMDaQW1hvpoJ4vF9gonCLBsoxF8F6?cluster=devnet
   Saldos: bóveda 3000 -> 2000, destinatario 0 -> 1000 (USDC devnet). Verificado por diferencia de saldos de token en la transacción confirmada.
 - Con 1 aprobación el programa rechaza la ejecución ("Invalid proposal status"); con 2 ejecuta.
-- Propuesta #4 con 1 aprobación (admin-a) lista para aprobar desde `/c0` con admin-b en Phantom.
+- Propuesta #4: Emilio la aprobó on-chain con admin-b (verificado por mí en la cadena: Approved, 2 de 2: admin-a y admin-b). No se ejecutó el pago de esa propuesta; queda sin ejecutar a propósito.
+- Propuesta #5 pendiente (1 aprobación de admin-a) creada para probar el botón Approve de `/c0` con Phantom.
 
 Hallazgos que cambian el diseño (llevar a C1/C5):
 1. `rpc.vaultTransactionCreate`, `rpc.proposalCreate` y `rpc.vaultTransactionExecute` devuelven la firma sin esperar confirmación: hay que confirmar cada paso antes del siguiente o el preflight del siguiente falla con `InvalidTransactionIndex`.
@@ -31,5 +32,5 @@ Hallazgos que cambian el diseño (llevar a C1/C5):
 6. El SDK acepta `memo` en la creación de la transacción de bóveda y en la aprobación; sirve para guardar un hash de recibo on-chain si se quiere. Si la app de Squads permite adjuntar recibos o notas en su interfaz: NO verificado (necesita abrir la app con wallet).
 
 Pendiente de C0:
-- Que Emilio apruebe la propuesta #4 desde `/c0` (https://samehere-iota.vercel.app/c0) con Phantom en devnet.
+- Que Emilio apruebe la propuesta #5 desde el botón de `/c0` (https://samehere-iota.vercel.app/c0) con Phantom en devnet. La aprobación on-chain con la clave admin-b ya está comprobada con #4; lo que falta probar es el flujo de la UI con Phantom.
 - Revisar en la app real de Squads lo de recibos/notas.
