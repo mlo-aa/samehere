@@ -2,7 +2,7 @@ import * as multisig from "@sqds/multisig";
 import { Connection, PublicKey, type ParsedTransactionWithMeta } from "@solana/web3.js";
 import { getAssociatedTokenAddressSync } from "@solana/spl-token";
 import type {
-  ChainReader, IncomingTransfer, PaymentRequest, ProposalRef, ProposalState, TreasuryRef, Units, VerifiedPayment,
+  ChainReader, IncomingTransfer, PaymentRequest, ProposalRef, ProposalState, TreasuryConfig, TreasuryRef, Units, VerifiedPayment,
 } from "../port";
 import { SQUADS_PROGRAM_ID, pk, toTransactionIndex, withRetry, type Cluster } from "./common";
 
@@ -39,6 +39,13 @@ export class SolanaReader implements ChainReader {
 
   private vaultAta(t: TreasuryRef): PublicKey {
     return getAssociatedTokenAddressSync(pk(t.asset.id, "mint"), pk(t.treasuryAddress, "vault"), true);
+  }
+
+  async getTreasuryConfig(multisigRef: string): Promise<TreasuryConfig> {
+    const multisigPda = pk(multisigRef, "multisig");
+    const ms = await withRetry(() => multisig.accounts.Multisig.fromAccountAddress(this.connection, multisigPda, "confirmed"));
+    const [vault] = multisig.getVaultPda({ multisigPda, index: 0 });
+    return { members: ms.members.map((m) => m.key.toBase58()), threshold: ms.threshold, treasuryAddress: vault.toBase58() };
   }
 
   async getTreasuryBalance(t: TreasuryRef): Promise<Units> {

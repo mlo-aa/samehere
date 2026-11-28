@@ -1,0 +1,105 @@
+"use client";
+
+import { useMemo, useState } from "react";
+import { useRouter } from "next/navigation";
+import { getChainReader, getChainSigner } from "@/chain/registry";
+import type { TreasuryRef } from "@/chain/port";
+import { ConnectWalletButton, SolanaWalletProvider, useWalletPort } from "@/chain/solana/wallet";
+import { SOLANA_RPC_URL } from "@/lib/supabase/env";
+
+const CONFIG = { solana: { rpcUrl: SOLANA_RPC_URL, cluster: "devnet" as const } };
+
+function Form({ defaultMint }: { defaultMint: string }) {
+  const router = useRouter();
+  const wallet = useWalletPort();
+  const reader = useMemo(() => getChainReader("solana", CONFIG), []);
+  const signer = useMemo(() => getChainSigner("solana", CONFIG), []);
+
+  const [name, setName] = useState("");
+  const [displayName, setDisplayName] = useState("");
+  const [others, setOthers] = useState(["", ""]);
+  const [mint, setMint] = useState(defaultMint);
+  const [busy, setBusy] = useState(false);
+  const [step, setStep] = useState("");
+  const [error, setError] = useState("");
+  const [created, setCreated] = useState<TreasuryRef | null>(null);
+
+  const members = wallet ? [wallet.address, ...others.map((o) => o.trim())] : [];
+  const problem = !wallet ? "Connect Phantom first."
+    : !name.trim() || !displayName.trim() ? "Add the organization name and your name."
+    : !reader.validateAddress(mint.trim()) ? "The asset mint is not a valid address."
+    : members.some((m) => !reader.validateAddress(m)) ? "Each member needs a valid wallet address."
+    : new Set(members).size !== members.length ? "The three wallets must be different."
+    : "";
+
+  async function register(ref: { multisigRef: string }) {
+    setStep("Checking the multisig on-chain...");
+    // The multisig can take a few seconds to be readable right after creation.
+    for (let attempt = 0; attempt < 6; attempt++) {
+      const res = await fetch("/api/orgs", {
+        method: "POST", headers: { "content-type": "application/json" },
+        body: JSON.stringify({ name, displayName, multisigRef: ref.multisigRef, wallet: wallet!.address, asset: { code: "USDC", id: mint.trim(), decimals: 6 } }),
+      });
+      const body = (await res.json()) as { id?: string; error?: string; code?: string };
+      if (res.ok && body.id) return router.push(`/orgs/${body.id}`);
+      if (body.code === "not_found" && attempt < 5) { await new Promise((r) => setTimeout(r, 2000)); continue; }
+      throw new Error(body.error ?? "Could not register the organization");
+    }
+  }
+
+  async function create() {
+    if (problem || !wallet) return;
+    setBusy(true); setError("");
+    try {
+      let ref = created;
+      if (!ref) {
+        setStep("Approve in Phantom: creating your 2-of-3 multisig...");
+        ref = await signer.createTreasury({ members, threshold: 2, asset: { code: "USDC", id: mint.trim(), decimals: 6 } }, wallet);
+        setCreated(ref);
+      }
+      await register(ref);
+    } catch (e) {
+      setError((e as Error).message);
+    } finally {
+      setBusy(false); setStep("");
+    }
+  }
+
+  const input = "rounded-full border border-stone bg-off px-5 py-3";
+  return (
+    <main className="mx-auto flex w-full max-w-xl flex-col gap-4 p-6">
+      <h1 className="text-4xl font-semibold tracking-tighter">Create your organization</h1>
+      <p className="text-ink-500">We set up a shared 2-of-3 account on Solana devnet. Two of the three admins must approve every payment.</p>
+      <ConnectWalletButton />
+      <input className={input} placeholder="Organization name (e.g. ZEEK)" value={name} onChange={(e) => setName(e.target.value)} />
+      <input className={input} placeholder="Your name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
+      <div className="flex flex-col gap-2">
+        <span className="font-mono text-xs uppercase tracking-widest text-ink-500">Admin wallets</span>
+        <input className={`${input} font-mono text-xs`} readOnly value={wallet?.address ?? "Connect Phantom: this is admin 1"} />
+        {others.map((o, i) => (
+          <input key={i} className={`${input} font-mono text-xs`} placeholder={`Admin ${i + 2} wallet address`} value={o}
+            onChange={(e) => setOthers(others.map((x, j) => (j === i ? e.target.value : x)))} />
+        ))}
+      </div>
+      <label className="flex flex-col gap-1">
+        <span className="font-mono text-xs uppercase tracking-widest text-ink-500">Asset: USDC (devnet) mint</span>
+        <input className={`${input} font-mono text-xs`} value={mint} onChange={(e) => setMint(e.target.value)} />
+      </label>
+      {created && <p className="rounded-2xl bg-lime-200 p-3 text-sm">Your multisig exists on-chain ({created.multisigRef}). Retrying only registers it.</p>}
+      {problem && <p className="text-sm text-ink-500">{problem}</p>}
+      {step && <p className="text-sm">{step}</p>}
+      {error && <p className="break-words text-sm text-red-700">{error}</p>}
+      <button onClick={create} disabled={!!problem || busy} className="rounded-full bg-lime px-5 py-3 font-medium text-ink disabled:opacity-40">
+        {busy ? "Working..." : created ? "Retry registration" : "Create organization"}
+      </button>
+    </main>
+  );
+}
+
+export default function NewOrgForm({ defaultMint }: { defaultMint: string }) {
+  return (
+    <SolanaWalletProvider rpcUrl={SOLANA_RPC_URL}>
+      <Form defaultMint={defaultMint} />
+    </SolanaWalletProvider>
+  );
+}

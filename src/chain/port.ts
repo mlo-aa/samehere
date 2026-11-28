@@ -24,9 +24,14 @@ export type ProposalStatus = "activa" | "aprobada" | "ejecutada" | "rechazada" |
 export interface ProposalState { status: ProposalStatus; approvals: string[]; rejections: string[]; threshold: number; executeSignature?: string }
 export interface VerifiedPayment { ok: boolean; reason?: string; signature: string; paidUnits?: Units; to?: string; blockTime?: number }
 
+/** What the chain itself says about a treasury (source of truth for admin checks). Members are a set. */
+export interface TreasuryConfig { members: string[]; threshold: number; treasuryAddress: string }
+
 // Used on the SERVER (no wallet needed)
 export interface ChainReader {
   readonly chain: ChainName;
+  /** Reads membership, threshold and the deposit address from the chain. Throws if the treasury does not exist. */
+  getTreasuryConfig(multisigRef: string): Promise<TreasuryConfig>;
   getTreasuryBalance(t: TreasuryRef): Promise<Units>;
   /** Newest first. `untilSignature` is exclusive: stops at (and excludes) that signature. */
   listIncomingTransfers(t: TreasuryRef, opts?: { untilSignature?: string; limit?: number }): Promise<IncomingTransfer[]>;

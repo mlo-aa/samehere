@@ -81,3 +81,32 @@ Pendiente / dudoso:
 - El adaptador usa transacciones legacy sin tablas de direcciones: una propuesta que las necesite lanza un error claro.
 
 Siguiente: C2 (Supabase, RLS, Auth, "Crear organización"), a la espera de tu aprobación.
+
+## C2 · Supabase, acceso y organización: código listo; falta aplicar la migración y probar de punta a punta
+Entregado:
+- `supabase/migrations/0001_init.sql`: esquema de la sección 7 + RLS en las 8 tablas + bucket privado `receipts` con políticas + funciones auxiliares + triggers de guarda. Mejoras sobre el esquema original (todas defensivas): `unique (chain, multisig_ref)` (una multisig = una organización), `check` de que un admin tiene wallet, `create_organization()` (security definer) como única forma de crear organización + primer admin, y triggers que impiden: marcar `pagado` salvo con `service_role` (regla 7), editar la configuración de cadena de una organización, tocar montos/firma de un ingreso (el admin solo asigna), reescribir gastos finales, fijar `execute_signature`/`verified_at` desde un cliente, y modificar o borrar `events` (ni siquiera `service_role`).
+- `src/db/rls.test.ts`: 52 pruebas que ejecutan la migración REAL sobre Postgres en memoria (PGlite) con un stub mínimo de los esquemas `auth` y `storage` de Supabase. Incluye la prueba obligatoria (un usuario de otra organización no lee nada ajeno, en las 8 tablas; ni escribe), roles (admin, solicitante, lector), `pagado` solo del verificador, `events` de solo escritura, `create_organization()` y el bucket. Verificación por mutación: debilité `organizations_select` (fallan 3 pruebas) y el trigger de `pagado` (falla 1).
+- Auth por enlace mágico: `/login`, `/auth/callback` (solo redirige a rutas del mismo origen), `/auth/signout`, `src/proxy.ts` (refresca la sesión y manda a `/login` desde `/orgs/*` si no hay sesión). Clientes en `src/lib/supabase/`.
+- "Crear organización" (`/orgs/new`): Phantom → `ChainSigner.createTreasury` (multisig 2 de 3 + ATA de la bóveda + 0.01 SOL) → `POST /api/orgs`, que NO confía en el cliente: lee miembros, umbral y dirección de la bóveda desde la cadena (`verifyNewOrganization`, 5 pruebas) y exige que la wallet conectada sea miembro on-chain antes de llamar a `create_organization()` con la sesión del usuario. Si la multisig se creó pero el registro falla, el formulario permite reintentar solo el registro. `/orgs/[id]` muestra la multisig y la bóveda en el explorador, "k de n" y los miembros leídos de la cadena, y "Admin verified" si la wallet del admin está entre ellos.
+- El proveedor de Phantom vive en `src/chain/solana/wallet.tsx` (regla de cadena).
+
+Cambios sobre el puerto:
+8. `ChainReader.getTreasuryConfig(multisigRef) -> { members, threshold, treasuryAddress }`: hace falta para verificar al admin contra la cadena. Implementado en los dos falsos, en Solana y en el esqueleto de Stellar; entra en la suite de contrato (corre contra los falsos; NO la volví a correr contra devnet, ver abajo).
+
+Suposiciones que conviene que confirmes:
+- "El solicitante solo ve los suyos más los de su fondo en modo lectura" es ambiguo. Implementé: el solicitante ve SOLO sus propios gastos, y puede leer los fondos (nombre y descripción). Si querías que vea también los gastos de los fondos donde tiene gastos, es un cambio de una política.
+- Cambiar el voto (aprobar y luego rechazar) queda para C5.
+
+Seguridad, a resolver más adelante:
+- La wallet que declara el cliente se compara con los miembros de la cadena, pero NO se prueba que el usuario controle esa wallet (falta firmar un mensaje). Un miembro de la multisig podría registrarse con la wallet de otro miembro. No pone dinero en riesgo (todo pago exige firmas on-chain), pero sí afecta quién queda como admin en la app. El puerto no tiene `signMessage` todavía; se agrega antes de C5.
+
+NO verificado (requiere tu Supabase y Phantom):
+- La migración corre sobre Postgres real de Supabase: probada solo en PGlite con stubs. Los nombres de funciones de Supabase que uso (`auth.uid()`, `auth.role()`, `storage.buckets`, `storage.objects`) son los estándar, pero no los ejercité allí.
+- Magic link de punta a punta, y la creación de la organización con Phantom desde la app.
+- No tengo las variables de Supabase en este entorno (Vercel no me deja leerlas): las páginas se verificaron sin ellas ("Supabase is not configured").
+
+Pasos para cerrar C2 (tuyos):
+1. En Supabase: SQL Editor, pegar y ejecutar `supabase/migrations/0001_init.sql` completo. Debe terminar sin errores.
+2. En Vercel, agregar `NEXT_PUBLIC_DEFAULT_ASSET_MINT=FufaVaffveFVweH5P32PJrVqDXvEbYKemPct7cq1aWpF` (el mint de C0) y, si tenés uno, `NEXT_PUBLIC_SOLANA_RPC_URL`. Redeploy.
+3. Entrar a /login con tu correo, abrir el enlace, ir a "Create an organization", conectar Phantom (devnet, con ~0.05 SOL), poner dos wallets más, y crear.
+4. Comprobar que `/orgs/<id>` muestra "2 of 3" y el enlace del explorador con 3 miembros.

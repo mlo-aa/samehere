@@ -1,6 +1,6 @@
 import type {
   AssetRef, ChainReader, ChainSigner, IncomingTransfer, PaymentRequest, ProposalRef, ProposalState,
-  TreasuryRef, Units, VerifiedPayment, WalletPort,
+  TreasuryConfig, TreasuryRef, Units, VerifiedPayment, WalletPort,
 } from "../port";
 import { assertPositiveUnits, assertTreasuryInput, isFakeAddress, nextId, rejectionCutoff, signWith } from "./common";
 
@@ -37,6 +37,12 @@ export class FakeOnchainAdapter implements ChainReader, ChainSigner {
   // ---- ChainReader
   validateAddress = isFakeAddress;
   explorerUrl(kind: "tx" | "address", value: string) { return `https://fake-onchain.test/${kind}/${value}`; }
+
+  async getTreasuryConfig(multisigRef: string): Promise<TreasuryConfig> {
+    const tr = this.treasuries.get(multisigRef);
+    if (!tr) throw new Error(`Unknown treasury ${multisigRef}`);
+    return { members: [...tr.ref.members], threshold: tr.ref.threshold, treasuryAddress: tr.ref.treasuryAddress };
+  }
 
   async getTreasuryBalance(t: TreasuryRef): Promise<Units> { return this.get(t).balance.toString(); }
 

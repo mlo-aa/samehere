@@ -1,5 +1,5 @@
 // Skeleton only: every method throws. A real Stellar adapter is out of scope for the MVP (CLAUDE.md section 11).
-import type { ChainReader, ChainSigner, IncomingTransfer, ProposalRef, ProposalState, TreasuryRef, Units, VerifiedPayment } from "../port";
+import type { ChainReader, ChainSigner, IncomingTransfer, ProposalRef, ProposalState, TreasuryConfig, TreasuryRef, Units, VerifiedPayment } from "../port";
 
 export class NotImplementedError extends Error {
   constructor(what: string) {
@@ -12,6 +12,7 @@ const ni = (what: string): never => { throw new NotImplementedError(what); };
 // Methods omit their parameters on purpose: a method with fewer parameters still satisfies the port.
 export class StellarReader implements ChainReader {
   readonly chain = "stellar" as const;
+  getTreasuryConfig(): Promise<TreasuryConfig> { return ni("getTreasuryConfig"); }
   getTreasuryBalance(): Promise<Units> { return ni("getTreasuryBalance"); }
   listIncomingTransfers(): Promise<IncomingTransfer[]> { return ni("listIncomingTransfers"); }
   getProposalState(): Promise<ProposalState> { return ni("getProposalState"); }

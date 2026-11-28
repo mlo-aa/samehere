@@ -62,6 +62,15 @@ export function runChainContract(label: string, makeHarness: () => Promise<Contr
         expect(await h.reader.getTreasuryBalance(t)).toBe("0");
       }, T);
 
+      it("reads membership, threshold and deposit address back from the chain", async () => {
+        const { h, t, wallets } = await setup(null);
+        const cfg = await h.reader.getTreasuryConfig(t.multisigRef);
+        expect(sorted(cfg.members)).toEqual(sorted(wallets.map((w) => w.address)));
+        expect(cfg.threshold).toBe(2);
+        expect(cfg.treasuryAddress).toBe(t.treasuryAddress);
+        await expect(h.reader.getTreasuryConfig(await h.newAddress())).rejects.toThrow();
+      }, T * 2);
+
       it("rejects invalid treasury inputs", async () => {
         const h = await harness();
         const w = [await h.newWallet(), await h.newWallet(), await h.newWallet()];
