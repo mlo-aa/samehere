@@ -29,8 +29,8 @@ export default function AssignForm({ orgId, incomeId, funds }: { orgId: string; 
           <option value="">Fund...</option>
           {funds.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
         </select>
-        <input value={payer} onChange={(e) => setPayer(e.target.value)} placeholder="Who paid? (e.g. BAF)" className="min-w-0 flex-1 rounded-full border border-stone bg-off px-4 py-2 text-sm" />
-        <button onClick={assign} disabled={!fundId || !payer.trim() || busy} className="rounded-full bg-lime px-4 py-2 text-sm font-medium text-ink disabled:opacity-40">
+        <input value={payer} onChange={(e) => setPayer(e.target.value)} placeholder="Who paid? (optional, e.g. BAF)" className="min-w-0 flex-1 rounded-full border border-stone bg-off px-4 py-2 text-sm" />
+        <button onClick={assign} disabled={!fundId || busy} className="rounded-full bg-lime px-4 py-2 text-sm font-medium text-ink disabled:opacity-40">
           {busy ? "Assigning..." : "Assign"}
         </button>
       </div>

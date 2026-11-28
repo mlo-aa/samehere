@@ -125,6 +125,14 @@ function Panel(p: Props) {
         </div>
       )}
 
+      {p.chainRef && (
+        <div className="flex flex-col gap-1 rounded-2xl bg-sky-100 p-3 text-xs">
+          <div><b>On-chain proposal #{p.chainRef}</b></div>
+          <div className="break-all">Multisig <span className="font-mono">{p.treasury.multisigRef}</span></div>
+          <a className="text-ocean underline" href={`https://explorer.solana.com/address/${p.treasury.multisigRef}?cluster=devnet`} target="_blank" rel="noreferrer">View the multisig on the explorer</a>
+        </div>
+      )}
+
       {p.chain && p.chainMembers && (
         <>
           <div className="text-base font-semibold">{p.chain.approvals.length} of {p.chain.threshold} approvals{p.chain.status === "rechazada" ? " · rejected" : ""}</div>

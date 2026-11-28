@@ -57,3 +57,10 @@ export function checkLiquidity(input: {
   if (t < 0n) reasons.push("treasury");
   return { allowed: reasons.length === 0, fundFree: f, treasuryFree: t, reasons };
 }
+
+export interface FundSummary { budget: bigint; paid: bigint; open: bigint; free: bigint }
+/** Where a fund's money is: assigned (budget), already paid, reserved by open requests, and what is still free. */
+export function fundSummary(incomes: readonly IncomeRow[], expenses: readonly ExpenseRow[], fundId: string): FundSummary {
+  const budget = fundBudget(incomes, fundId), paid = fundPaid(expenses, fundId), open = openObligations(expenses, fundId);
+  return { budget, paid, open, free: budget - paid - open };
+}

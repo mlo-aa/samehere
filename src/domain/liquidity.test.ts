@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { checkLiquidity, fundBudget, fundFree, fundPaid, openObligations, treasuryFree, type ExpenseRow, type IncomeRow } from "./liquidity";
+import { checkLiquidity, fundBudget, fundFree, fundPaid, fundSummary, openObligations, treasuryFree, type ExpenseRow, type IncomeRow } from "./liquidity";
 
 const F = "fund-1";
 const incomes: IncomeRow[] = [
@@ -8,6 +8,7 @@ const incomes: IncomeRow[] = [
   { fundId: null, amountUnits: "999" },
 ];
 const exp = (status: ExpenseRow["status"], amountUnits: string, fundId = F): ExpenseRow => ({ fundId, status, amountUnits });
+const exp_ = exp;
 
 describe("fund and treasury figures", () => {
   it("budget counts only incomes assigned to the fund", () => {
@@ -79,5 +80,25 @@ describe("liquidity block (exact boundary: -1 blocks, 0 allows, +1 allows)", () 
     });
     expect(r.fundFree).toBe(-1n);
     expect(r.allowed).toBe(false);
+  });
+});
+
+describe("fundSummary: assigned, paid, reserved and free", () => {
+  it("a fund of 50 with one open request of 5 has 45 free", () => {
+    const inc: IncomeRow[] = [{ fundId: F, amountUnits: "50000000" }, { fundId: null, amountUnits: "999" }, { fundId: "fund-2", amountUnits: "7" }];
+    const exp = [exp_("solicitado", "5000000"), exp_("pagado", "1000000"), exp_("rechazado", "9000000"), exp_("solicitado", "3", "fund-2")];
+    expect(fundSummary(inc, exp, F)).toEqual({ budget: 50000000n, paid: 1000000n, open: 5000000n, free: 44000000n });
+  });
+  it("always agrees with fundFree, including when the fund is overcommitted (negative free)", () => {
+    const inc: IncomeRow[] = [{ fundId: F, amountUnits: "10" }];
+    for (const e of [[], [exp_("aprobado", "10")], [exp_("aprobado", "11")], [exp_("pagado", "4"), exp_("propuesto", "7")]]) {
+      const s = fundSummary(inc, e, F);
+      expect(s.free).toBe(fundFree(inc, e, F));
+      expect(s.budget - s.paid - s.open).toBe(s.free);
+    }
+    expect(fundSummary(inc, [exp_("aprobado", "11")], F).free).toBe(-1n);
+  });
+  it("an empty fund is all zeros", () => {
+    expect(fundSummary([], [], F)).toEqual({ budget: 0n, paid: 0n, open: 0n, free: 0n });
   });
 });

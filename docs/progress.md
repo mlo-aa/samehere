@@ -210,3 +210,10 @@ Decisiones y límites que conviene que conozcas:
 - Si un admin crea la propuesta on-chain y el registro es rechazado (no coincide, o ya cambió la liquidez), la propuesta queda huérfana en la cadena: la pantalla avisa su número para que nadie la apruebe. No hay forma de cancelarla desde la app.
 - En Squads un miembro puede cambiar su voto; la pantalla oculta los botones una vez que votaste.
 - La migración cambió de nuevo: corré `supabase/dev-reset.sql` (DESTRUCTIVO, solo desarrollo) y luego `supabase/migrations/0001_init.sql` completo.
+
+## Ajustes tras la primera prueba real de C3/C4 (observaciones de Emilio)
+Qué funcionó en su prueba con Supabase y Phantom reales (lo que yo no podía verificar): el ingreso de 50 apareció "sin asignar" unos 2 s después de abrir la página, se asignó a un fondo nuevo con 50 de presupuesto, y una solicitud de 5 con recibo PNG quedó en "Requested" con el SHA-256 igual al del archivo.
+- "Who paid?" era obligatorio al asignar un ingreso. Ahora es opcional (queda `null`; la lista muestra el remitente abreviado).
+- La página de fondos solo mostraba el presupuesto. Ahora muestra Asignado, Pagado, Reservado por solicitudes y Libre (`fundSummary`, 3 pruebas nuevas), y avisa si un fondo tiene más solicitudes abiertas que dinero. Solo para admin y lector, que leen todas las solicitudes; el solicitante ve únicamente el presupuesto, porque por RLS solo ve las suyas y un "libre" calculado con eso sería incorrecto.
+- La pantalla de aprobaciones ahora muestra el número de la propuesta on-chain y la dirección de la multisig.
+- Herramienta `scripts/approve-as-admin-a.ts`: pone la aprobación de admin-a (llave de prueba de `.keys/`) en una propuesta existente. SOLO aprueba. Lee de la cadena qué paga la propuesta y se niega si no coincide con lo esperado (destinatario, monto, token, memo), si no está activa, si admin-a ya votó o si decodificar la propuesta falla. Sin `--yes` es un ensayo. Probada en devnet sobre una propuesta de prueba (#6 de la multisig de C0, que quedó con 1 de 2 aprobaciones, sin ejecutar).
