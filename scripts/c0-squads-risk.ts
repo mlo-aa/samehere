@@ -19,6 +19,12 @@ async function tokenBal(ata: PublicKey): Promise<bigint> {
   try { return (await getAccount(connection, ata)).amount; } catch { return 0n; }
 }
 
+const confirm = async (sig: string) => {
+  const r = await connection.confirmTransaction(sig, "confirmed");
+  if (r.value.err) throw new Error("tx failed: " + JSON.stringify(r.value.err));
+  return sig;
+};
+
 async function main() {
   const [a, b, c] = ["admin-a", "admin-b", "admin-c"].map(loadKey);
   const payer = loadKey("payer");
@@ -81,13 +87,13 @@ async function main() {
     const message = new TransactionMessage({
       payerKey: vault, recentBlockhash: (await connection.getLatestBlockhash()).blockhash, instructions: ix,
     });
-    const s1 = await multisig.rpc.vaultTransactionCreate({
+    const s1 = await confirm(await multisig.rpc.vaultTransactionCreate({
       connection, feePayer: payer, multisigPda, transactionIndex: index, creator: a.publicKey,
-      vaultIndex: 0, ephemeralSigners: 0, transactionMessage: message, memo: label,
-    });
-    const s2 = await multisig.rpc.proposalCreate({
+      vaultIndex: 0, ephemeralSigners: 0, transactionMessage: message, memo: label, signers: [a],
+    }));
+    const s2 = await confirm(await multisig.rpc.proposalCreate({
       connection, feePayer: payer, creator: a, multisigPda, transactionIndex: index,
-    });
+    }));
     console.log(`   [${label}] tx #${index} created`, tx(s1), "\n   proposal", tx(s2));
     return index;
   }
@@ -100,23 +106,23 @@ async function main() {
   const before = { vault: await tokenBal(vaultAta), recipient: await tokenBal(recipientAta) };
   console.log("4. balances before: vault", before.vault, "recipient", before.recipient);
   const idx = await newPayment("c0-main");
-  await multisig.rpc.proposalApprove({ connection, feePayer: payer, member: a, multisigPda, transactionIndex: idx });
+  await confirm(await multisig.rpc.proposalApprove({ connection, feePayer: payer, member: a, multisigPda, transactionIndex: idx }));
   console.log("   after 1 approval:", await status(idx));
-  try {
-    await multisig.rpc.vaultTransactionExecute({
-      connection, feePayer: payer, multisigPda, transactionIndex: idx, member: a.publicKey,
-    });
-    throw new Error("UNEXPECTED: executed with 1 approval");
-  } catch (e) {
-    const m = (e as Error).message;
-    if (m.startsWith("UNEXPECTED")) throw e;
-    console.log("   execute with 1 approval rejected, as expected");
-  }
-  await multisig.rpc.proposalApprove({ connection, feePayer: payer, member: b, multisigPda, transactionIndex: idx });
-  console.log("   after 2 approvals:", await status(idx));
-  const execSig = await multisig.rpc.vaultTransactionExecute({
-    connection, feePayer: payer, multisigPda, transactionIndex: idx, member: a.publicKey,
+  // With 1 of 2 approvals the program must reject execution with a Squads error (not a signing error).
+  const early = await multisig.transactions.vaultTransactionExecute({
+    connection, blockhash: (await connection.getLatestBlockhash()).blockhash, feePayer: payer.publicKey,
+    multisigPda, transactionIndex: idx, member: a.publicKey,
   });
+  early.sign([payer, a]);
+  const sim = await connection.simulateTransaction(early, { sigVerify: false });
+  const anchorLog = sim.value.logs?.find((l) => l.includes("AnchorError"));
+  if (!sim.value.err || !anchorLog) throw new Error("UNEXPECTED: execute with 1 approval was not rejected by Squads");
+  console.log("   execute with 1 approval rejected by Squads:", anchorLog.replace(/^.*Error Message: /, ""));
+  await confirm(await multisig.rpc.proposalApprove({ connection, feePayer: payer, member: b, multisigPda, transactionIndex: idx }));
+  console.log("   after 2 approvals:", await status(idx));
+  const execSig = await confirm(await multisig.rpc.vaultTransactionExecute({
+    connection, feePayer: payer, multisigPda, transactionIndex: idx, member: a.publicKey, signers: [a],
+  }));
   console.log("5. executed", tx(execSig));
 
   // 6. Verify like the future server verifier: confirmed tx, success, mint, amount, destination.
@@ -134,7 +140,7 @@ async function main() {
 
   // 7. Leave a second proposal with 1 approval so /c0 can approve it with Phantom (admin-b).
   const idx2 = await newPayment("c0-phantom");
-  await multisig.rpc.proposalApprove({ connection, feePayer: payer, member: a, multisigPda, transactionIndex: idx2 });
+  await confirm(await multisig.rpc.proposalApprove({ connection, feePayer: payer, member: a, multisigPda, transactionIndex: idx2 }));
   writeState({ pendingIndex: idx2.toString() });
   console.log("7. pending proposal #" + idx2 + " has 1 approval (admin-a). Approve it from /c0 with admin-b in Phantom.");
   console.log("   admin-b address:", b.publicKey.toBase58());
