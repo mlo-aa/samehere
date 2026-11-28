@@ -189,7 +189,7 @@ Hallazgos de seguridad de esta etapa (corregidos):
 
 Cambios sobre el puerto: `ChainReader.getProposalDetails(t, p) -> { to, amountUnits, assetId, memo? }`.
 
-Evidencia en devnet (`scripts/c5-e2e.ts`, adaptadores reales y lógica real del servidor; 22 comprobaciones, todas PASS):
+Evidencia en devnet (`scripts/c5-e2e.ts`, adaptadores reales y lógica real del servidor; 20 comprobaciones, todas PASS):
 - Multisig 6kipQnM6Ad1dp3H4w3vqCbdV9PaYgb8Cqkjo2jDvg3ab, bóveda 9peyNFN7ed7AiGBC2ehAn3ig3APZzPg7n525KH1gpibs, 2 de 3, fondeada con 5 USDC (devnet).
 - Liquidez en el límite exacto sobre el saldo real: presupuesto 999999 para un pago de 1000000 BLOQUEA; 1000000 PERMITE.
 - Propuesta #1 registrada con memo; la propuesta hostil (con SOL escondido) fue RECHAZADA y no quedó nada guardado.
@@ -197,7 +197,7 @@ Evidencia en devnet (`scripts/c5-e2e.ts`, adaptadores reales y lógica real del 
 - Sobre esa transacción real, `verifyPayment` RECHAZA: monto +1 unidad, otro memo, otro destinatario y la vista de otra multisig. Antes de verificar la solicitud NO está pagada; al verificar pasa a `pagado` con firma y hora, y el saldo de la bóveda baja de 5 a 4.
 - Prueba de contrato `getProposalDetails` en devnet: pasa.
 
-Pruebas automáticas nuevas: 34 de la lógica del servidor (liquidez -1/0/+1 en fondo y bóveda, reserva, obligaciones de otros fondos, propuestas que no coinciden, 1 vs 2 aprobaciones, transacción fallida SIMULADA, monto distinto SIMULADO, destinatario o memo distintos, error de lectura, reutilización de un pago, idempotencia) contra los dos modelos de cadena (aprobaciones on-chain y firmas off-chain); 11 del decodificador de propuestas (incluye la hostil, dos transferencias, otro programa, otro token, decimales, autoridad, lookup tables); 8 de `verifyPayment` de Solana con transacciones simuladas; 6 nuevas de RLS sobre las funciones del servidor y las transiciones; y las de ESLint. Verificado por mutación: ignorar el resultado de `verifyPayment` rompe 6 pruebas, ignorar el monto al registrar rompe 1, y las dos comprobaciones del verificador que mi primera versión no cubría rompen 1 cada una tras agregar su prueba.
+Pruebas automáticas nuevas: 34 de la lógica del servidor (liquidez -1/0/+1 en fondo y bóveda, reserva, obligaciones de otros fondos, propuestas que no coinciden, 1 vs 2 aprobaciones, transacción fallida SIMULADA, monto distinto SIMULADO, destinatario o memo distintos, error de lectura, reutilización de un pago, idempotencia) contra los dos modelos de cadena (aprobaciones on-chain y firmas off-chain); 10 del decodificador de propuestas (incluye la hostil, dos transferencias, otro programa, otro token, decimales, autoridad, lookup tables); 8 de `verifyPayment` de Solana con transacciones simuladas; 6 nuevas de RLS sobre las funciones del servidor y las transiciones; y las de ESLint. Verificado por mutación: ignorar el resultado de `verifyPayment` rompe 6 pruebas, ignorar el monto al registrar rompe 1, y las dos comprobaciones del verificador que mi primera versión no cubría rompen 1 cada una tras agregar su prueba.
 Estado: `pnpm lint && pnpm typecheck && pnpm test` en verde (343 pasan, 25 son de devnet y quedan omitidas), `pnpm build` en verde.
 
 NO verificado (necesita tu Supabase y Phantom):
