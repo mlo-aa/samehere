@@ -1,4 +1,4 @@
-# MVP "Common" (nombre provisional) — hackathon dev3pack (Solana)
+# MVP "SameHere" — hackathon dev3pack (Solana)
 
 Desarrollador principal: Claude. Emilio aprueba y prueba. Este archivo es la especificación de trabajo.
 
@@ -10,7 +10,7 @@ Desarrollador principal: Claude. Emilio aprueba y prueba. Este archivo es la esp
 5. Dinero en enteros: unidades mínimas, guardadas como texto, calculadas con `BigInt`. Prohibido `number`/decimales para montos.
 6. La IA sugiere, nunca actúa: no crea propuestas, no aprueba, no firma, no mueve dinero.
 7. "Pagado" solo lo marca el verificador del servidor tras comprobar la transacción en la red. Nunca el navegador.
-8. Interfaz en español con voseo. Código y commits consistentes en un solo idioma.
+8. Interfaz y textos de marca en inglés (cálidos, directos, sin jerga cripto). Código, comentarios técnicos y commits en inglés. Conmigo (en el chat) español con voseo.
 9. No pulir la interfaz hasta C7, salvo lo mínimo usable.
 
 ## 2. Producto
@@ -23,7 +23,7 @@ Next.js (App Router), TypeScript estricto, Tailwind, pnpm. `@solana/web3.js`, `@
 
 ## 4. Estructura y regla de cadena
 ```
-src/config/brand.ts   # único lugar del nombre y tokens visuales
+src/config/brand.ts   # BRAND = { name: "SameHere", tagline: "Shared money. Shared decisions." }; único lugar del nombre, tagline y tokens visuales
 src/domain/           # TS puro, SIN imports de cadena
 src/chain/{port.ts,registry.ts,solana/,stellar/(NotImplemented),testing/}
 src/ai/  src/server/  src/app/
@@ -59,8 +59,17 @@ Migración `supabase/migrations/0001_init.sql` con: organizations, members (admi
 - **C6** Reporte con `domain`, resumen IA rotulado "Resumen generado con IA", `/r/[fundId]` público sin recibos ni datos personales.
 - **C7** `scripts/seed-demo.ts`, pulido visual, README, guion de demo de 3 minutos.
 
-## 9. Marca (provisional)
-Tono cálido y seguro, frases cortas, voseo, sin jerga cripto. Crema `#F6F3EC`, tinta `#0E1116`, azul `#3B82F6`, lima `#D7F75B` (siempre con texto negro). Geist/Inter Tight, serif cursiva (Instrument Serif), Geist Mono en mayúscula. Contenedores redondeados, botones píldora. Sin monedas/neón/mascotas 3D. "Pagado" nunca antes de verificar. Montos siempre "USDC (devnet)".
+## 9. Marca: SameHere
+Plataforma financiera sobre Solana para fondos colectivos, reembolsos, aprobaciones compartidas y liquidez transparente. Humano pero tecnológico: confianza, autonomía, pertenencia. Dirección visual: Atmospheric Tech + Editorial Minimalism. Referencia: Figma "SameHere — Brand Direction v1" (https://www.figma.com/design/kbP7SzJsocMahoEH1llsZB); si no se puede leer, seguir esto.
+- Nombre y tagline solo en `BRAND`: "SameHere" / "Shared money. Shared decisions."
+- Tono (inglés): cálido, inteligente, directo. Frases cortas. Ej.: "Upload the receipt. Your team approves. We check the payment on-chain.", "Paid · verified on-chain".
+- Colores como tokens de Tailwind (sin hex en componentes): `ocean` #1257A6 (900 #0A2F5C, 700 #0E4585, 400 #4A8AC8), `sky` #8DBCE3 y `sky-100` #DCEAF7, `lime` #CBEA4E (700 #8FA82A, 200 #EAF6B6; una sola señal de acción/estado por zona, siempre con texto `ink`; nunca como texto sobre claro), `off` #FAFAF8 (lienzo), `stone` #E4E4DE (bordes), `ink` #101116, `ink-500` #5B5E69. `sky` sobre `ocean` solo para texto grande.
+- Tipografía: Geist (next/font): titulares SemiBold, tracking -3% a -5%, line-height cerrado (display 92/92, H1 56/60, H2 32/38), cuerpo 18/28; Geist Mono en mayúsculas, tracking +8%, para etiquetas (12/16). Sin serif.
+- Logo: isotipo "Twin" (dos arcos que forman una S, punto lima) + wordmark "Same" (ink) + "Here" (ocean), Geist SemiBold. Componente `<Logo />` con SVG y favicon simple; no inventar otro.
+- Lenguaje gráfico: foto de cielo a sangre en portada/footer con tinte ocean (`public/sky.jpg`; si no hay, degradado ocean→sky con TODO); tarjetas `off` al 96%, radio 24 px, sombra suave, perspectiva leve en el hero (desactivar con `prefers-reduced-motion`); titulares enormes en sentence case; wordmark gigante recortado en el footer; botones píldora; chips con nombres ("María approved"); tarjetas para recibo, propuesta y firma.
+- Evitar: estética cripto (monedas, neón, mundos oscuros con brillos), gradientes futuristas, ilustraciones infantiles/mascotas.
+- Producto: "Paid" nunca antes de verificar en la red; montos siempre "USDC (devnet)"; todo dato leído por IA es sugerencia editable.
+- Alcance de marca en el MVP: landing mínima (hero y footer), shell de la app y página pública del reporte. Nada más de marketing.
 
 ## 10. Variables de entorno
 `NEXT_PUBLIC_SOLANA_RPC_URL`, `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY`, `SUPABASE_SERVICE_ROLE_KEY` (servidor), `ANTHROPIC_API_KEY` (servidor), `AI_MODEL`.
