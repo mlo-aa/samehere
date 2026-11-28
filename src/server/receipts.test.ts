@@ -1,5 +1,4 @@
 import { describe, expect, it } from "vitest";
-import { UnavailableReceiptReader, type ReceiptReader } from "@/ai/receiptReader";
 import { MAX_RECEIPT_BYTES } from "@/domain/receiptFile";
 import { receiptSha256 } from "@/domain/receipt";
 import { ReceiptError, finalizeReceipt, type ReceiptPorts } from "./receipts";
@@ -20,8 +19,8 @@ function ports(files: Record<string, Uint8Array>) {
   };
   return { p, saved, removed, files };
 }
-const run = (p: ReceiptPorts, over: Partial<{ path: string; alreadyHasReceipt: boolean }> = {}, reader: ReceiptReader = new UnavailableReceiptReader()) =>
-  finalizeReceipt(p, reader, { orgId: ORG, expenseId: EXP, path: PATH, alreadyHasReceipt: false, ...over });
+const run = (p: ReceiptPorts, over: Partial<{ path: string; alreadyHasReceipt: boolean }> = {}) =>
+  finalizeReceipt(p, { orgId: ORG, expenseId: EXP, path: PATH, alreadyHasReceipt: false, ...over });
 const fail = (promise: Promise<unknown>) => promise.then(() => null, (e: ReceiptError) => ({ code: e.code, status: e.status }));
 
 describe("hash of the receipt (computed by the server)", () => {
@@ -69,22 +68,10 @@ describe("finalizeReceipt validation", () => {
   });
 });
 
-describe("ReceiptReader (placeholder)", () => {
-  it("says 'unavailable' and the flow stays manual", async () => {
-    const r = await new UnavailableReceiptReader().read();
-    expect(r.status).toBe("unavailable");
-    const { p } = ports({ [PATH]: PDF });
-    expect(await run(p)).toMatchObject({ aiStatus: "manual", reader: "unavailable" });
-  });
-  it("a reader that throws or errors does not break the flow", async () => {
-    const boom: ReceiptReader = { read: async () => { throw new Error("provider down"); } };
+describe("finalize does not read with AI", () => {
+  it("the stored status is always manual: a reading only pre-fills the form earlier", async () => {
     const { p, saved } = ports({ [PATH]: PDF });
-    expect(await run(p, {}, boom)).toMatchObject({ aiStatus: "manual", reader: "error" });
+    expect(await run(p)).toMatchObject({ aiStatus: "manual" });
     expect(saved).toHaveLength(1);
-  });
-  it("even an 'ok' reading cannot skip the manual details: the status stays manual", async () => {
-    const smart: ReceiptReader = { read: async () => ({ status: "ok", extraction: { provider: "X", amountUnits: "1", currency: "USDC", date: "2026-01-01", category: "other", confidence: 0.99 } }) };
-    const { p } = ports({ [PATH]: PDF });
-    expect(await run(p, {}, smart)).toMatchObject({ aiStatus: "manual", reader: "ok" });
   });
 });

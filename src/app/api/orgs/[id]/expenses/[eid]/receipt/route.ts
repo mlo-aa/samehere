@@ -1,6 +1,5 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
-import { getReceiptReader } from "@/ai/receiptReader";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { getOrgContext } from "@/server/context";
 import { errorResponse } from "@/server/http";
@@ -35,7 +34,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orgs/[id]/e
         const { error } = await admin.from("expenses").update({ receipt_path: r.path, receipt_sha256: r.sha256, ai_status: r.aiStatus }).eq("id", expenseId).eq("org_id", id);
         if (error) throw new Error(error.message);
       },
-    }, getReceiptReader(), { orgId: id, expenseId: eid, path: parsed.data.path, alreadyHasReceipt: !!exp.receipt_sha256 });
+    }, { orgId: id, expenseId: eid, path: parsed.data.path, alreadyHasReceipt: !!exp.receipt_sha256 });
 
     await supabase.from("events").insert({ org_id: id, actor: member.id, type: "receipt.attached", payload: { expense_id: eid, sha256: result.sha256, mime: result.mime } });
     return NextResponse.json({ sha256: result.sha256, mime: result.mime, aiStatus: result.aiStatus });
