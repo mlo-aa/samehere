@@ -34,7 +34,7 @@ describe("landing in two languages", () => {
     for (const [html, label] of [[en, "samehere demo video"], [es, "video demo de samehere"]] as const) {
       expect(html).toContain(`aria-label="${label}"`);
       expect(html).toContain('src="/video/samehere-demo.mp4"');
-      expect(html).toContain('poster="/video/poster.jpg"');
+      expect(html).toContain('poster="/video/samehere-demo-poster.jpg"');
       expect(html).toContain('preload="metadata"');
       expect(html).toMatch(/<video[^>]*\bcontrols\b/);
       expect(html).toMatch(/<video[^>]*\bplaysInline\b|<video[^>]*\bplaysinline\b/i);
