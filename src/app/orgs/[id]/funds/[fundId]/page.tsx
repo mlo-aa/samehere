@@ -8,10 +8,11 @@ import { getOrgContext } from "@/server/context";
 import { HttpError, solanaReader } from "@/server/http";
 import { loadPublicReport, publicFigures, supabasePublicSource, type PublicDb } from "@/server/publicReport";
 import PublicToggle from "./PublicToggle";
+import { PageSkeleton } from "@/components/ui/Skeleton";
 
 export default function FundReportPage(props: PageProps<"/orgs/[id]/funds/[fundId]">) {
   return (
-    <Suspense fallback={<p className="p-6 text-sm text-ink-500">Loading...</p>}>
+    <Suspense fallback={<PageSkeleton />}>
       <Content params={props.params} />
     </Suspense>
   );
@@ -24,7 +25,7 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/funds/[fundId
   const { supabase, member } = ctx;
   // Admins and readers can read every request of the organization, so only they get a complete report.
   if (member.role !== "admin" && member.role !== "lector") {
-    return <p className="p-6 text-sm text-ink-500">Fund reports are shown to administrators and readers.</p>;
+    return <div className="page"><p className="notice">Fund reports are shown to administrators and readers.</p></div>;
   }
   const { data: fund } = await supabase.from("funds").select("id, public_report").eq("id", fundId).eq("org_id", id).maybeSingle();
   if (!fund) notFound();
@@ -35,8 +36,8 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/funds/[fundId
   const summary = await summaryFor(publicFigures(report), getReportSummarizer(), describeReport);
   return (
     <>
-      <div className="mx-auto flex w-full max-w-2xl flex-col gap-3 px-6 pt-6">
-        <Link href={`/orgs/${id}/incomes`} className="font-mono text-xs uppercase tracking-widest text-ink-500">Back to funds</Link>
+      <div className="mx-auto flex w-full max-w-3xl flex-col gap-3 px-6 pt-6">
+        <Link href={`/orgs/${id}/incomes`} className="back-link">Back to funds</Link>
         <PublicToggle orgId={id} fundId={fundId} initial={fund.public_report} isAdmin={member.role === "admin"} />
       </div>
       <ReportView report={report} summary={summary} />

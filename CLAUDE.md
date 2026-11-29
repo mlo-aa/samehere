@@ -76,6 +76,7 @@ Plataforma financiera sobre Solana para fondos colectivos, reembolsos, aprobacio
 - Elementos derivados: patrón de la forma lima (path inferior) al 8–12% de opacidad con como máximo una forma lime; esa forma como glifo de estado en chips; recortes de foto con su silueta; stepper de aprobaciones con tres formas (rellena = aprobada, contorno = pendiente, lime = ejecutada).
 - Evitar: estética cripto (monedas, neón, mundos oscuros con brillos), gradientes futuristas, ilustraciones infantiles/mascotas.
 - Producto: "Paid" nunca antes de verificar en la red; montos siempre "USDC (devnet)"; todo dato leído por IA es sugerencia editable.
+- UI de la app: un solo sistema en `src/app/globals.css` (tarjetas `.card*`, botones `.btn-primary|outline|ocean`, campos `.input`, avisos `.notice*`, `.back-link`, `.chip`, `.meter`, esqueletos `.skeleton`, toasts `.toast*`) más `src/components/ui/` (`Toaster`, `Skeleton`). Las pantallas no inventan clases sueltas; transiciones de página con `template.tsx` y todo animado respeta `prefers-reduced-motion`.
 - Alcance de marca en el MVP: landing completa en `/` (hero interactivo con tarjetas flotantes, frase de apertura, bento de datos reales, patrón de formas, "How it works" con diagrama de flujo, seguridad, CTA y footer con créditos de fotos), shell de la app y página pública del reporte. Sin pills ni badges de tecnología sobre el hero (la tecnología va en "Under the hood", discreta). El nombre se escribe siempre "samehere" en minúsculas. Nada más de marketing.
 
 ## 10. Variables de entorno

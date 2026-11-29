@@ -3,6 +3,7 @@ import type { Metadata } from "next";
 import { notFound } from "next/navigation";
 import { getReportSummarizer, summaryFor } from "@/ai/reportSummarizer";
 import ReportView from "@/components/ReportView";
+import { PageSkeleton } from "@/components/ui/Skeleton";
 import { describeReport } from "@/domain/reportText";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { solanaReader } from "@/server/http";
@@ -13,7 +14,7 @@ export const metadata: Metadata = { title: "Fund report", robots: { index: false
 
 export default function PublicReportPage(props: PageProps<"/r/[fundId]">) {
   return (
-    <Suspense fallback={<p className="p-6 text-sm text-ink-500">Loading...</p>}>
+    <Suspense fallback={<PageSkeleton />}>
       <Content params={props.params} />
     </Suspense>
   );
@@ -25,7 +26,7 @@ async function Content({ params }: { params: PageProps<"/r/[fundId]">["params"] 
   const { fundId } = await params;
   if (!UUID.test(fundId)) notFound();
   const admin = createSupabaseAdmin();
-  if (!admin) return <p className="p-6 text-sm text-ink-500">This report is not available right now.</p>;
+  if (!admin) return <div className="page"><p className="notice">This report is not available right now.</p></div>;
   const reader = solanaReader();
   // A private fund and a fund that does not exist give the same 404.
   const report = await loadPublicReport(supabasePublicSource(admin as unknown as PublicDb), fundId, (s) => reader.explorerUrl("tx", s));

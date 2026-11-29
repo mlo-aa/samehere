@@ -6,13 +6,16 @@ import { EXPENSE_CATEGORIES } from "@/domain/categories";
 import { formatUnits, parseDecimalToUnits } from "@/domain/money";
 import { validateReceiptMeta } from "@/domain/receiptFile";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
+import { useToast } from "@/components/ui/Toaster";
+import { Shape } from "@/components/BrandShapes";
 
 type Fund = { id: string; name: string };
-const field = "rounded-full border border-stone bg-off px-4 py-2 text-sm";
-const label = "font-mono text-xs uppercase tracking-widest text-ink-500";
+const field = "input input-sm";
+const label = "label";
 
 export default function NewExpenseForm({ orgId, funds, decimals, assetCode }: { orgId: string; funds: Fund[]; decimals: number; assetCode: string }) {
   const router = useRouter();
+  const toast = useToast();
   const [fundId, setFundId] = useState("");
   const [concept, setConcept] = useState("");
   const [amount, setAmount] = useState("");
@@ -45,16 +48,18 @@ export default function NewExpenseForm({ orgId, funds, decimals, assetCode }: { 
       fd.set("file", f);
       const res = await fetch(`/api/orgs/${orgId}/receipts/read`, { method: "POST", body: fd, signal: AbortSignal.timeout(35_000) });
       const body = (await res.json()) as { status?: string; reason?: string; suggestion?: { provider: string; amountUnits: string; currency: string; date: string; category: string; confidence: number } };
-      if (!res.ok || body.status !== "ok" || !body.suggestion) { setAi({ state: "off", note: body.reason ?? "Automatic reading is not available. Fill in the details by hand.", suggested: [] }); return; }
+      if (!res.ok || body.status !== "ok" || !body.suggestion) { setAi({ state: "off", note: body.reason ?? "Automatic reading is not available. Fill in the details by hand.", suggested: [] }); toast.info("Automatic reading is not available for this file. Fill in the details by hand."); return; }
       const s = body.suggestion, filled: string[] = [];
       if (!provider.trim()) { setProvider(s.provider); filled.push("provider"); }
       if (!rAmount.trim()) { setRAmount(formatUnits(s.amountUnits, decimals)); filled.push("amount"); }
       if (!date) { setDate(s.date); filled.push("date"); }
       if (!category) { setCategory(s.category); filled.push("category"); }
       if (!currency.trim() || currency === assetCode) { setCurrency(s.currency); if (s.currency !== currency) filled.push("currency"); }
+      toast.success("Receipt read. Check every field.");
       setAi({ state: "ok", note: `Suggested by AI (confidence ${Math.round(s.confidence * 100)}%). Check every field against the receipt.`, suggested: filled });
     } catch {
       setAi({ state: "off", note: "Automatic reading did not respond. Fill in the details by hand.", suggested: [] });
+      toast.info("Automatic reading did not respond. Fill in the details by hand.");
     }
   }
 
@@ -87,49 +92,56 @@ export default function NewExpenseForm({ orgId, funds, decimals, assetCode }: { 
       });
       const done = (await fin.json()) as { error?: string };
       if (!fin.ok) throw new Error(done.error ?? "The receipt could not be verified");
+      toast.success("Request sent");
       router.push(`/orgs/${orgId}/expenses/${c.expenseId}`);
     } catch (e) {
       setError((e as Error).message);
+      toast.error((e as Error).message);
     } finally {
       setBusy(false); setStep("");
     }
   }
 
   return (
-    <div className="flex flex-col gap-3 rounded-3xl border border-stone bg-off p-4">
-      <h2 className="text-xl font-semibold tracking-tight">New spending request</h2>
-      <select className={field} value={fundId} onChange={(e) => setFundId(e.target.value)}>
+    <div className="card card-pad flex flex-col gap-4">
+      <div><div className="label">Step 1 · The request</div><h2 className="mt-1 text-2xl font-semibold tracking-tight">New spending request</h2></div>
+      <select className={field} value={fundId} onChange={(e) => setFundId(e.target.value)} aria-label="Fund">
         <option value="">Fund...</option>
         {funds.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
       </select>
-      <input className={field} placeholder="What is it for? (e.g. Venue for the community event)" value={concept} onChange={(e) => setConcept(e.target.value)} />
-      <label className="flex flex-col gap-1"><span className={label}>Amount to pay ({assetCode} (devnet))</span>
+      <input className={field} placeholder="What is it for? (e.g. Venue for the community event)" value={concept} onChange={(e) => setConcept(e.target.value)} aria-label="What is it for?" />
+      <label className="flex flex-col gap-1.5"><span className={label}>Amount to pay ({assetCode} (devnet))</span>
         <input className={field} inputMode="decimal" placeholder="1000" value={amount} onChange={(e) => setAmount(e.target.value)} />
-        {reqUnits !== null && <span className="text-xs text-ink-500">= {reqUnits.toString()} minimum units</span>}
+        {reqUnits !== null && <span className="hint tabular">= {reqUnits.toString()} minimum units</span>}
       </label>
-      <input className={`${field} font-mono text-xs`} placeholder="Wallet address to pay" value={payout} onChange={(e) => setPayout(e.target.value)} />
+      <input className={`${field} font-mono !text-xs`} placeholder="Wallet address to pay" value={payout} onChange={(e) => setPayout(e.target.value)} aria-label="Wallet address to pay" />
 
-      <h3 className={`${label} mt-2`}>Receipt (JPG, PNG or PDF, max 5 MB)</h3>
-      <input type="file" accept="image/jpeg,image/png,application/pdf" onChange={(e) => void pickFile(e.target.files?.[0] ?? null)} className="text-sm" />
-      <p className="text-xs text-ink-500">We try to read the receipt for you. It is only a suggestion: type or correct the details exactly as the receipt says.</p>
-      {ai.state !== "idle" && <p role="status" className="rounded-2xl bg-sky-100 p-3 text-sm">{ai.note}{ai.suggested.length > 0 && ` Filled: ${ai.suggested.join(", ")}.`}</p>}
-      <input className={field} placeholder="Provider (who issued it)" value={provider} onChange={(e) => setProvider(e.target.value)} />
-      <label className="flex flex-col gap-1"><span className={label}>Amount on the receipt</span>
+      <div className="mt-2 border-t border-stone pt-4"><div className="label">Step 2 · The receipt</div><h3 className="mt-1 text-lg font-semibold tracking-tight">JPG, PNG or PDF, max 5 MB</h3></div>
+      <label className="file-drop"><span className="grid h-10 w-10 shrink-0 place-items-center rounded-xl bg-white"><Shape width={24} fill="var(--color-ocean)" /></span>
+        <input type="file" aria-label="Receipt file" accept="image/jpeg,image/png,application/pdf" onChange={(e) => void pickFile(e.target.files?.[0] ?? null)} /></label>
+      <p className="hint">We try to read the receipt for you. It is only a suggestion: type or correct the details exactly as the receipt says.</p>
+      {ai.state !== "idle" && (
+        <p role="status" className={`notice flex items-center gap-2 ${ai.state === "reading" ? "animate-pulse" : ""}`}>
+          <Shape width={18} fill="var(--color-ocean)" className="shrink-0" /><span>{ai.note}{ai.suggested.length > 0 && ` Filled: ${ai.suggested.join(", ")}.`}</span>
+        </p>
+      )}
+      <input className={field} placeholder="Provider (who issued it)" value={provider} onChange={(e) => setProvider(e.target.value)} aria-label="Provider" />
+      <label className="flex flex-col gap-1.5"><span className={label}>Amount on the receipt</span>
         <input className={field} inputMode="decimal" placeholder="1000" value={rAmount} onChange={(e) => setRAmount(e.target.value)} />
-        {recUnits !== null && <span className="text-xs text-ink-500">= {recUnits.toString()} minimum units</span>}
+        {recUnits !== null && <span className="hint tabular">= {recUnits.toString()} minimum units</span>}
       </label>
-      {differs && <p role="alert" className="rounded-2xl bg-lime-200 p-3 text-sm">The receipt amount ({rAmount} {currency}) is different from the amount you are asking to pay ({amount} {assetCode}). Check both before sending.</p>}
-      <div className="flex flex-wrap gap-2">
-        <input className={`${field} w-28`} placeholder="Currency" value={currency} onChange={(e) => setCurrency(e.target.value)} />
-        <input className={field} type="date" value={date} onChange={(e) => setDate(e.target.value)} />
-        <select className={field} value={category} onChange={(e) => setCategory(e.target.value)}>
+      {differs && <p role="alert" className="notice notice-warn">The receipt amount ({rAmount} {currency}) is different from the amount you are asking to pay ({amount} {assetCode}). Check both before sending.</p>}
+      <div className="grid grid-cols-1 gap-2 sm:grid-cols-[7rem_1fr_1fr]">
+        <input className={field} placeholder="Currency" value={currency} onChange={(e) => setCurrency(e.target.value)} aria-label="Currency" />
+        <input className={field} type="date" value={date} onChange={(e) => setDate(e.target.value)} aria-label="Receipt date" />
+        <select className={field} value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Category">
           <option value="">Category...</option>
           {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
       </div>
-      {step && <p className="text-sm">{step}</p>}
-      {error && <p className="break-words text-sm text-danger">{error}</p>}
-      <button onClick={submit} disabled={!ready || busy} className="rounded-full bg-lime px-5 py-3 font-medium text-ink disabled:opacity-40">
+      {step && <p className="notice" role="status">{step}</p>}
+      {error && <p role="alert" className="notice notice-danger break-words">{error}</p>}
+      <button onClick={submit} disabled={!ready || busy} aria-busy={busy} className="btn btn-primary">
         {busy ? "Working..." : created ? "Retry upload" : "Send request"}
       </button>
     </div>

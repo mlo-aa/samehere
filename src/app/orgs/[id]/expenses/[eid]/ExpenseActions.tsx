@@ -4,11 +4,12 @@ import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getChainSigner } from "@/chain/registry";
 import type { TreasuryRef } from "@/chain/port";
-import { ApprovalStepper } from "@/components/BrandShapes";
+import { ApprovalStepper, Shape } from "@/components/BrandShapes";
 import { ConnectWalletButton, SolanaWalletProvider, useWalletPort } from "@/chain/solana/wallet";
 import type { ExpenseStatus } from "@/domain/expense";
 import { formatUnits } from "@/domain/money";
 import { SOLANA_RPC_URL } from "@/lib/supabase/env";
+import { useToast } from "@/components/ui/Toaster";
 
 export interface ChainView { status: "activa" | "aprobada" | "ejecutada" | "rechazada" | "fallida"; approvals: string[]; rejections: string[]; threshold: number }
 interface Props {
@@ -17,7 +18,7 @@ interface Props {
   paid: { signature: string; verifiedAt: string; url: string } | null;
 }
 
-const btn = "rounded-full px-5 py-3 font-medium disabled:opacity-40";
+const DONE: Record<string, string> = { propose: "Proposal created", approve: "Approval sent", reject: "Rejection sent", execute: "Payment executed", verify: "Payment verified", decline: "Request declined" };
 const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
 const CONFIG = { solana: { rpcUrl: SOLANA_RPC_URL, cluster: "devnet" as const } };
 
@@ -28,6 +29,7 @@ function Panel(p: Props) {
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
+  const toast = useToast();
 
   const post = async (path: string, body?: unknown) => {
     const res = await fetch(`/api/orgs/${p.orgId}/expenses/${p.expenseId}/${path}`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body ?? {}) });
@@ -38,7 +40,7 @@ function Panel(p: Props) {
 
   async function run(label: string, fn: () => Promise<void>) {
     setBusy(label); setError(""); setNote("");
-    try { await fn(); } catch (e) { setError((e as Error).message); } finally { setBusy(""); setNote(""); router.refresh(); } // progress notes only live while the action runs
+    try { await fn(); toast.success(DONE[label] ?? "Done"); } catch (e) { setError((e as Error).message); toast.error((e as Error).message); } finally { setBusy(""); setNote(""); router.refresh(); } // progress notes only live while the action runs
   }
 
   // While the request is waiting on the chain, check it every ~10 s (other admins may have voted).
@@ -99,52 +101,52 @@ function Panel(p: Props) {
   });
 
   return (
-    <section className="flex flex-col gap-3 rounded-3xl border border-stone bg-off p-4 text-sm">
-      <div className="font-mono text-xs uppercase tracking-widest text-ink-500">Approvals</div>
+    <section className="card card-pad flex flex-col gap-4 text-sm">
+      <div className="label">Approvals</div>
 
       {p.status === "pagado" && p.paid && (
-        <div className="flex flex-col gap-1 rounded-2xl bg-lime p-3 text-ink">
-          <b>Paid · verified on-chain</b>
+        <div className="flex flex-col gap-1 rounded-2xl bg-ink p-4 text-white">
+          <b className="inline-flex items-center gap-2"><Shape width={18} fill="var(--color-lime)" />Paid · verified on-chain</b>
           <span>Verified {new Date(p.paid.verifiedAt).toLocaleString()}</span>
-          <a href={p.paid.url} target="_blank" rel="noreferrer" className="break-all underline">{short(p.paid.signature)} on the explorer</a>
+          <a href={p.paid.url} target="_blank" rel="noreferrer" className="break-all underline underline-offset-4">{short(p.paid.signature)} on the explorer</a>
         </div>
       )}
-      {p.status === "rechazado" && <p className="rounded-2xl bg-stone p-3">This request was rejected. No payment will be made.</p>}
+      {p.status === "rechazado" && <p className="notice !bg-stone">This request was rejected. No payment will be made.</p>}
 
       {p.status === "solicitado" && (
         <div className="flex flex-col gap-2">
-          {!p.hasReceipt && <p className="rounded-2xl bg-lime-200 p-3">The receipt is not attached yet, so a payment cannot be proposed.</p>}
+          {!p.hasReceipt && <p className="notice notice-warn">The receipt is not attached yet, so a payment cannot be proposed.</p>}
           {p.isAdmin ? (
             <>
-              <p className="text-ink-500">An administrator proposes the payment. Two of three admins must then approve it on the chain.</p>
+              <p className="hint !text-sm">An administrator proposes the payment. Two of three admins must then approve it on the chain.</p>
               <div className="flex flex-wrap gap-3">
-                <button onClick={propose} disabled={!wallet || !p.hasReceipt || !!busy} className={`${btn} bg-lime text-ink`}>{busy === "propose" ? "Working..." : "Propose the payment"}</button>
-                <button onClick={decline} disabled={!!busy} className={`${btn} border border-stone`}>Decline</button>
+                <button onClick={propose} disabled={!wallet || !p.hasReceipt || !!busy} className="btn btn-primary" aria-busy={busy === "propose"}>{busy === "propose" ? "Working..." : "Propose the payment"}</button>
+                <button onClick={decline} disabled={!!busy} className="btn btn-outline">Decline</button>
               </div>
             </>
-          ) : <p className="text-ink-500">Waiting for an administrator to review this request.</p>}
+          ) : <p className="hint !text-sm">Waiting for an administrator to review this request.</p>}
         </div>
       )}
 
       {p.chainRef && (
-        <div className="flex flex-col gap-1 rounded-2xl bg-sky-100 p-3 text-xs">
+        <div className="notice flex flex-col gap-1 !text-xs">
           <div><b>On-chain proposal #{p.chainRef}</b></div>
           <div className="break-all">Multisig <span className="font-mono">{p.treasury.multisigRef}</span></div>
-          <a className="text-ocean underline" href={`https://explorer.solana.com/address/${p.treasury.multisigRef}?cluster=devnet`} target="_blank" rel="noreferrer">View the multisig on the explorer</a>
+          <a className="link" href={`https://explorer.solana.com/address/${p.treasury.multisigRef}?cluster=devnet`} target="_blank" rel="noreferrer">View the multisig on the explorer</a>
         </div>
       )}
 
       {p.chain && p.chainMembers && (
         <>
-          <div className="text-base font-semibold">{p.chain.approvals.length} of {p.chain.threshold} approvals{p.chain.status === "rechazada" ? " · rejected" : ""}</div>
+          <div className="tabular text-lg font-semibold tracking-tight">{p.chain.approvals.length} of {p.chain.threshold} approvals{p.chain.status === "rechazada" ? " · rejected" : ""}</div>
           <ApprovalStepper total={p.chainMembers.length} approved={p.chain.approvals.length} executed={p.chain.status === "ejecutada"} />
-          <ul className="flex flex-col gap-1">
+          <ul className="flex flex-col gap-2">
             {p.chainMembers.map((m) => {
               const a = p.chain!.approvals.includes(m), r = p.chain!.rejections.includes(m);
               return (
-                <li key={m} className="flex items-center justify-between gap-2">
+                <li key={m} className="flex items-center justify-between gap-2 rounded-2xl bg-off px-3 py-2">
                   <span>{p.names[m] ?? short(m)}{wallet?.address === m ? " (you)" : ""}</span>
-                  <span className={`rounded-full px-3 py-1 text-xs font-medium ${a ? "bg-lime text-ink" : r ? "bg-stone text-ink" : "bg-sky-100 text-ink"}`}>{a ? "Approved" : r ? "Rejected" : "Waiting"}</span>
+                  <span className={`chip ${a ? "!bg-ink !text-white" : r ? "!bg-stone" : ""}`}>{a ? "Approved" : r ? "Rejected" : "Waiting"}</span>
                 </li>
               );
             })}
@@ -155,25 +157,25 @@ function Panel(p: Props) {
       {(p.status === "propuesto" || p.status === "aprobado") && (
         <div className="flex flex-col gap-2">
           <ConnectWalletButton />
-          {wallet && p.chainMembers && !isMember && <p className="text-ink-500">This wallet is not a member of the multisig, so it cannot vote.</p>}
+          {wallet && p.chainMembers && !isMember && <p className="hint !text-sm">This wallet is not a member of the multisig, so it cannot vote.</p>}
           <div className="flex flex-wrap gap-3">
             {p.chain?.status === "activa" && (
               <>
-                <button onClick={() => vote("approve")} disabled={!canVote || !!busy} className={`${btn} bg-lime text-ink`}>{busy === "approve" ? "Working..." : "Approve"}</button>
-                <button onClick={() => vote("reject")} disabled={!canVote || !!busy} className={`${btn} border border-stone`}>{busy === "reject" ? "Working..." : "Reject"}</button>
+                <button onClick={() => vote("approve")} disabled={!canVote || !!busy} className="btn btn-primary" aria-busy={busy === "approve"}>{busy === "approve" ? "Working..." : "Approve"}</button>
+                <button onClick={() => vote("reject")} disabled={!canVote || !!busy} className="btn btn-outline" aria-busy={busy === "reject"}>{busy === "reject" ? "Working..." : "Reject"}</button>
               </>
             )}
             {p.chain?.status === "aprobada" && (
-              <button onClick={execute} disabled={!canExecute || !!busy} className={`${btn} bg-ocean text-off`}>{busy === "execute" ? "Working..." : "Execute the payment"}</button>
+              <button onClick={execute} disabled={!canExecute || !!busy} className="btn btn-ocean" aria-busy={busy === "execute"}>{busy === "execute" ? "Working..." : "Execute the payment"}</button>
             )}
-            {p.chain?.status === "ejecutada" && <button onClick={verify} disabled={!!busy} className={`${btn} border border-stone`}>{busy === "verify" ? "Verifying..." : "Verify the payment"}</button>}
+            {p.chain?.status === "ejecutada" && <button onClick={verify} disabled={!!busy} className="btn btn-outline" aria-busy={busy === "verify"}>{busy === "verify" ? "Verifying..." : "Verify the payment"}</button>}
           </div>
-          {p.chain?.status === "aprobada" && <p className="text-ink-500">Approved by {p.chain.threshold} admins. Any multisig member can execute it. It only counts as paid after the server verifies it on the chain.</p>}
-          {p.chain?.status === "ejecutada" && <p className="text-ink-500">Executed on the chain. It will show as paid only after the server verifies the transaction.</p>}
+          {p.chain?.status === "aprobada" && <p className="hint !text-sm">Approved by {p.chain.threshold} admins. Any multisig member can execute it. It only counts as paid after the server verifies it on the chain.</p>}
+          {p.chain?.status === "ejecutada" && <p className="hint !text-sm">Executed on the chain. It will show as paid only after the server verifies the transaction.</p>}
         </div>
       )}
-      {note && <p>{note}</p>}
-      {error && <p className="break-words text-danger">{error}</p>}
+      {note && <p role="status" className="notice animate-pulse">{note}</p>}
+      {error && <p role="alert" className="notice notice-danger break-words">{error}</p>}
     </section>
   );
 }

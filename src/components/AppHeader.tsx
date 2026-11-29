@@ -10,9 +10,11 @@ import Logo from "./Logo";
 export default function AppHeader() {
   return (
     <>
-      <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-6 py-4">
-        <Link href="/" aria-label="samehere, home" className="rounded-full"><Logo size={22} /></Link>
-        <Suspense fallback={null}><UserMenu /></Suspense>
+      <header className="sticky top-0 z-40 border-b border-transparent bg-off/95 transition-colors supports-[backdrop-filter]:md:bg-off/80 md:backdrop-blur-md">
+        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-6 py-3">
+          <Link href="/" aria-label="samehere, home" className="rounded-full transition-opacity hover:opacity-80"><Logo size={22} /></Link>
+          <Suspense fallback={<div aria-hidden="true" className="skeleton h-9 w-28 rounded-full" />}><UserMenu /></Suspense>
+        </div>
       </header>
       <Suspense fallback={null}><EmailNotice /></Suspense>
     </>
@@ -23,11 +25,15 @@ async function UserMenu() {
   const supabase = await createSupabaseServer();
   const user = supabase ? (await supabase.auth.getUser()).data.user : null;
   if (!supabase) return null;
-  if (!user) return <Link href="/login" className="rounded-full border border-stone bg-off px-4 py-2 text-sm font-medium">Sign in</Link>;
+  if (!user) return <Link href="/login" className="btn btn-outline btn-sm">Sign in</Link>;
+  const initial = (user.email ?? "?").charAt(0).toUpperCase();
   return (
     <div className="flex items-center gap-3 text-sm">
-      <span className="hidden text-ink-500 sm:inline">{user.email}</span>
-      <form action="/auth/signout" method="post"><button className="rounded-full border border-stone bg-off px-4 py-2 font-medium">Sign out</button></form>
+      <span className="flex items-center gap-2">
+        <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-ocean-400 to-ocean text-xs font-semibold text-white">{initial}</span>
+        <span className="hidden max-w-48 truncate text-ink-500 sm:inline">{user.email}</span>
+      </span>
+      <form action="/auth/signout" method="post"><button className="btn btn-outline btn-sm">Sign out</button></form>
     </div>
   );
 }
