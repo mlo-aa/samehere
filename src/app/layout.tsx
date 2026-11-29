@@ -2,6 +2,8 @@ import type { Metadata } from "next";
 import { DM_Mono, DM_Sans, Inter_Tight } from "next/font/google";
 import AppHeader from "@/components/AppHeader";
 import { ToastProvider } from "@/components/ui/Toaster";
+import { BRAND, SITE_URL } from "@/config/brand";
+import { openGraphBase } from "@/config/seo";
 import "./globals.css";
 
 const interTight = Inter_Tight({ variable: "--font-inter-tight", subsets: ["latin"], weight: ["500", "600", "700"] });
@@ -9,8 +11,11 @@ const dmSans = DM_Sans({ variable: "--font-dm-sans", subsets: ["latin"] });
 const dmMono = DM_Mono({ variable: "--font-dm-mono", subsets: ["latin"], weight: ["400", "500"] });
 
 export const metadata: Metadata = {
-  title: { default: "samehere", template: "%s · samehere" },
-  description: "Shared money. Shared decisions.",
+  metadataBase: new URL(SITE_URL),
+  title: { default: BRAND.name, template: `%s · ${BRAND.name}` },
+  description: BRAND.tagline,
+  openGraph: openGraphBase,
+  twitter: { card: "summary_large_image", title: BRAND.name, description: BRAND.tagline },
 };
 
 export default function RootLayout({ children }: LayoutProps<"/">) {

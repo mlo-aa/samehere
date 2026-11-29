@@ -10,6 +10,7 @@ import fs from "node:fs";
 import path from "node:path";
 import dotenv from "dotenv";
 import { createClient } from "@supabase/supabase-js";
+import { SITE_URL } from "@/config/brand";
 import { seedDemo, resetDemo } from "@/server/demo/plan";
 import { STORY, demoScreens, usdc } from "@/server/demo/story";
 import { KEYS_DIR } from "./_lib";
@@ -43,7 +44,7 @@ async function main() {
     const { sendDemoDeposit } = await import("./lib/deposit");
     log(`deposit: ${await sendDemoDeposit(state.vault, state.mint, BigInt(state.incomeUnits))}`);
   }
-  const app = process.env.NEXT_PUBLIC_APP_URL ?? "https://samehere-iota.vercel.app";
+  const app = process.env.NEXT_PUBLIC_APP_URL ?? SITE_URL;
   console.log(`
 Demo ready.  Organization: ${STORY.org}   Fund: ${STORY.fund}   Request: ${usdc(STORY.requestUnits)} by ${STORY.requester}
   App:        ${app}/orgs/${state.orgId}

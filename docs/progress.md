@@ -1,16 +1,26 @@
 # Progreso
 
+Bitácora por checkpoint, con evidencia y lo que quedó sin verificar. Las secciones están en orden cronológico y conservan lo que se sabía en ese momento; **el estado vigente está resumido aquí arriba**.
+
+## Estado actual
+
+- **Producción:** <https://samehereapp.vercel.app> (dominio oficial). Repo: <https://github.com/mlo-aa/samehere>. Despliegue de Vercel desde `main`; cada rama tiene su preview.
+- **En `main`:** C0 a C7 (cadena, Supabase, ingresos y fondos, solicitudes con recibo, propuesta/aprobación/ejecución/verificación, reporte y página pública, demo), lectura de recibos con IA (#1), acceso con contraseña (#2), invitaciones simples (#3), landing completa (#4) y la UI de toda la app (#5).
+- **Sin PR abiertos de producto:** #5 `app-ui` (sistema de diseño, toasts, esqueletos y pantallas de la app) ya está en `main`; solo queda este PR de documentación (#6).
+- **Base de datos:** migraciones `0001` a `0004` en `supabase/migrations/`, todas aplicadas en el proyecto de Supabase de producción (la `0004` la confirmó Emilio).
+- **Sin proveedor todavía:** el resumen con IA del reporte (el reporte usa un resumen determinista y sin la etiqueta de IA).
+- **Variables de entorno:** cargadas por Emilio en Vercel (Production y Preview). Los valores no se guardan en el repositorio; los nombres están en `.env.example` y en el README.
+- **Pendiente de cerrar la hackathon:** enlace del video, capturas de las pantallas de la app con sesión (`docs/screenshots/`) y el reporte público de ejemplo.
+- **Cuentas y auth:** Supabase con "Confirm email" desactivado; por eso las invitaciones solo se reclaman con una sesión que vino de un enlace por correo (ver "Invitaciones simples").
+
 ## Paso 0 · Repositorio y despliegue
 - [x] Proyecto base Next.js (App Router, TS, Tailwind, pnpm)
 - [x] Repo `mlo-aa/samehere` en GitHub (rama `main` subida)
 - [x] Despliegue en Vercel (`mlo-aas-projects`, proyecto `samehere`), creado por Emilio desde el panel
-- [ ] Variables de entorno cargadas
+- [x] Variables de entorno cargadas en Vercel (ver "Estado actual")
 
 Repo: https://github.com/mlo-aa/samehere
-Producción: https://samehere-iota.vercel.app (200, sin login de Vercel)
-
-### Variables pendientes
-Todas (`.env.example`): aún sin valores.
+Producción: https://samehereapp.vercel.app
 
 ## C0 · Verificación de riesgos: CERRADO
 Evidencia en devnet (claves de prueba de `.keys/`):
@@ -82,7 +92,7 @@ Pendiente / dudoso:
 
 Siguiente: C2 (Supabase, RLS, Auth, "Crear organización"), a la espera de tu aprobación.
 
-## C2 · Supabase, acceso y organización: código listo; falta aplicar la migración y probar de punta a punta
+## C2 · Supabase, acceso y organización: ENTREGADO (migración aplicada y probado con Supabase y Phantom reales en las pruebas posteriores)
 Entregado:
 - `supabase/migrations/0001_init.sql`: esquema de la sección 7 + RLS en las 8 tablas + bucket privado `receipts` con políticas + funciones auxiliares + triggers de guarda. Mejoras sobre el esquema original (todas defensivas): `unique (chain, multisig_ref)` (una multisig = una organización), `check` de que un admin tiene wallet, `create_organization()` (security definer) como única forma de crear organización + primer admin, y triggers que impiden: marcar `pagado` salvo con `service_role` (regla 7), editar la configuración de cadena de una organización, tocar montos/firma de un ingreso (el admin solo asigna), reescribir gastos finales, fijar `execute_signature`/`verified_at` desde un cliente, y modificar o borrar `events` (ni siquiera `service_role`).
 - `src/db/rls.test.ts`: 52 pruebas que ejecutan la migración REAL sobre Postgres en memoria (PGlite) con un stub mínimo de los esquemas `auth` y `storage` de Supabase. Incluye la prueba obligatoria (un usuario de otra organización no lee nada ajeno, en las 8 tablas; ni escribe), roles (admin, solicitante, lector), `pagado` solo del verificador, `events` de solo escritura, `create_organization()` y el bucket. Verificación por mutación: debilité `organizations_select` (fallan 3 pruebas) y el trigger de `pagado` (falla 1).
@@ -130,9 +140,9 @@ Cambios sobre el puerto: `WalletPort.signMessage`, `ChainReader.verifyMessageSig
 Límites conocidos:
 - La prueba confirma control de la wallet en el momento del registro. Si más adelante alguien cambia de wallet, hay que repetir la prueba (no hay sesión de wallet persistente).
 - El dominio firmado sale de `x-forwarded-host` o del host de la petición; en Vercel lo fija la plataforma.
-- Sin Supabase real no pude ejecutar el flujo completo (migración, rutas y Phantom): sigue pendiente tu paso de aplicar la migración (ahora actualizada: si ya aplicaste la anterior, hay que reaplicarla en un proyecto limpio o borrar las tablas, porque cambió el esquema).
+- Sin Supabase real no pude ejecutar el flujo completo (migración, rutas y Phantom): sigue pendiente tu paso de aplicar la migración (ahora actualizada: si ya aplicaste la anterior, hay que reaplicarla en un proyecto limpio o borrar las tablas, porque cambió el esquema). _(Actualizado: la migración se aplicó y el flujo se probó con Supabase y Phantom reales; ver "C5 validado".)_
 
-## C3 · Ingresos y fondos: código listo y verificado contra devnet; falta probarlo con tu Supabase
+## C3 · Ingresos y fondos: ENTREGADO (verificado contra devnet y probado por Emilio con Supabase real; ver "Ajustes tras la primera prueba real")
 Entregado:
 - `src/server/syncIncomes.ts`: lee los depósitos de la bóveda con `ChainReader.listIncomingTransfers` (en Solana se calcula por diferencia de saldos de token de la cuenta de la bóveda en cada transacción confirmada, no por instrucciones; el remitente es quien perdió saldo) y guarda cada uno una sola vez. Idempotente por firma: restricción `unique (org_id, chain_signature)` + `ON CONFLICT DO NOTHING`, y además solo mira lo más nuevo que el último ingreso guardado. Pagina hacia atrás con `beforeSignature` hasta agotar el historial.
 - Decisión de diseño: si el historial supera el tope de páginas (50 de 100 transferencias) el sync FALLA sin guardar nada (`SyncTooLargeError`). Mi primera versión guardaba lo más nuevo y cortaba, lo que habría dejado huecos permanentes (nunca recupera lo más viejo); lo encontré porque mi propia prueba era demasiado débil, y la corregí con una prueba que exige que no se guarde nada parcial.
@@ -157,7 +167,7 @@ Para probarlo (tuyo):
 2. Confirmá que `SUPABASE_SERVICE_ROLE_KEY` está en Vercel (la usa el servidor para el sync y para registrar organizaciones).
 3. Creá la organización (firmará un mensaje en Phantom además de crear la multisig), abrí "Incomes and funds", enviá tokens de prueba a la bóveda y comprobá que aparece "sin asignar" en menos de 30 s.
 
-## C4-lite · Solicitud con recibo, todo manual: código listo y probado; falta correrlo contra tu Supabase
+## C4-lite · Solicitud con recibo, todo manual: ENTREGADO (la lectura con IA llegó después, en C4b)
 Alcance (acordado): formulario de solicitud, archivo al bucket privado con la sesión del usuario, SHA-256 en el servidor y todos los campos del recibo a mano. `ReceiptReader` está definido con una implementación vacía; no hay llamadas a la API de Anthropic.
 - Formulario `/orgs/[id]/expenses`: fondo, concepto, monto a pagar (se escribe en decimales, se convierte a unidades mínimas con BigInt y se muestra el entero), wallet de pago, archivo (JPG, PNG o PDF, máx. 5 MB) y los campos del recibo: proveedor, monto del recibo, moneda, fecha y categoría (lista fija en `domain/categories.ts` para que el reporte agrupe bien). Si el monto del recibo difiere del solicitado, avisa en el formulario y queda marcado en la lista y en el detalle.
 - Flujo: (1) `POST /api/orgs/[id]/expenses` valida todo y crea la solicitud; (2) el navegador sube el archivo directo al bucket con su sesión (así no choca con el tope de ~4.5 MB por petición de las funciones de Vercel, que impediría llegar a 5 MB); (3) `POST .../receipt`: el SERVIDOR relee el objeto con la sesión del usuario, valida el tipo REAL por los primeros bytes (no por el nombre ni por lo que declara el navegador) y el tamaño, calcula el SHA-256 y lo guarda. Un archivo que no pasa se borra del bucket y no se guarda nada.
@@ -175,7 +185,7 @@ Cómo probé el RLS del bucket entre organizaciones con dos usuarios:
 
 NO verificado: rutas y formulario corriendo contra Supabase real (compilan y su lógica está probada); la subida directa del navegador al bucket; el script anterior.
 
-## C5 · Propuesta, aprobación, ejecución y verificación: ENTREGADO y verificado de punta a punta en devnet; falta probar la interfaz con tu Supabase y Phantom
+## C5 · Propuesta, aprobación, ejecución y verificación: ENTREGADO y verificado de punta a punta en devnet (la interfaz la validó Emilio: ver "C5 validado")
 Flujo (todo en `src/server/proposals.ts`, con las escrituras en funciones atómicas de la base que solo ejecuta el `service_role`):
 1. Proponer (`.../propose/prepare` y `.../propose/register`): un admin (releído contra la multisig on-chain) pide qué firmar. El servidor BLOQUEA si el libre del fondo o el libre de la bóveda quedaría `< 0` (con -1 unidad bloquea, con 0 permite; la propia solicitud ya cuenta como obligación abierta) y exige recibo adjunto. El navegador crea la propuesta con Phantom (el hash del recibo va de memo). Antes de guardarla, el servidor vuelve a comprobar la liquidez y lee la propuesta de la cadena: solo la registra si paga exactamente el destinatario, el monto, el token y el memo de la solicitud. Una sola propuesta on-chain no puede servir a dos solicitudes.
 2. Aprobar y rechazar: pantalla `/orgs/[id]/expenses/[eid]` con el estado leído de la cadena (quién aprobó, "k de n"), botones Aprobar/Rechazar con Phantom para miembros de la multisig que aún no votaron, y consulta cada ~10 s mientras espera. Con 1 aprobación no se puede ejecutar; con 2 pasa a "aprobado".
@@ -222,7 +232,7 @@ Qué funcionó en su prueba con Supabase y Phantom reales (lo que yo no podía v
 Ejecutó la propuesta #1 desde la pantalla con Phantom (admin-b): "Paid · verified on-chain", verificado 3:44:01 PM, sin el aviso de "NOT marked as paid". Tx: https://explorer.solana.com/tx/64W44hwKtVLqAg7NkDH8UJfWuwuuFWoK8Bur8a2SZBc6Hvmdey44qN5uW1oe3WnYoV9w9cRxKZWtk9EHjJ7at94z?cluster=devnet
 Fondo "Operaciones prueba": Asignado 50, Pagado 5, Reservado 0, Libre 45. Es decir, el flujo completo de C5 (proponer, 2 de 3 aprobaciones, ejecutar, verificar en la cadena, "pagado") quedó probado de punta a punta con la base y la wallet reales. La segunda firma (admin-a) la puse con `scripts/approve-as-admin-a.ts` tras verificar en seco lo que pagaba la propuesta (multisig 88SJ5mBdh22xxMxXui9ay5kLDhLqiHkgbs77EpY2XUxL, propuesta #1): https://explorer.solana.com/tx/2yFt45YEgnev6sxUmV2za9zTPmPincCh6AnwunBvCfxoadJ8uPEGuuuBDg9oV84MrCTWBcYF9tujvZ2vPEHXBxt8?cluster=devnet
 
-## C6 · Reporte del fondo y página pública: código listo y probado; el resumen con IA queda sin proveedor
+## C6 · Reporte del fondo y página pública: ENTREGADO; el resumen con IA sigue sin proveedor
 Entregado:
 - Reporte: sale de la función pura `buildFundReport` (ya existía y está probada). Nuevo `loadPublicReport` lo arma con una lista permitida de campos: nombre del fondo y de la organización, totales (recibido, pagado, reservado, saldo, libre), gasto por categoría, pagos verificados (monto, categoría, firma con enlace al explorador, hash SHA-256 del recibo, fecha de verificación) e ingresos (monto y firma con enlace). Las consultas ni siquiera piden concepto, proveedor, solicitante, dirección de pago, ruta del archivo, etiqueta del pagador, descripción del fondo ni dirección de origen, así que no pueden filtrarse.
 - Página pública `/r/[fundId]` (sin cuenta, solo lectura, `noindex`): usa la clave de servicio solo en el servidor y solo muestra el fondo si `public_report` es verdadero. Un fondo privado y uno inexistente dan exactamente la misma respuesta (404).
@@ -231,7 +241,7 @@ Entregado:
 
 Pruebas (todas en verde, 367 en total): "reporte = libro" con las cifras de un ejemplo y con 300 libros aleatorios contrastados con un cálculo de referencia independiente (ingreso - pagado = saldo, saldo - reservado = libre, categorías y pagos suman, ingresos suman); no filtración con datos envenenados a propósito (nombres, concepto, proveedor, dirección de pago, ruta de archivo, remitente, etiqueta, descripción: ninguno aparece, y la forma del resultado es exactamente la permitida); fondo privado = inexistente; no se mezclan otros fondos ni otras organizaciones; la guarda del resumen (acepta formatos de las cifras, rechaza números inventados, enlaces y marcado); la etiqueta de IA solo cuando corresponde; la vista renderizada no tiene `<main>`, ni enlaces a archivos de recibo; y en la base, solo un admin puede cambiar `public_report`. Verificado por mutación: copiar las filas enteras en vez de campo por campo hace fallar 2 pruebas de filtración.
 
-NO hecho: el resumen con un modelo real. Falta (1) tu OK, porque en C4 acordamos no llamar a la API de Anthropic todavía, y (2) `ANTHROPIC_API_KEY` (sensible) y `AI_MODEL` en Vercel. Con eso escribo el proveedor detrás de `ReportSummarizer`; el guardia y el respaldo ya están probados. Hasta entonces la página muestra el resumen determinista sin etiqueta.
+NO hecho: el resumen con un modelo real. Falta (1) tu OK, porque en C4 acordamos no llamar a la API de Anthropic todavía, y (2) `ANTHROPIC_API_KEY` (sensible) y `AI_MODEL` en Vercel. Con eso escribo el proveedor detrás de `ReportSummarizer`; el guardia y el respaldo ya están probados. Hasta entonces la página muestra el resumen determinista sin etiqueta. _(Actualizado: la clave y el modelo ya están en Vercel y se usan para leer recibos desde C4b; el resumen del reporte sigue sin conectarse a un modelo y queda en el roadmap.)_
 
 NO verificado (necesita tu Supabase): la página pública y la interna con datos reales. Probarlo: en el reporte interno de un fondo, "Make public", y abrir el enlace en una ventana privada sin sesión.
 
@@ -241,7 +251,7 @@ Límites que conviene que conozcas:
 - Para un fondo inexistente o privado la respuesta HTTP es 200 con el contenido de "404" (la página hace streaming y ya envió la cabecera cuando detecta que no existe). Indistinguibles entre sí; con `noindex` no afecta a buscadores.
 - El reporte interno solo se ofrece a admin y lector, porque un solicitante solo ve sus propias solicitudes y su "reporte" sería incorrecto.
 
-## C7 · Demo, marca y README: seed corrido contra tu Supabase y devnet reales; faltan solo las firmas de Phantom y mirar las pantallas
+## C7 · Demo, marca y README: ENTREGADO (seed y depósito corridos contra Supabase y devnet reales; las tres firmas de Phantom las hace quien presenta)
 Sin el resumen con IA, como se pidió: el reporte sigue con el resumen determinista y sin la etiqueta de IA.
 
 Nombres: todo dato de la demo es ficticio y genérico, sin personas, empresas ni correos reales: "Orbit Community (demo)", patrocinador "Acme Sponsor (demo)", fondo "Community Event (demo)", solicitante "Requester (demo)", "Admin A/B/C (demo)", proveedor "Venue Demo SA". Todos llevan la marca "(demo)" (una prueba lo exige y también que no haya correos ni teléfonos). Se quitaron ZEEK, BAF y los nombres de pila de la interfaz, el seed, las pruebas, el README y `CLAUDE.md`. Los registros históricos de este archivo no los mencionan.
@@ -253,7 +263,7 @@ Nombres: todo dato de la demo es ficticio y genérico, sin personas, empresas ni
    - La lógica del seed (orden, repetibilidad, que quede UNA sola organización demo, que el hash guardado sea el de los bytes subidos, que el reinicio no toque organizaciones reales, que no haya datos personales) está probada con una base en memoria. La parte que habla con Supabase (`scripts/lib/demoSupabase.ts`) NO está ejecutada contra un Supabase real.
 2. Pulido visual con los tokens: fuentes Inter Tight, DM Sans y DM Mono (la spec final; `CLAUDE.md` seguía diciendo Geist y se corrigió); cifras tabulares; etiquetas DM Mono en mayúscula; cabecera con el `<Logo>`; landing con hero (degradado ocean→sky provisional con TODO para la foto de cielo), tarjetas flotantes con perspectiva leve (desactivada con `prefers-reduced-motion`), una sola forma lima al 10 % de opacidad, y el wordmark gigante recortado en el pie; chips de estado con la forma lima como glifo; stepper de aprobaciones con las tres formas (rellena = aprobada, contorno = pendiente, lima = ejecutada); estados vacíos y de error con el mismo componente (`not-found` y `error`); reporte interno y público reescritos; un token `danger` para errores (reemplaza `text-red-700`, que no era de la marca). Isotipo: el SVG maestro sin tocar, fijado por una prueba que compara los dos trazos y el viewBox byte a byte con el original, más que ninguna variante agrega contorno, sombra ni degradado y que nunca baja de 16 px. `<Logo variant="primary|mono|negative|mark">` cambia solo el fill. Favicon: `icon.png` de 32 px y `icon.svg` (el isotipo maestro), más `apple-icon.png` de 180 px sobre ocean. Revisado a ojo con capturas de landing (escritorio y celular), login, formularios, 404, reporte con datos de ejemplo y todas las variantes de los componentes; sin desbordes horizontales.
 3. `README.md`: instalar, variables de entorno sin valores (tabla), migraciones, scripts de devnet, la demo y la sección "Demo de 3 minutos" con el guion en tabla y la cifra exacta de cada pantalla. Esas cifras salen de `demoScreens()` (el mismo código de dominio que usa la app) y una prueba falla si el README y el código dejan de coincidir; además comprueba que los comandos citados existan en `package.json` y que cada variable de `.env.example` esté documentada.
-4. Recorrido en devnet. HECHO la parte de cadena y servidor (`pnpm demo:rehearsal`, adaptadores reales de Solana y lógica real del servidor, base en memoria). PENDIENTE las pantallas y Supabase (necesito valores tuyos, ver abajo). Última corrida, tiempos reales:
+4. Recorrido en devnet. HECHO la parte de cadena y servidor (`pnpm demo:rehearsal`, adaptadores reales de Solana y lógica real del servidor, base en memoria). PENDIENTE las pantallas y Supabase (necesito valores tuyos, ver abajo). Última corrida, tiempos reales: _(Actualizado: el seed y el depósito corrieron después contra Supabase y devnet reales, ver abajo.)_
 
    | Paso | Segundos |
    | --- | --- |
@@ -292,13 +302,13 @@ Corrida real contra tu Supabase y devnet (hecha después de que cargaras la URL,
 - Qué NO hice: recorrer las pantallas autenticadas con capturas, porque entrar exige tu sesión y las firmas de Phantom no son automatizables; las firmas (proponer, aprobar, ejecutar con Admin B) las hacés vos y `pnpm demo:cosign` pone la 2.ª aprobación.
 - Frágil, encontrado acá: los scripts usan `fetch` de Node, que NO pasa por el proxy de salida del contenedor de esta sesión: sin `NODE_USE_ENV_PROXY=1` Supabase recibe la petición sin credencial inyectada y responde "permission denied for table organizations". En tu máquina, con tu clave de servicio en `.env.local`, no hace falta. La clave de servicio guardada en esta sesión no está en `.env.local` (ahí solo hay la anon y un marcador).
 
-## Login con contraseña (rama `login-password`, PR abierto, sin merge)
+## Login con contraseña (rama `login-password`, mergeado en #2)
 - `/login`: correo + contraseña como opción principal, con "Create an account" en la misma pantalla (`signUp` / `signInWithPassword`, mínimo 8). Con "Confirm email" desactivado `signUp` devuelve sesión y entra de inmediato; si Supabase no devolviera sesión se muestra "revisá tu correo". El magic link quedó como opción secundaria ("Prefer no password?").
 - Aviso no bloqueante "Confirm your email" con botón "Resend" (`auth.resend`) bajo la cabecera cuando `email_confirmed_at` es nulo; si el envío falla (límite de envíos u otro) muestra un mensaje amable y nada se rompe. Se puede cerrar.
 - Mensajes de error amables (`src/lib/authForm.ts`, con pruebas); `next` solo acepta rutas del mismo sitio. No probado contra Supabase real desde esta sesión.
 - `safeNext(raw, origin)` rechaza barras invertidas y caracteres de control y exige que `new URL(raw, origin)` conserve el origen (login y `/auth/callback`); pruebas con `/\evil.com` y `/\\evil.com`. `/login?error=auth` ahora muestra "The link expired or was opened in another browser. Request a new one." (en inglés, como el resto de la interfaz).
 
-## C4b · Lectura de recibos con IA (rama `c4b-receipt-ai`, PR abierto, sin merge)
+## C4b · Lectura de recibos con IA (rama `c4b-receipt-ai`, mergeado en #1)
 - `@anthropic-ai/sdk` 1.14.0; leí sus tipos en `node_modules` (bloques `document` para PDF e `image` para JPG/PNG, `system`, `max_tokens`) antes de usarlos.
 - `AnthropicReceiptReader` (`src/ai/receiptReader.ts`): `getReceiptReader()` lo devuelve solo si hay `ANTHROPIC_API_KEY`; si no, el placeholder. Modelo de `AI_MODEL` (por defecto `claude-sonnet-5-5`). Timeout de 25 s, sin reintentos, sin herramientas.
 - La salida pasa por zod: proveedor, monto (texto decimal), moneda, fecha, categoría (las del dominio; una desconocida pasa a "other") y confianza. Las claves de más se descartan. El monto se convierte con `parseDecimalToUnits` (BigInt) y el resultado lo vuelve a juzgar `receiptFieldsSchema`; ningún monto pasa por number.
@@ -309,8 +319,8 @@ Corrida real contra tu Supabase y devnet (hecha después de que cargaras la URL,
 - Ajustes tras revisión: `max_tokens` 2048 y `output_config.effort: "low"` (existen en los tipos del SDK 1.14.0; si la API respondiera 400 por ese parámetro, quitarlo); tope de 20 lecturas por usuario y hora en memoria (`src/server/rateLimit.ts`, por instancia: freno de costo, no de seguridad), que responde "unavailable" sin llamar a Anthropic; la moneda sugerida solo reemplaza la inicial o vacía y se lista en "Filled".
 - Límite conocido: Vercel acepta cuerpos de ~4.5 MB, por eso la lectura automática se limita a 4 MB; un recibo válido de 4–5 MB se escribe a mano.
 
-## Invitaciones simples (rama `invites`, PR #3 abierto, sin merge)
-Revisión aplicada. La 0003 ya está aplicada en Supabase (20261129000551) y NO se tocó: los cambios SQL van en `0004_invites_server_only.sql`, incremental e idempotente (hay una prueba que la aplica dos veces). **La 0004 todavía no está aplicada.**
+## Invitaciones simples (rama `invites`, mergeado en #3)
+Revisión aplicada. La 0003 ya estaba aplicada en Supabase (20261129000551) y NO se tocó: los cambios SQL van en `0004_invites_server_only.sql`, incremental e idempotente (hay una prueba que la aplica dos veces). La 0004 se aplicó después (confirmado por Emilio).
 - Prueba de control del correo: con "Confirm email" desactivado, `email_confirmed_at` se llena al registrarse y no prueba nada. Una invitación se reclama solo si el correo está confirmado Y la sesión actual vino de un enlace por correo: el claim `amr` del JWT (`supabase.auth.getClaims()`) debe incluir `otp` o `magiclink` (`signedInByEmailLink`, `canClaimInvites` en `src/domain/invites.ts`). Con contraseña nunca se reclama. `claimInvitesFor(user, amr)` ni siquiera llama a la base si no se cumple. Se reclama en `/auth/callback` y en la portada, y en la portada solo si `has_pending_invite()` da true.
 - Si hay una invitación pendiente y la sesión no vino de un enlace, el encabezado muestra "You have a pending invitation. Verify your email to accept." con un botón "Send me a link" que envía un enlace mágico al propio correo (`shouldCreateUser: false`); el límite de envíos da un mensaje amable. Se quitó la llamada de claim del login por contraseña y la ruta `/api/auth/claim-invites`.
 - Se eliminó el camino de aprobación para cuentas sin confirmar: sin ruta `approve`, sin botón ni texto en `InvitePanel`, y `approve_invite` e `invite_account_status` se borran en la 0004. `page.tsx` ya no usa `createSupabaseAdmin` ni muestra el estado de la cuenta.
@@ -320,7 +330,7 @@ Revisión aplicada. La 0003 ya está aplicada en Supabase (20261129000551) y NO 
 - Pruebas: RLS sobre 0001 a 0004 (un admin de base de datos no escribe directo, el SELECT sigue aislado por organización, sin invitación no hay membresía, rol nunca admin, cuenta sin confirmar no se une, tres llamadas simultáneas aceptan una vez, `approve_invite` ya no existe, 0004 idempotente), dominio (`amr`: contraseña no, otp y magiclink sí), `claimInvitesFor` (contraseña o sin confirmar: cero llamadas a la base; otp y magiclink sí) y rutas (revocar con id de otra organización: 404; filtros por org e invitador; 409 "Already a member"). La concurrencia real no se puede probar en PGlite (una sola conexión): la garantía viene de que `DELETE` toma el bloqueo de fila.
 - Riesgo que queda: los miembros por invitación no tienen wallet. Quien quiera ser admin sigue necesitando la firma de wallet.
 
-## Landing page completa (rama `landing`, PR abierto, sin merge)
+## Landing page completa (rama `landing`, mergeado en #4)
 - Secciones: hero con foto de cielo y velo ocean para legibilidad, propuesta de valor (3 tarjetas), "How it works" con scrollytelling (3 pasos; en escritorio la pantalla de cada paso queda fija a la derecha y cambia con el scroll, en móvil cada paso trae su pantalla), features (6), seguridad y transparencia, CTA a `/login` ("Create an account") y pie con enlaces, créditos y el wordmark.
 - Sin dependencias nuevas: animaciones en CSS y un `IntersectionObserver` pequeño (`Reveal`, `HowItWorks`). Con `prefers-reduced-motion` todo se muestra sin movimiento; sin JavaScript el contenido sigue visible (`<noscript>`). El texto del hero no depende de JS (animación CSS) para no retrasar el LCP.
 - Fotos (de las que mandaste, 2000 px de ancho) en `public/images/`, servidas con `next/image` (AVIF/WebP, `sizes="100vw"`, la del hero con `priority`). Son fondos decorativos, por eso `alt=""`. Créditos en el pie: Kaiya Inouye (Pexels License), CHUTTERSNAP (Unsplash License) y Dinkum (CC0). Ninguna licencia exige atribución; se incluye igual.
@@ -329,7 +339,7 @@ Revisión aplicada. La 0003 ya está aplicada en Supabase (20261129000551) y NO 
 - Las pantallas de los pasos son ilustraciones con datos de ejemplo (devnet), no datos reales. "Roles for everyone" describe los roles que ya existen; la invitación por correo está en otro PR.
 - Aviso: una compilación con `next start` anterior seguía sirviendo HTML viejo si el puerto estaba ocupado; no afecta a Vercel.
 
-## Landing v2 y marca en minúsculas (misma rama `landing`, mismo PR)
+## Landing v2 y marca en minúsculas (rama `landing`, mergeado en #4)
 - Marca: siempre "samehere" en minúsculas (logo, `BRAND.name`, título y metadata, `README.md`, `CLAUDE.md`, pie). Una prueba (`src/lib/brand.test.ts`) falla si "SameHere" aparece en `src`, el README o `CLAUDE.md`. Excepciones a propósito: el texto del PDF demo (su SHA-256 está fijado) y un mensaje de prueba en `src/chain/testing/contract.ts`. Los comentarios de las migraciones SQL no se tocaron.
 - Sin pills ni badges sobre el hero. La tecnología se nombra una vez, discreta, en "Under the hood" (texto plano) cerca del pie.
 - Hero: cielo (foto 3, la más cercana a la referencia) con velo para legibilidad, titular centrado y cinco tarjetas flotantes de la UI en perspectiva 3D. Reaccionan al mouse, al scroll, al arrastre con el dedo y al giroscopio (DeviceOrientation: iOS pide permiso con un botón de texto "Tilt with your phone"; Android lo escucha directo; sin sensor queda el arrastre). Luz suave que sigue al puntero o al dedo y un ripple al tocar. Solo escribe variables CSS (sin re-render) y su bucle corre únicamente mientras algo cambia y el hero está visible. Con `prefers-reduced-motion` no se engancha nada.
@@ -337,22 +347,22 @@ Revisión aplicada. La 0003 ya está aplicada en Supabase (20261129000551) y NO 
 - Fotos: 1 (Kaiya Inouye) en seguridad, 2 (CHUTTERSNAP) en cómo funciona, 3 (Dinkum) en el hero. Créditos en el pie.
 - Verificado con Playwright: el mouse mueve las tarjetas (0 a 10.5°), el arrastre táctil las mueve y vuelven al soltar, el toque crea un ripple, el giroscopio (con el permiso simulado) las mueve, y con reduced-motion no se escribe ninguna variable. Sin desborde horizontal en escritorio ni en iPhone 13. Lighthouse: ver "Revisión del PR #4" abajo (números del estado final).
 
-## Revisión del PR #4 (rama `landing`)
+## Revisión del PR #4 (rama `landing`, mergeado)
 - How it works (escritorio): los pasos inactivos atenúan solo número y título (`opacity-70`, nunca menos); el texto del cuerpo queda siempre en `text-white` y el velo de la foto se reforzó. Los números de paso y la etiqueta pasan de lima a `sky-100`.
 - Marca: una sola señal lima por zona. La capa iluminada de `PatternField` es ahora `sky`; se quitaron `glow-lime`, la mancha lima con `blur-3xl` y las aureolas lima de los nodos (hecho = sky, actual = blanco con anillo blanco, líneas y punto en blanco). Hero: solo el botón es lima; la píldora "Execute" es ink (la tarjeta pasó a `off`), el chip "Paid" y la barra del fondo ya no son lima. El bento conserva una sola tarjeta lima (256); en "How it works" las señales lima son las de las propias pantallas de ejemplo; se quitó la forma lima tenue del CTA.
 - Rendimiento móvil: `will-change` en `.tilt-card` solo en `:hover`; la barra pegada del diagrama en móvil es ocean-900 sólido (sin `backdrop-filter`); el oyente de `deviceorientation` se quita cuando el hero sale de pantalla y al volver se recalibra `base`, que también se recalibra si el ángulo cambia más de 60 grados; se borró `.drift`.
 - `CLAUDE.md` §9: referencia de Figma devuelta a "SameHere — Brand Direction v1" (nombre real del archivo), foto en `public/images/sky-N.jpg` y alcance de marca = landing completa. La prueba de marca acepta esa única mención con mayúsculas, solo en `CLAUDE.md` y una sola vez.
 - Lighthouse sobre el build de producción final (local, 2 corridas por modo): móvil rendimiento 86 y 92, accesibilidad 100 y 100, mejores prácticas 100, SEO 100, LCP 3.5 y 2.9 s, TBT 250 y 190 ms, CLS 0; escritorio rendimiento 100 y 100, accesibilidad 100, mejores prácticas 100, SEO 100, LCP 0.8 y 0.7 s, CLS 0. El rendimiento móvil varía entre corridas (86 a 92) y el LCP es la foto del hero. No se midió sobre Vercel.
-- Conflicto de `docs/progress.md`: el PR #3 todavía no entró a `main`, así que no hay conflicto hoy; si entra primero, al rebasar quedan las dos secciones.
+- Conflicto de `docs/progress.md`: el PR #3 todavía no entró a `main`, así que no hay conflicto hoy; si entra primero, al rebasar quedan las dos secciones. _(Actualizado: el PR #3 entró primero y el conflicto se resolvió al rebasar, conservando ambas secciones.)_
 
-## QA móvil de la landing (390 x 844)
+## QA móvil de la landing (390 x 844; mergeado en #4)
 - How it works bajo `lg`: el paso fijo ahora es una barra compacta (nodos de 24 px, sin etiquetas visibles; los nombres quedan para lectores de pantalla), opaca, y reserva espacio al final de la lista para posarse sin tapar la última pantalla. La sección recorta con `clip-path: inset(0 round 2rem)` además de `overflow-clip`, para que nada se pinte fuera de las esquinas redondeadas (Safari no recorta bien hijos compuestos con solo `overflow`).
 - Tarjeta de propuesta: la etiqueta y el monto se apilan en móvil y "2 of 3" lleva espacios no separables, así que nunca se parte (lo mismo en la tarjeta del hero). El chip "Suggested by AI", el archivo y la barra "Paid" tampoco se parten.
 - Hero móvil: tarjetas de 136 px con separación de 112 px, etiquetas cortas ("Proposal", "Fund") y relleno extra en el borde que tapa la tarjeta central, así cada línea visible se lee completa y se conserva el solapamiento 3D. En teléfonos el giro máximo es de 8 grados (12 en escritorio). Verificado a 390 x 844 con el giro al máximo en los dos sentidos.
 - Máquina de escribir del paso 2: la animación usa `backwards` en vez de `both`, así que el recorte solo existe mientras espera y nunca queda un valor cortado al terminar (o si la animación no corre).
 - Escritorio sin cambios, salvo que las tarjetas del hero usan etiquetas más cortas.
 
-## UI de toda la app (rama `app-ui`, PR abierto, sin merge)
+## UI de toda la app (rama `app-ui`, mergeado en #5)
 - Sistema de diseño en `src/app/globals.css` (capa `components`, salvo la familia de botones que va sin capa para convivir con `.btn`): tarjetas (`.card`, `.card-tint`, `.card-hero`, `.card-link` con elevación), campos (`.input` con foco y anillo), avisos (`.notice*`), `.chip`, `.meter`, `.back-link`, esqueletos con brillo, toasts, pestañas. Sombras y radios salen de los mismos tokens de la landing; lima sigue siendo una sola señal de acción por zona.
 - Componentes nuevos: `ToastProvider`/`useToast` (en el layout; sin proveedor no hace nada), `Skeleton`/`PageSkeleton`, `OrgNav` (pestañas de la organización en un `layout.tsx`, sin leer datos), `template.tsx` (transición de página), `orgs/loading.tsx`.
 - Pantallas: login y registro (pestañas, mostrar/ocultar contraseña, panel de cielo con tarjeta de ejemplo), cabecera pegajosa con avatar, panel de organizaciones, resumen de la organización, ingresos y fondos (medidor de uso), solicitudes y nueva solicitud en dos pasos con la lectura de recibo con IA (aviso con pulso mientras lee), detalle y aprobaciones, invitaciones, reporte del fondo, página pública, avisos de correo e invitación, 404 y error.
@@ -362,7 +372,7 @@ Revisión aplicada. La 0003 ya está aplicada en Supabase (20261129000551) y NO 
 - Verificación visual con una página temporal (no incluida) que montaba los componentes reales a 1280 y 390 px: sin desborde horizontal; capturas de login, formularios, tarjetas, avisos, toasts y estados vacíos. Las pantallas de servidor que dependen de Supabase autenticado (resumen, ingresos, solicitudes) no se vieron con datos reales: comparten las mismas clases.
 - Lighthouse (build de producción local, móvil): `/login` rendimiento 86, accesibilidad 100, mejores prácticas 100; la página de componentes dio accesibilidad 92 por tres campos sin nombre accesible, ya corregidos con `aria-label` (no se volvió a medir).
 
-## Revisión del PR #5 (rama `app-ui`)
+## Revisión del PR #5 (rama `app-ui`, mergeado)
 Solo presentación; no se tocaron rutas, APIs, consultas ni reglas de dominio.
 - **"Paid / verified" nunca antes del servidor:** `run()` de `ExpenseActions` ya no da por bueno cualquier `fn()` que no lance: cada acción devuelve su resultado. "Verify" muestra "Payment verified" solo si `refreshChain` devolvió `paid.paid === true`; si no, un aviso informativo "Still checking the payment on-chain". "Execute" muestra siempre "Payment executed" y "Payment verified" solo bajo esa misma condición. La lógica vive en `verifyOutcome` y `executeOutcomes` (`src/lib/expenseUi.ts`) con pruebas.
 - **Movimiento:** los tres `animate-pulse` pasaron a `motion-safe:animate-pulse`; el giro del botón ocupado se apaga con `prefers-reduced-motion` (antes la regla quedaba debajo de una sin capa y no aplicaba). Una prueba recorre `globals.css`: toda regla con `animation:` debe estar apagada en un bloque de movimiento reducido, y ningún componente puede usar `animate-*` sin `motion-safe:`.
@@ -373,7 +383,7 @@ Solo presentación; no se tocaron rutas, APIs, consultas ni reglas de dominio.
 - **Lima y contraste:** `.input::placeholder` usa `ink-500`; se quitó el brillo lima de `.btn-primary` (también afecta a la landing); lima queda en la acción principal de cada pantalla: "Free to request" del reporte pasó a sky, el chip "Paid" de las listas pasó a ink, "Approved" a sky con aro, las alertas (`notice-warn`, `chip-warn`) a blanco con borde ocean, el aviso "Paid" de la solicitud y los toasts de éxito usan glifo blanco, "Assign" es ocean, "Create fund" outline y "New organization" solo es lima si ya hay organizaciones. El stepper conserva lima para "ejecutada" (regla de marca).
 - **Lighthouse móvil** (build de producción local, 3 corridas de la landing por rama): landing en `main` rendimiento 86/92/92, LCP 3.5/3.1/3.0 s (mediana 3.08 s), TBT 255/150/187 ms; en `app-ui` 86/93/91, LCP 3.6/3.1/3.1 s (mediana 3.13 s), TBT 229/114/175 ms; accesibilidad 100 y CLS 0 en ambas. La diferencia de LCP (0.05 s) está dentro del ruido entre corridas. `/login`: rendimiento 98, accesibilidad 100, mejores prácticas 100, LCP 2.1 s. Página de componentes (temporal, no incluida): rendimiento 92, accesibilidad 100, mejores prácticas 96, LCP 3.3 s.
 
-## Correcciones de QA logueado del PR #5 (rama `app-ui`)
+## Correcciones de QA logueado del PR #5 (rama `app-ui`, mergeado)
 Solo presentación; no se tocó la lógica de aprobaciones, pagos ni invitaciones.
 1. **Resumen de la organización (`.card-hero`):** el color de fondo calculado era transparente (el degradado estaba, pero solo como imagen) y la etiqueta y los chips se forzaban a blanco con `!`. Ahora `.card-hero` lleva un color de fondo de respaldo (`ocean-700`) y el degradado parte de `ocean` (más oscuro), y las reglas de la etiqueta y los chips son propias (sin `!`) y sin capa: la regla global `.label` no tiene capa y le ganaba a cualquier regla dentro de la capa `components`. Medido: fondo `rgb(14, 69, 133)`, etiqueta blanca al 85 %, chips blancos sobre blanco al 16 %; el contraste del texto blanco sobre `ocean` supera 7:1.
 2. **Hidratación (React #418) en solicitudes pagadas:** `toLocaleString()` daba distinto en el servidor (UTC, `en-US`) y en el navegador. Ahora `formatUtc` (`src/lib/format.ts`) usa configuración regional y zona fijas y rotula "UTC" (por ejemplo "Feb 2, 2026, 3:44 PM UTC"). Reproducido y verificado con el componente real en un navegador con `America/Bogota` + `en-US` y con `Asia/Tokyo` + `es-ES`: antes un error #418 en cada una, después 0 errores y el mismo texto.

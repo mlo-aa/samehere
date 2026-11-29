@@ -1,11 +1,16 @@
+import type { Metadata } from "next";
 import { Suspense } from "react";
 import Link from "next/link";
 import { Shape } from "@/components/BrandShapes";
 import EmptyState from "@/components/EmptyState";
 import HowItWorks from "@/components/landing/HowItWorks";
 import { Bento, FinalCta, Hero, IdeasWithPattern, Security, SiteFooter, Stack, Statement } from "@/components/landing/Sections";
+import { openGraphBase } from "@/config/seo";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { claimInvitesFor, getSessionAmr } from "@/server/invites";
+
+// Only the home page declares the canonical link and og:url (the rest of the site is behind sign-in or is a shared report).
+export const metadata: Metadata = { alternates: { canonical: "/" }, openGraph: { ...openGraphBase, url: "/" } };
 
 export default function Home() {
   return (
