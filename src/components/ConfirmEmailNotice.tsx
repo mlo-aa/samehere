@@ -5,7 +5,7 @@ import { friendlyAuthError } from "@/lib/authForm";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 
 /** Non-blocking reminder for an unconfirmed email. Nothing in the app depends on it; it only offers to resend the link. */
-export default function ConfirmEmailNotice({ email, pendingInvite = false }: { email: string; pendingInvite?: boolean }) {
+export default function ConfirmEmailNotice({ email }: { email: string }) {
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error" | "hidden">("idle");
   const [message, setMessage] = useState("");
 
@@ -28,7 +28,6 @@ export default function ConfirmEmailNotice({ email, pendingInvite = false }: { e
   return (
     <div role="status" className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-3 rounded-2xl bg-lime-200 px-4 py-2 text-sm">
       <span className="font-medium">Confirm your email.</span>
-      {pendingInvite && <span className="font-medium">You have a pending invitation. It activates when you confirm your email or an admin approves it.</span>}
       <span className="text-ink-500">
         {state === "sent" ? `We sent a new link to ${email}.` : state === "error" ? message : "You can keep using the app meanwhile."}
       </span>

@@ -64,7 +64,7 @@ beforeAll(async () => {
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
     alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
   `);
-  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
+  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
   await db.query(`select set_config('request.jwt.claim.role', 'service_role', false)`);
   await db.exec(`
     insert into auth.users (id, email) values
@@ -654,91 +654,104 @@ describe("receipts bucket (private, org_id/expense_id/file)", () => {
   });
 });
 
-describe("pending_invites (migration 0003)", () => {
+describe("pending_invites (migrations 0003 + 0004)", () => {
   const FRANK = "00000000-0000-4000-8000-00000000f001"; // confirmed email, invited as lector
   const GINA = "00000000-0000-4000-8000-00000000f002";  // email NOT confirmed, invited as solicitante
   const server = { role: "service_role" as const };
-  const invite = (uid: string, org: string, email: string, role: string, by = uid) =>
-    db.query(`insert into pending_invites (org_id, email, role, invited_by) values ($1,$2,$3,$4)`, [org, email, role, by]);
-  const memberOf = async (uid: string, org: string) => (await db.query<{ role: string }>(`select role from members where user_id = $1 and org_id = $2`, [uid, org])).rows[0]?.role;
+  // Only the server writes invitations.
+  const serverInvite = (org: string, email: string, role: string, by: string) =>
+    as(server, () => db.query(`insert into pending_invites (org_id, email, role, invited_by) values ($1,$2,$3,$4)`, [org, email, role, by]));
+  const accept = async (uid: string) => (await as(server, () => db.query<{ n: number }>(`select accept_invites_for_user('${uid}') as n`))).rows[0].n;
+  const memberOf = async (uid: string, org: string) => (await db.query<{ role: string; display_name: string }>(`select role, display_name from members where user_id = $1 and org_id = $2`, [uid, org])).rows[0];
   const withEmail = async <T,>(uid: string, email: string, fn: () => Promise<T>) =>
     as(as_(uid), async () => { await db.query(`select set_config('request.jwt.claim.email', $1, false)`, [email]); try { return await fn(); } finally { await db.query(`select set_config('request.jwt.claim.email', '', false)`); } });
+  const events = async (type: string) => (await db.query<{ n: number }>(`select count(*)::int as n from events where type = $1`, [type])).rows[0].n;
 
   beforeAll(async () => {
     await db.exec(`insert into auth.users (id, email, email_confirmed_at) values ('${FRANK}','frank@x.test', now()), ('${GINA}','gina@x.test', null);`);
+    await serverInvite(ORG_A, "frank@x.test", "lector", U.alice);
+    await serverInvite(ORG_A, "gina@x.test", "solicitante", U.alice);
+    await serverInvite(ORG_B, "zed@x.test", "lector", U.dave);
   });
 
-  it("an admin invites to their own org; another org's admin cannot see or create invites there", async () => {
-    await as(as_(U.alice), () => invite(U.alice, ORG_A, "frank@x.test", "lector"));
-    await as(as_(U.alice), () => invite(U.alice, ORG_A, "gina@x.test", "solicitante"));
-    await as(as_(U.dave), async () => {
-      expect((await db.query(`select 1 from pending_invites where org_id = '${ORG_A}'`)).rows).toHaveLength(0);
-      await expectDenied(invite(U.dave, ORG_A, "mallory@x.test", "lector"));
-      expect((await db.query(`delete from pending_invites where org_id = '${ORG_A}' returning id`)).rows).toHaveLength(0); // RLS hides them
-      await invite(U.dave, ORG_B, "zed@x.test", "lector"); // own org is fine
-    });
+  it("the database user of an admin cannot write invitations directly: inserts, updates and deletes are all refused", async () => {
     await as(as_(U.alice), async () => {
-      expect((await db.query(`select 1 from pending_invites where org_id = '${ORG_B}'`)).rows).toHaveLength(0);
-      expect((await db.query(`select 1 from pending_invites where org_id = '${ORG_A}'`)).rows).toHaveLength(2);
+      await expectDenied(db.query(`insert into pending_invites (org_id, email, role, invited_by) values ('${ORG_A}','direct@x.test','lector','${U.alice}')`));
+      await expectDenied(db.query(`update pending_invites set role = 'lector' where org_id = '${ORG_A}'`));
+      await expectDenied(db.query(`delete from pending_invites where org_id = '${ORG_A}'`));
     });
+    await as({ role: "anon" }, () => expectDenied(db.query(`select * from pending_invites`)));
     expect(await as(server, () => count("pending_invites"))).toBe(3);
   });
-  it("members who are not admins (solicitante, lector) and strangers cannot read or write invites", async () => {
-    for (const uid of [U.bob, U.carol, U.eve]) {
-      await as(as_(uid), async () => {
-        expect((await db.query(`select 1 from pending_invites`)).rows).toHaveLength(0);
-        await expectDenied(invite(uid, ORG_A, "x@x.test", "lector"));
-      });
-    }
-  });
-  it("the role can never be admin and the email must be lower case; invited_by cannot be forged", async () => {
+  it("SELECT stays isolated by organization: admins read only their own org's invitations", async () => {
     await as(as_(U.alice), async () => {
-      await expectDenied(invite(U.alice, ORG_A, "root@x.test", "admin"));
-      await expectDenied(invite(U.alice, ORG_A, "Upper@X.test", "lector"));
-      await expectDenied(invite(U.alice, ORG_A, "not-an-email", "lector"));
-      await expectDenied(invite(U.alice, ORG_A, "forged@x.test", "lector", U.dave));
-      await expectDenied(db.query(`update pending_invites set role = 'admin' where email = 'frank@x.test'`));
+      expect((await db.query(`select 1 from pending_invites where org_id = '${ORG_A}'`)).rows).toHaveLength(2);
+      expect((await db.query(`select 1 from pending_invites where org_id = '${ORG_B}'`)).rows).toHaveLength(0);
+    });
+    await as(as_(U.dave), async () => {
+      expect((await db.query(`select 1 from pending_invites where org_id = '${ORG_A}'`)).rows).toHaveLength(0);
+      expect((await db.query(`select 1 from pending_invites where org_id = '${ORG_B}'`)).rows).toHaveLength(1);
+    });
+  });
+  it("solicitantes, lectores and strangers read nothing", async () => {
+    for (const uid of [U.bob, U.carol, U.eve]) await as(as_(uid), async () => expect((await db.query(`select 1 from pending_invites`)).rows).toHaveLength(0));
+  });
+  it("the table itself refuses role admin, upper-case or malformed emails (even for the server)", async () => {
+    await expectDenied(serverInvite(ORG_A, "root@x.test", "admin", U.alice));
+    await expectDenied(serverInvite(ORG_A, "Upper@X.test", "lector", U.alice));
+    await expectDenied(serverInvite(ORG_A, "not-an-email", "lector", U.alice));
+  });
+  it("the approval path is gone: approve_invite and invite_account_status no longer exist", async () => {
+    await as(server, async () => {
+      await expectDenied(db.query(`select approve_invite('${U.bob}', '${U.alice}')`));
+      await expectDenied(db.query(`select * from invite_account_status(array['a@b.co'])`));
     });
   });
   it("an email without an invitation gets no membership", async () => {
     const before = await as(server, () => count("members"));
-    expect((await as(server, () => db.query<{ n: number }>(`select accept_invites_for_user('${U.eve}') as n`))).rows[0].n).toBe(0);
+    expect(await accept(U.eve)).toBe(0);
     expect(await as(server, () => count("members"))).toBe(before);
   });
-  it("an account whose email is NOT confirmed does not join on its own, and only learns that something is pending", async () => {
-    expect((await as(server, () => db.query<{ n: number }>(`select accept_invites_for_user('${GINA}') as n`))).rows[0].n).toBe(0);
-    expect(await as(server, () => memberOf(GINA, ORG_A))).toBeUndefined();
+  it("an account whose email is NOT confirmed does not join on its own", async () => {
+    expect(await accept(GINA)).toBe(0);
+    expect(await memberOf(GINA, ORG_A)).toBeUndefined();
     expect(await withEmail(GINA, "gina@x.test", async () => (await db.query<{ p: boolean }>(`select has_pending_invite() as p`)).rows[0].p)).toBe(true);
     expect(await withEmail(U.eve, "eve@x.test", async () => (await db.query<{ p: boolean }>(`select has_pending_invite() as p`)).rows[0].p)).toBe(false);
-    await as(as_(GINA), async () => expect((await db.query(`select 1 from pending_invites`)).rows).toHaveLength(0));
   });
-  it("a confirmed invitee becomes a member with the invited role (never admin); idempotent", async () => {
-    expect((await as(server, () => db.query<{ n: number }>(`select accept_invites_for_user('${FRANK}') as n`))).rows[0].n).toBe(1);
-    expect(await as(server, () => memberOf(FRANK, ORG_A))).toBe("lector");
-    expect((await as(server, () => db.query<{ n: number }>(`select accept_invites_for_user('${FRANK}') as n`))).rows[0].n).toBe(0);
+  it("a confirmed invitee becomes a member with the invited role, never admin, with a neutral display name; the invite is gone", async () => {
+    expect(await accept(FRANK)).toBe(1);
+    expect(await memberOf(FRANK, ORG_A)).toEqual({ role: "lector", display_name: "Member" });
     expect(await as(server, () => db.query(`select 1 from pending_invites where email = 'frank@x.test'`)).then((r) => r.rows)).toHaveLength(0);
+    expect(await accept(FRANK)).toBe(0); // idempotent
+  });
+  it("two calls at the same time accept an invitation once: one membership, one event, one counted", async () => {
+    const CARL = "00000000-0000-4000-8000-00000000f003";
+    await db.exec(`insert into auth.users (id, email, email_confirmed_at) values ('${CARL}','carl@x.test', now())`);
+    await serverInvite(ORG_A, "carl@x.test", "solicitante", U.alice);
+    const before = await events("invite.accepted");
+    const results = await Promise.all([accept(CARL), accept(CARL), accept(CARL)]);
+    expect(results.reduce((a, b) => a + b, 0)).toBe(1);
+    expect(await events("invite.accepted")).toBe(before + 1);
+    expect((await db.query(`select 1 from members where user_id = '${CARL}'`)).rows).toHaveLength(1);
   });
   it("an invite does not change the role of someone who is already a member", async () => {
-    await as(as_(U.alice), () => invite(U.alice, ORG_A, "bob@a.test", "lector"));
-    await as(server, () => db.query(`select accept_invites_for_user('${U.bob}')`));
-    expect(await as(server, () => memberOf(U.bob, ORG_A))).toBe("solicitante"); // not downgraded, and certainly not escalated
+    await serverInvite(ORG_A, "bob@a.test", "lector", U.alice);
+    await accept(U.bob);
+    expect((await memberOf(U.bob, ORG_A))?.role).toBe("solicitante");
     expect(await as(server, () => db.query(`select 1 from pending_invites where email = 'bob@a.test'`)).then((r) => r.rows)).toHaveLength(0);
   });
-  it("approving an unconfirmed account: only an admin of THAT org, and the result is never admin", async () => {
-    const id = (await as(server, () => db.query<{ id: string }>(`select id from pending_invites where email = 'gina@x.test'`))).rows[0].id;
-    await as(server, () => expectDenied(db.query(`select approve_invite('${id}', '${U.bob}')`)));   // solicitante
-    await as(server, () => expectDenied(db.query(`select approve_invite('${id}', '${U.dave}')`)));  // admin of another org
-    expect(await as(server, () => memberOf(GINA, ORG_A))).toBeUndefined();
-    await as(server, () => db.query(`select approve_invite('${id}', '${U.alice}')`));
-    expect(await as(server, () => memberOf(GINA, ORG_A))).toBe("solicitante");
-    expect(await as(server, () => db.query(`select 1 from pending_invites where id = '${id}'`)).then((r) => r.rows)).toHaveLength(0);
+  it("email_is_member answers for one org only and is server-only", async () => {
+    const q = (org: string, email: string) => as(server, async () => (await db.query<{ m: boolean }>(`select email_is_member('${org}', '${email}') as m`)).rows[0].m);
+    expect(await q(ORG_A, "BOB@a.test")).toBe(true);
+    expect(await q(ORG_B, "bob@a.test")).toBe(false);   // a member of another org does not count
+    expect(await q(ORG_A, "nobody@x.test")).toBe(false); // no account: same answer as "an account that is not a member"
+    expect(await q(ORG_A, "eve@x.test")).toBe(false);   // has an account, is not a member: same answer
+    await as(as_(U.alice), () => expectDenied(db.query(`select email_is_member('${ORG_A}', 'bob@a.test')`)));
   });
-  it("nobody can accept or approve from the client: those functions are service-role only", async () => {
-    await as(as_(U.eve), async () => {
-      await expectDenied(db.query(`select accept_invites_for_user('${U.eve}')`));
-      await expectDenied(db.query(`select approve_invite('${U.eve}', '${U.eve}')`));
-      await expectDenied(db.query(`select * from invite_account_status(array['alice@a.test'])`));
-    });
-    await as({ role: "anon" }, () => expectDenied(db.query(`select * from pending_invites`)));
+  it("nobody can accept from the client: the function is service-role only", async () => {
+    await as(as_(U.eve), () => expectDenied(db.query(`select accept_invites_for_user('${U.eve}')`)));
+  });
+  it("0004 can be applied twice (idempotent)", async () => {
+    await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations/0004_invites_server_only.sql"), "utf8"));
   });
 });

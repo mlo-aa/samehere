@@ -7,7 +7,7 @@ drop function if exists public.create_organization(text,text,text,text,jsonb,int
 drop function if exists public.claim_admin(uuid,uuid,text,text);
 drop function if exists public.issue_wallet_nonce(uuid,text,text,int);
 drop function if exists public.purge_demo_organization(uuid);
-drop function if exists public.has_pending_invite(), public.accept_invites_for_user(uuid), public.approve_invite(uuid,uuid), public.invite_account_status(text[]);
+drop function if exists public.has_pending_invite(), public.accept_invites_for_user(uuid), public.approve_invite(uuid,uuid), public.invite_account_status(text[]), public.email_is_member(uuid,text);
 drop function if exists public.register_proposal(uuid,text,jsonb,uuid);
 drop function if exists public.advance_expense(uuid,text,text);
 drop function if exists public.mark_expense_paid(uuid,text,timestamptz);

@@ -3,7 +3,7 @@
 import { useState } from "react";
 import { useRouter } from "next/navigation";
 
-type Invite = { id: string; email: string; role: string; account: "none" | "unconfirmed" | "confirmed" };
+type Invite = { id: string; email: string; role: string; mine: boolean };
 const field = "rounded-full border border-stone bg-off px-4 py-2 text-sm";
 
 export default function InvitePanel({ orgId, invites }: { orgId: string; invites: Invite[] }) {
@@ -57,18 +57,13 @@ export default function InvitePanel({ orgId, invites }: { orgId: string; invites
                   <span className="break-all font-medium">{i.email}</span>
                   <span className="label">{i.role === "lector" ? "Reader" : "Requester"}</span>
                 </div>
-                {i.account === "unconfirmed" && <p className="rounded-2xl bg-lime-200 p-2">This person has an account but has not confirmed their email. Approve to let them in now, or wait for them to confirm.</p>}
-                {i.account === "confirmed" && <p className="text-ink-500">Has a confirmed account: they join the next time they open the app.</p>}
-                <div className="flex gap-2">
-                  {i.account === "unconfirmed" && (
-                    <button onClick={() => call(`a${i.id}`, `/api/orgs/${orgId}/invites/${i.id}/approve`, { method: "POST" })} disabled={busy !== ""} className="rounded-full bg-lime px-4 py-2 font-medium text-ink disabled:opacity-40">
-                      {busy === `a${i.id}` ? "Approving..." : "Approve"}
+                {i.mine ? (
+                  <div className="flex gap-2">
+                    <button onClick={() => call(`r${i.id}`, `/api/orgs/${orgId}/invites/${i.id}`, { method: "DELETE" })} disabled={busy !== ""} className="rounded-full border border-stone px-4 py-2 font-medium disabled:opacity-40">
+                      {busy === `r${i.id}` ? "Revoking..." : "Revoke"}
                     </button>
-                  )}
-                  <button onClick={() => call(`r${i.id}`, `/api/orgs/${orgId}/invites/${i.id}`, { method: "DELETE" })} disabled={busy !== ""} className="rounded-full border border-stone px-4 py-2 font-medium disabled:opacity-40">
-                    {busy === `r${i.id}` ? "Revoking..." : "Revoke"}
-                  </button>
-                </div>
+                  </div>
+                ) : <p className="text-xs text-ink-500">Invited by another admin.</p>}
               </li>
             ))}
           </ul>
