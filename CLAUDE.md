@@ -1,3 +1,5 @@
+> Internal working notes (Spanish), not product documentation.
+
 # MVP "samehere" — hackathon dev3pack (Solana)
 
 Desarrollador principal: Claude. Emilio aprueba y prueba. Este archivo es la especificación de trabajo.
@@ -19,7 +21,7 @@ Historia guía: un patrocinador paga 3000 USDC a la organización para un evento
 No es: custodia, asesoría contable/fiscal, ni producto para mainnet.
 
 ## 3. Stack
-Next.js (App Router), TypeScript estricto, Tailwind, pnpm. `@solana/web3.js`, `@solana/spl-token`, `@sqds/multisig` (Squads v4, program `SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf`), `@solana/wallet-adapter-*` (Phantom). Supabase (Postgres, Auth por contraseña y enlace mágico, Storage privado `receipts`, RLS). GitHub `mlo-aa/samehere` (privado) + Vercel con despliegue desde `main`. Vitest, ESLint, `zod`. Token de prueba SPL de 6 decimales mostrado como "USDC (devnet)"; el activo se configura por organización. RPC de devnet por variable de entorno.
+Next.js (App Router), TypeScript estricto, Tailwind, pnpm. `@solana/web3.js`, `@solana/spl-token`, `@sqds/multisig` (Squads v4, program `SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf`), `@solana/wallet-adapter-*` (Phantom). Supabase (Postgres, Auth por contraseña y enlace mágico, Storage privado `receipts`, RLS). GitHub `mlo-aa/samehere` (público) + Vercel con despliegue desde `main`. Vitest, ESLint, `zod`. Token de prueba SPL de 6 decimales mostrado como "USDC (devnet)"; el activo se configura por organización. RPC de devnet por variable de entorno.
 
 ## 4. Estructura y regla de cadena
 ```
@@ -49,7 +51,7 @@ Suite de contrato única contra `FakeOnchainAdapter`, `FakeOffchainSigAdapter` y
 Migración `supabase/migrations/0001_init.sql` con: organizations, members (admin/solicitante/lector), funds, incomes (unique org_id+chain_signature), expenses, proposals, signatures, events (solo insert/select). RLS en todas las tablas; usuario solo ve su organización; solo admin escribe funds/incomes(asignación)/proposals; solicitante crea sus expenses; lector solo lee. Bucket `receipts` privado, rutas `org_id/expense_id/archivo`. Verificador, sincronizador y página pública usan service role solo en servidor. Prueba obligatoria: usuario de otra org no lee nada ajeno. (Esquema completo: ver mensaje original del prompt; transcribir al crear la migración en C2.)
 
 ## 8. Checkpoints
-- **Paso 0**: repo privado en `mlo-aa`, Vercel en `mlo-aas-projects` con `vercel git connect`, variables con `vercel env add` (secretas como sensibles), revisar protección de despliegues (`/r/[fundId]` debe ser público; avisar antes de cambiar nada). Listo: repo con primer commit, URL de producción 200, push a `main` despliega solo, `docs/progress.md` con enlaces y variables pendientes.
+- **Paso 0**: repo público en `mlo-aa`, Vercel en `mlo-aas-projects` con `vercel git connect`, variables con `vercel env add` (secretas como sensibles), revisar protección de despliegues (`/r/[fundId]` debe ser público; avisar antes de cambiar nada). Listo: repo con primer commit, URL de producción 200, push a `main` despliega solo, `docs/progress.md` con enlaces y variables pendientes.
 - **C0** Verificación de riesgos (Squads + Phantom en devnet): revisar si Squads ya permite recibos/notas; claves en `.keys/` (admin-a/b/c, payer, recipient); `scripts/create-test-token.ts`; `scripts/c0-squads-risk.ts` punta a punta (multisig 2/3 → ATA bóveda → fondear → transferencia → propuesta → 2 aprobaciones → ejecutar → verificar saldos); página `/c0` que aprueba con Phantom. Si falla >2 h, parar.
 - **C1** Puerto, registro, `domain/` con pruebas, ESLint de importaciones, dos adaptadores falsos, suite de contrato.
 - **C2** Supabase, RLS con pruebas, Auth, bucket, "Crear organización" con `createTreasury`; admin verificado contra miembros de la multisig.

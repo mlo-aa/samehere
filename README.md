@@ -35,8 +35,6 @@ Communities, associations, startups and DAOs handle shared money with tools that
 | ![Landing: hero with floating cards](docs/screenshots/landing-hero.jpg) | ![Landing on a phone](docs/screenshots/landing-mobile.jpg) |
 | ![How it works: a request with an AI-read receipt](docs/screenshots/landing-how-it-works.jpg) | ![Rules and verifiable numbers](docs/screenshots/landing-bento.jpg) |
 
-The screenshots are of the landing. The app screens (organization, funds, a request with approvals, the public report) need a session and real data: they are still pending in `docs/screenshots/`.
-
 ## Features
 
 - **Email and password sign-in** (at least 8 characters) with sign-up on the same screen, and a magic link as a secondary option. With "Confirm email" turned off in Supabase, sign-up goes straight in.
@@ -257,7 +255,6 @@ If the demo breaks: `pnpm reset:demo && pnpm seed:demo` and start over (a new mu
 - If a payment's verification fails, the request stays "approved" and the reason is recorded, but there is no screen to resolve it. A registered and rejected proposal is left orphaned on the chain.
 - The public devnet RPC rate-limits often (use your own in `NEXT_PUBLIC_SOLANA_RPC_URL`).
 - Receipt reading only runs on files up to 4 MB (Vercel's body limit); a larger one is typed by hand.
-- The detail and evidence of each checkpoint are in [`docs/progress.md`](docs/progress.md).
 
 ## Structure
 
@@ -271,7 +268,6 @@ src/app/                 Next.js screens and routes (App Router)
 src/components/          shared UI (logo, shapes, toasts, skeletons, landing)
 supabase/migrations/     schema, RLS and functions
 scripts/                 devnet and demo scripts
-docs/progress.md         per-checkpoint log, with evidence and what was left unverified
 docs/screenshots/        screenshots used by this README
 ```
 
@@ -284,6 +280,10 @@ docs/screenshots/        screenshots used by this README
 - Budgets per category and exports (CSV, accounting).
 - AI read cap shared across instances, and observability.
 - Independent security review before even thinking about mainnet.
+
+## License
+
+MIT. See [`LICENSE`](LICENSE).
 
 ## Team
 
