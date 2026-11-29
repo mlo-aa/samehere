@@ -297,6 +297,7 @@ export function SiteFooter({ t }: { t: T }) {
             <Link href="#how" className="underline-offset-4 hover:underline">{t("How it works")}</Link>
             <Link href="#security" className="underline-offset-4 hover:underline">{t("Security")}</Link>
             <Link href="/docs" className="underline-offset-4 hover:underline">{t("Docs")}</Link>
+            <a href="https://x.com/trysamehere" target="_blank" rel="noreferrer noopener" className="underline-offset-4 hover:underline">X</a>
             <Link href="/login" className="underline-offset-4 hover:underline">{t("Sign in")}</Link>
             <LangToggle landing />
           </nav>
