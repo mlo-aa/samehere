@@ -1,0 +1,111 @@
+import type { Metadata } from "next";
+import Link from "next/link";
+import { Suspense } from "react";
+import LangToggle from "@/components/LangToggle";
+import Logo from "@/components/Logo";
+import { PageSkeleton } from "@/components/ui/Skeleton";
+import { BRAND } from "@/config/brand";
+import { I18nProvider } from "@/i18n/client";
+import { getLocale, getT } from "@/i18n/server";
+
+export const metadata: Metadata = { title: "Docs", description: "How samehere works: shared treasury, receipts, on-chain approvals, and wallets with Pollar." };
+
+// Public on purpose: /docs is not under /app or /orgs, so the proxy never asks for a session. The language comes from the cookie.
+export default function DocsPage() {
+  return <Suspense fallback={<PageSkeleton narrow />}><Content /></Suspense>;
+}
+
+async function Content() {
+  const t = await getT();
+  const locale = await getLocale();
+  const steps = [
+    t("Someone files a request and attaches the receipt. The server fingerprints the file (SHA-256)."),
+    t("An AI model suggests the provider, amount, date and category. A person confirms or corrects every field."),
+    t("An admin proposes the payment on-chain. The request can't spend more than its fund has free."),
+    t("Admins approve with their wallets until the declared threshold (2 of 3) is reached."),
+    t("The payment is executed from the shared account."),
+    t("The server checks the transaction on the blockchain (token, amount, recipient, memo). Only then does the request show Paid · verified on-chain."),
+  ];
+  const pollarSteps = [
+    t("An admin invites the email of admin 2 (and later admin 3)."),
+    t("The invitee signs in to samehere with that same email and chooses Create my wallet. Pollar creates the wallet."),
+    t("An existing admin adds that wallet to the shared account on-chain. The invitee becomes an admin only when the chain lists the wallet."),
+    t("Payments stay off until the declared 2-of-3 team is complete. Then the threshold is 2 and payments turn on."),
+  ];
+  return (
+    <div className="mx-auto flex w-full max-w-5xl flex-col gap-14 px-6 pb-16 pt-10 sm:pt-16">
+      <header className="flex flex-col gap-4">
+        <p className="label">{t("Docs")}</p>
+        <h1 style={{ fontSize: "clamp(2.2rem, 6vw, 3.6rem)", lineHeight: 1.05 }}>{t("How samehere works")}</h1>
+        <p className="max-w-2xl text-lg text-ink-500">{t("A short guide for communities and for people reviewing the project.")}</p>
+      </header>
+
+      <section aria-labelledby="what" className="flex flex-col gap-4">
+        <h2 id="what" style={{ fontSize: "clamp(1.6rem, 4vw, 2.2rem)" }}>{t("What samehere is")}</h2>
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="card card-pad"><h3 className="text-xl">{t("A shared 2-of-3 account")}</h3><p className="mt-2 text-ink-500">{t("The money lives in a multisig on Solana devnet. No single person can move it alone.")}</p></div>
+          <div className="card card-pad"><h3 className="text-xl">{t("Receipts, with AI only suggesting")}</h3><p className="mt-2 text-ink-500">{t("Every request carries a receipt. The AI pre-fills the fields; a person decides. The AI never approves, signs or moves money.")}</p></div>
+          <div className="card card-pad"><h3 className="text-xl">{t("Approvals on the blockchain")}</h3><p className="mt-2 text-ink-500">{t("Admins approve with their wallets, and the votes are read from the chain, not from a database flag.")}</p></div>
+          <div className="card card-pad"><h3 className="text-xl">{t("Paid only after verification")}</h3><p className="mt-2 text-ink-500">{t("Only the server marks a request Paid, after it verifies the transaction on the blockchain.")}</p></div>
+        </div>
+      </section>
+
+      <section aria-labelledby="payment" className="flex flex-col gap-4">
+        <h2 id="payment" style={{ fontSize: "clamp(1.6rem, 4vw, 2.2rem)" }}>{t("How a payment works")}</h2>
+        <ol className="card card-pad flex flex-col gap-3">
+          {steps.map((s, i) => (
+            <li key={s} className="flex gap-3"><span aria-hidden="true" className="tabular grid h-7 w-7 shrink-0 place-items-center rounded-full bg-ink text-xs text-white">{i + 1}</span><span>{s}</span></li>
+          ))}
+        </ol>
+      </section>
+
+      <section aria-labelledby="pollar" className="card card-hero relative overflow-hidden p-6 sm:p-10">
+        <div className="relative flex flex-col gap-6">
+          <div>
+            <p className="label">{t("Admins 2 and 3")}</p>
+            <h2 id="pollar" className="mt-2" style={{ fontSize: "clamp(1.9rem, 5vw, 3rem)", lineHeight: 1.05 }}>{t("Wallets with Pollar")}</h2>
+            <p className="mt-3 max-w-3xl text-lg text-white/90">{t("Signing in to samehere is email and password, or a magic link. The wallet is a separate thing. For admins 2 and 3, Pollar creates an embedded Solana wallet when they sign in with Google or an email code: no browser extension and no seed phrase.")}</p>
+          </div>
+          <div className="grid gap-3 md:grid-cols-2">
+            <div className="rounded-3xl bg-off p-5 text-ink">
+              <h3 className="text-xl">{t("How they join")}</h3>
+              <ol className="mt-3 flex flex-col gap-3 text-sm">
+                {pollarSteps.map((s, i) => <li key={s} className="flex gap-3"><span aria-hidden="true" className="tabular grid h-6 w-6 shrink-0 place-items-center rounded-full bg-ink text-xs text-white">{i + 1}</span><span>{s}</span></li>)}
+              </ol>
+              <p className="mt-4 text-sm text-ink-500">{t("Phantom remains an option: admin 1 creates the organization with Phantom, and anyone with a Phantom wallet can join as an admin.")}</p>
+            </div>
+            <div className="rounded-3xl bg-off p-5 text-ink">
+              <h3 className="text-xl">{t("Test and Live: who holds the keys")}</h3>
+              <ul className="mt-3 flex list-disc flex-col gap-3 pl-5 text-sm">
+                <li>{t("samehere is devnet only. It accepts only Pollar Test keys (pub_testnet_…, sec_testnet_…). A Live (mainnet) key is ignored or refused.")}</li>
+                <li>{t("With an embedded wallet, Pollar holds the keys. In Test mode, Pollar's docs say they are stored encrypted in Pollar's wallet services; in Live, Pollar uses Turnkey wallets, which samehere does not use. It is easier onboarding, not self-custody.")}</li>
+                <li>{t("Admin 1 and anyone who joins as an admin with Phantom keep their own keys.")}</li>
+              </ul>
+              <p className="mt-4 text-sm">
+                <a className="underline underline-offset-4" href="https://docs.pollar.xyz" target="_blank" rel="noreferrer">{t("Read the Pollar docs")}</a>
+              </p>
+            </div>
+          </div>
+        </div>
+      </section>
+
+      <section aria-labelledby="try" className="flex flex-col items-start gap-4">
+        <h2 id="try" style={{ fontSize: "clamp(1.6rem, 4vw, 2.2rem)" }}>{t("Try it")}</h2>
+        <p className="max-w-2xl text-ink-500">{t("Create an account, open the dashboard and start an organization. Everything runs on devnet with test tokens.")}</p>
+        <Link href="/login" className="btn btn-primary">{t("Create an account")}</Link>
+      </section>
+
+      <footer className="flex flex-col gap-4 border-t border-stone pt-6">
+        <div className="flex flex-wrap items-center justify-between gap-4">
+          <Logo size={22} />
+          <nav aria-label={t("Footer")} className="flex flex-wrap items-center gap-5 text-sm">
+            <Link href="/" className="underline-offset-4 hover:underline">{t("Back to the landing")}</Link>
+            <Link href="/login" className="underline-offset-4 hover:underline">{t("Sign in")}</Link>
+            <I18nProvider locale={locale}><LangToggle /></I18nProvider>
+          </nav>
+        </div>
+        <p className="max-w-2xl text-sm text-ink-500">{t(BRAND.tagline)} {t("Not custody, not tax or accounting advice.")}</p>
+      </footer>
+    </div>
+  );
+}
