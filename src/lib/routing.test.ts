@@ -35,4 +35,9 @@ describe("proxy routing", () => {
     expect(movedTo("/orgs/123")).toBeNull();
     expect(movedTo("/app/admin-invite")).toBeNull();
   });
+  it("/docs is public for signed-out and signed-in visitors (it is not under /app or /orgs)", () => {
+    for (const signedIn of [false, true]) {
+      for (const pathname of ["/docs", "/docs/"]) expect(decide({ pathname, signedIn, locale: "es" })).toEqual({ kind: "next" });
+    }
+  });
 });

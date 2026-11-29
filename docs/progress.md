@@ -5,12 +5,14 @@ Bitácora por checkpoint, con evidencia y lo que quedó sin verificar. Las secci
 ## Estado actual
 
 - **Producción:** <https://samehereapp.vercel.app> (dominio oficial). Repo: <https://github.com/mlo-aa/samehere>. Despliegue de Vercel desde `main`; cada rama tiene su preview.
-- **En `main`:** C0 a C7 (cadena, Supabase, ingresos y fondos, solicitudes con recibo, propuesta/aprobación/ejecución/verificación, reporte y página pública, demo), lectura de recibos con IA (#1), acceso con contraseña (#2), invitaciones simples (#3), landing completa (#4) y la UI de toda la app (#5).
-- **Sin PR abiertos de producto:** #5 `app-ui` (sistema de diseño, toasts, esqueletos y pantallas de la app) ya está en `main`; solo queda este PR de documentación (#6).
-- **Base de datos:** migraciones `0001` a `0004` en `supabase/migrations/`, todas aplicadas en el proyecto de Supabase de producción (la `0004` la confirmó Emilio).
+- **En `main`:** C0 a C7, lectura de recibos con IA (#1), acceso con contraseña (#2), invitaciones simples (#3), landing completa (#4), la UI de toda la app (#5), el panel `/app` con barra lateral, resumen, recorrido y español/inglés (#7), admins 2 y 3 por correo con wallets de Pollar y pagos apagados hasta completar el equipo (#8) y el video de lanzamiento en la landing (#9).
+- **Base de datos:** migraciones `0001` a `0005` en `supabase/migrations/`. La `0005` existe y es **necesaria** para "Just me for now" (equipo declarado, invitaciones de admin y su activación). Según Emilio ya está aplicada en Supabase; este repositorio no lo puede comprobar.
+- **Video:** el video de lanzamiento está en la landing, justo después del hero (`/video/samehere-demo.mp4`).
+- **Documentación pública:** `/docs` explica cómo funciona samehere, con el bloque "Wallets con Pollar".
 - **Sin proveedor todavía:** el resumen con IA del reporte (el reporte usa un resumen determinista y sin la etiqueta de IA).
-- **Variables de entorno:** cargadas por Emilio en Vercel (Production y Preview). Los valores no se guardan en el repositorio; los nombres están en `.env.example` y en el README.
-- **Pendiente de cerrar la hackathon:** enlace del video, capturas de las pantallas de la app con sesión (`docs/screenshots/`) y el reporte público de ejemplo.
+- **Variables de entorno:** los nombres están en `.env.example` y en el README (incluidas `NEXT_PUBLIC_POLLAR_PUBLISHABLE_KEY` y `POLLAR_SECRET_KEY`); los valores nunca se guardan en el repositorio.
+- **Sin verificar:** Pollar real (login, `GET /v3/users`, firma de Squads con la política del panel), `addMember` contra devnet y las pantallas con sesión en un navegador.
+- **Pendiente de cerrar la hackathon:** capturas de las pantallas de la app con sesión (`docs/screenshots/`) y un reporte público de ejemplo.
 - **Cuentas y auth:** Supabase con "Confirm email" desactivado; por eso las invitaciones solo se reclaman con una sesión que vino de un enlace por correo (ver "Invitaciones simples").
 
 ## Paso 0 · Repositorio y despliegue

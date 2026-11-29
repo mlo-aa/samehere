@@ -296,6 +296,7 @@ export function SiteFooter({ t }: { t: T }) {
           <nav aria-label={t("Footer")} className="flex flex-wrap gap-5 text-sm">
             <Link href="#how" className="underline-offset-4 hover:underline">{t("How it works")}</Link>
             <Link href="#security" className="underline-offset-4 hover:underline">{t("Security")}</Link>
+            <Link href="/docs" className="underline-offset-4 hover:underline">{t("Docs")}</Link>
             <Link href="/login" className="underline-offset-4 hover:underline">{t("Sign in")}</Link>
             <LangToggle landing />
           </nav>
