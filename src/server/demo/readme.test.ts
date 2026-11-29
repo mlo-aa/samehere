@@ -3,15 +3,15 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { DEMO_RECEIPT_SHA256, demoScreens } from "./story";
 
-// The README's "Demo de 3 minutos" quotes exact figures. They come from the same code the app uses; if the code
+// The README's "3-minute demo" quotes exact figures. They come from the same code the app uses; if the code
 // changes and the README does not, this test fails instead of the demo failing in front of people.
 const readme = fs.readFileSync(path.resolve(process.cwd(), "README.md"), "utf8");
 const s = demoScreens();
 const has = (text: string) => expect(readme, text).toContain(text);
 
-describe("README: Demo de 3 minutos", () => {
+describe("README: 3-minute demo", () => {
   it("quotes every figure of every screen exactly", () => {
-    has("Demo de 3 minutos");
+    has("3-minute demo");
     [s.incomeDetected, s.fundBeforeAssign.assigned, s.fundBeforeAssign.reserved, s.fundBeforeAssign.free, s.proposeBlocked.message, s.proposeBlocked.hint,
       s.fundAfterAssign.assigned, s.fundAfterAssign.paid, s.fundAfterAssign.reserved, s.fundAfterAssign.free,
       s.fundAfterPaid.assigned, s.fundAfterPaid.paid, s.fundAfterPaid.reserved, s.fundAfterPaid.free, s.vaultAfterPayment].forEach(has);
