@@ -42,6 +42,7 @@ function LoginForm() {
         const { error: err } = await auth.signInWithPassword({ email: email.trim(), password });
         if (err) throw err;
       }
+      await fetch("/api/auth/claim-invites", { method: "POST" }).catch(() => null); // pending invitations -> memberships (never blocks login)
       window.location.assign(nextPath()); // full load so the server sees the new session cookie
     } catch (err) {
       const a = err as { message?: string; code?: string };

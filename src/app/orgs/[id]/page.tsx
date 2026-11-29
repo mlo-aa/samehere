@@ -67,6 +67,7 @@ async function OrgContent({ params }: { params: PageProps<"/orgs/[id]">["params"
       <div className="flex flex-wrap gap-3">
         <Link href={`/orgs/${id}/incomes`} className="w-fit rounded-full bg-lime px-5 py-3 font-medium text-ink">Incomes and funds</Link>
         <Link href={`/orgs/${id}/expenses`} className="w-fit rounded-full border border-stone px-5 py-3 font-medium">Spending requests</Link>
+        {me?.role === "admin" && <Link href={`/orgs/${id}/invite`} className="w-fit rounded-full border border-stone px-5 py-3 font-medium">Invite people</Link>}
       </div>
 
       <p className={`rounded-2xl p-3 text-sm ${verifiedAdmin ? "bg-lime text-ink" : "bg-sky-100"}`}>

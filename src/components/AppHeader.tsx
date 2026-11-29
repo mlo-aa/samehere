@@ -32,6 +32,7 @@ async function UserMenu() {
 async function EmailNotice() {
   const supabase = await createSupabaseServer();
   const user = supabase ? (await supabase.auth.getUser()).data.user : null;
-  if (!user?.email || user.email_confirmed_at) return null;
-  return <div className="px-6"><ConfirmEmailNotice email={user.email} /></div>;
+  if (!supabase || !user?.email || user.email_confirmed_at) return null;
+  const { data: pending } = await supabase.rpc("has_pending_invite");
+  return <div className="px-6"><ConfirmEmailNotice email={user.email} pendingInvite={pending === true} /></div>;
 }

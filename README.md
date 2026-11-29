@@ -51,6 +51,7 @@ En el SQL Editor de Supabase, en este orden:
 
 1. `supabase/migrations/0001_init.sql`: esquema, RLS, bucket privado `receipts`, funciones del servidor.
 2. `supabase/migrations/0002_demo_purge.sql`: permite borrar **solo** organizaciones cuyo nombre termina en "(demo)" (la usa el reinicio de la demo).
+3. `supabase/migrations/0003_pending_invites.sql`: invitaciones simples (tabla `pending_invites` y funciones solo para el servidor). Sin ella la pantalla "Invite people" falla.
 
 `supabase/dev-reset.sql` borra todo lo de SameHere para reaplicar desde cero (**destructivo, solo desarrollo**).
 
