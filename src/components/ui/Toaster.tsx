@@ -2,6 +2,7 @@
 
 import { createContext, useCallback, useContext, useEffect, useMemo, useRef, useState, type ReactNode } from "react";
 import { Shape } from "@/components/BrandShapes";
+import { useT } from "@/i18n/client";
 
 type Kind = "success" | "error" | "info";
 type Item = { id: number; kind: Kind; message: string };
@@ -20,6 +21,7 @@ const LIFETIME_MS: Record<Kind, number> = { success: 4500, info: 6000, error: 80
 
 /** One toast. Its countdown stops while the pointer is over it or focus is inside it, and resumes with the time it had left. */
 function ToastCard({ item, onDone }: { item: Item; onDone: (id: number) => void }) {
+  const t = useT();
   const left = useRef(LIFETIME_MS[item.kind]);
   const since = useRef(0);
   const timer = useRef<number | undefined>(undefined);
@@ -43,7 +45,7 @@ function ToastCard({ item, onDone }: { item: Item; onDone: (id: number) => void 
     >
       <Shape width={20} fill={item.kind === "error" ? "var(--color-danger)" : item.kind === "success" ? "#fff" : "var(--color-ocean)"} className="mt-1 shrink-0" />
       <span className="min-w-0 flex-1 break-words">{item.message}</span>
-      <button onClick={() => onDone(item.id)} aria-label="Dismiss" className="-mr-1 rounded-full px-2 text-lg leading-none opacity-70 transition-opacity hover:opacity-100">×</button>
+      <button onClick={() => onDone(item.id)} aria-label={t("Dismiss")} className="-mr-1 rounded-full px-2 text-lg leading-none opacity-70 transition-opacity hover:opacity-100">×</button>
     </div>
   );
 }

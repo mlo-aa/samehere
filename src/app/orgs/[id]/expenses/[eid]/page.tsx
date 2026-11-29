@@ -9,6 +9,7 @@ import type { ProposalState } from "@/chain/port";
 import { getOrgContext, treasuryOf } from "@/server/context";
 import { HttpError, solanaReader } from "@/server/http";
 import ExpenseActions from "./ExpenseActions";
+import { getT } from "@/i18n/server";
 
 export default function ExpensePage(props: PageProps<"/orgs/[id]/expenses/[eid]">) {
   return (
@@ -20,6 +21,7 @@ export default function ExpensePage(props: PageProps<"/orgs/[id]/expenses/[eid]"
 
 async function Content({ params }: { params: PageProps<"/orgs/[id]/expenses/[eid]">["params"] }) {
   const { id, eid } = await params;
+  const t = await getT();
   let ctx;
   try {
     ctx = await getOrgContext(id);
@@ -43,37 +45,39 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/expenses/[eid
   try { chainMembers = (await reader.getTreasuryConfig(org.multisig_ref)).members; } catch { /* shown as unavailable */ }
   if (prop) { try { chain = await reader.getProposalState(treasury, { chainRef: prop.chain_ref }); } catch { /* shown as unavailable */ } }
   const names = Object.fromEntries((people ?? []).filter((m) => m.wallet).map((m) => [m.wallet as string, m.display_name]));
+  const statusLabel: Record<ExpenseStatus, string> = { solicitado: t("Requested"), propuesto: t("Awaiting approvals"), aprobado: t("Approved · ready to pay"), pagado: t("Paid · verified on-chain"), rechazado: t("Rejected") };
   const money = (u: string) => `${formatUnits(u, org.asset.decimals)} ${org.asset.code} (devnet)`;
   const r = (e.ai_extraction ?? {}) as { provider?: string; amountUnits?: string; currency?: string; date?: string; category?: string; amount_matches_request?: boolean };
 
   return (
     <div className="page">
-      <Link href={`/orgs/${id}/expenses`} className="back-link">Back to requests</Link>
+      <Link href={`/orgs/${id}/expenses`} className="back-link">{t("Back to requests")}</Link>
       <header className="card card-tint card-pad flex flex-col gap-3">
-        <div className="label">Spending request</div>
+        <div className="label">{t("Spending request")}</div>
         <h1 className="page-title">{e.concept}</h1>
+        <p className="page-help">{e.status === "pagado" ? t("Paid: the server verified this payment on-chain.") : e.status === "rechazado" ? t("This request was declined. No payment will be made.") : t("Review the receipt below, then approve with a wallet. It is paid only after the server verifies it on-chain.")}</p>
         <div className="flex flex-wrap items-center gap-3">
-          <StatusChip status={e.status as ExpenseStatus} />
+          <StatusChip status={e.status as ExpenseStatus} label={statusLabel[e.status as ExpenseStatus]} />
           <span className="tabular text-2xl font-semibold tracking-tight">{money(e.amount_units)}</span>
         </div>
       </header>
 
       <section className="card card-pad flex flex-col gap-2 text-sm">
-        <div>Fund: <b>{fund?.name}</b></div>
-        <div className="break-all">Pay to: <span className="rounded-lg bg-off px-2 py-1 font-mono text-xs">{e.payout_address}</span></div>
+        <div>{t("Fund")}: <b>{fund?.name}</b></div>
+        <div className="break-all">{t("Pay to")}: <span className="rounded-lg bg-off px-2 py-1 font-mono text-xs">{e.payout_address}</span></div>
       </section>
 
       <section className="card card-pad flex flex-col gap-2 text-sm">
-        <div className="label">Receipt (typed by the requester)</div>
+        <div className="label">{t("Receipt (typed by the requester)")}</div>
         {e.receipt_sha256 ? (
           <>
-            <div>{r.provider} · {r.date} · {r.category}</div>
-            <div>Amount on the receipt: <b className="tabular">{r.amountUnits ? money(r.amountUnits) : "n/a"}</b> {r.currency ? `(${r.currency})` : ""}</div>
-            {r.amount_matches_request === false && <p className="notice notice-warn mt-1">The receipt amount differs from the requested amount.</p>}
-            {signed && <a href={signed} target="_blank" rel="noreferrer" className="link w-fit">Open the receipt file</a>}
+            <div>{r.provider} · {r.date} · {r.category ? t(r.category) : ""}</div>
+            <div>{t("Amount on the receipt")}: <b className="tabular">{r.amountUnits ? money(r.amountUnits) : t("n/a")}</b> {r.currency ? `(${r.currency})` : ""}</div>
+            {r.amount_matches_request === false && <p className="notice notice-warn mt-1">{t("The receipt amount differs from the requested amount.")}</p>}
+            {signed && <a href={signed} target="_blank" rel="noreferrer" className="link w-fit">{t("Open the receipt file")}</a>}
             <div className="break-all rounded-xl bg-off p-2 font-mono text-xs text-ink-500">SHA-256 {e.receipt_sha256}</div>
           </>
-        ) : <p>No receipt attached yet.</p>}
+        ) : <p>{t("No receipt attached yet.")}</p>}
       </section>
 
       <ExpenseActions

@@ -3,6 +3,8 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import InvitePanel from "./InvitePanel";
+import PageHeader from "@/components/ui/PageHeader";
+import { getT } from "@/i18n/server";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 
 export default function InvitePage(props: PageProps<"/orgs/[id]/invite">) {
@@ -11,6 +13,7 @@ export default function InvitePage(props: PageProps<"/orgs/[id]/invite">) {
 
 async function Content({ params }: { params: PageProps<"/orgs/[id]/invite">["params"] }) {
   const { id } = await params;
+  const t = await getT();
   const supabase = await createSupabaseServer();
   const user = supabase ? (await supabase.auth.getUser()).data.user : null;
   if (!supabase || !user) notFound();
@@ -21,10 +24,9 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/invite">["par
   // Read with the admin's own session: RLS only returns this organization's invitations, and only to its admins.
   const { data: invites } = await supabase.from("pending_invites").select("id, email, role, invited_by").eq("org_id", id).order("created_at");
   return (
-    <div className="page page-narrow">
-      <Link href={`/orgs/${id}`} className="back-link">Back</Link>
-      <h1 className="page-title">Invite people</h1>
-      <p className="page-lead">Add an email and a role for {org.name}. Nothing is sent: when that person opens a sign-in link sent to the email, they join automatically.</p>
+    <div className="page">
+      <Link href={`/orgs/${id}`} className="back-link">{t("Back")}</Link>
+      <PageHeader title={t("Invitations")} help={t("Add an email and a role for {name}. Nothing is sent: when that person opens a sign-in link sent to the email, they join automatically.", { name: org.name })} />
       <InvitePanel orgId={id} invites={(invites ?? []).map((i) => ({ id: i.id, email: i.email, role: i.role, mine: i.invited_by === user.id }))} />
     </div>
   );

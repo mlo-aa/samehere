@@ -3,17 +3,21 @@
 import { useEffect, useRef, useState } from "react";
 import Image from "next/image";
 import FlowDiagram from "./FlowDiagram";
+import { useT } from "@/i18n/client";
+import type { T } from "@/i18n";
 import Reveal from "./Reveal";
 import { OrgMock, PayMock, ReceiptMock } from "./mocks";
 
-const STEPS = [
-  { n: "01", title: "Create the organization", body: "Start from a Solana multisig your admins already share, for example 2 of 3. Funds sit in that account, never with one person.", Mock: OrgMock },
-  { n: "02", title: "Request spending with a receipt", body: "Upload the receipt. AI reads the provider, amount, date and category as a suggestion you can edit. The file is hashed so it cannot change later.", Mock: ReceiptMock },
-  { n: "03", title: "Approve and pay in USDC", body: "Admins approve the proposal. When it reaches the threshold it is executed, and we mark it paid only after checking the payment on-chain.", Mock: PayMock },
+const steps = (t: T) => [
+  { n: "01", title: t("Create the organization"), body: t("Start from a Solana multisig the admins already share, for example 2 of 3. Funds sit in that account, never with one person."), Mock: OrgMock },
+  { n: "02", title: t("Request spending with a receipt"), body: t("Upload the receipt. AI reads the provider, amount, date and category as a suggestion that can be edited. The file is hashed so it cannot change later."), Mock: ReceiptMock },
+  { n: "03", title: t("Approve and pay in USDC"), body: t("Admins approve the proposal. When it reaches the threshold it is executed, and it is marked paid only after the payment is checked on-chain."), Mock: PayMock },
 ] as const;
 
 /** Scrollytelling: the steps scroll on the left while the matching screen stays pinned on the right (large screens). On phones each step carries its own screen. */
 export default function HowItWorks() {
+  const t = useT();
+  const STEPS = steps(t);
   const [active, setActive] = useState(0);
   const refs = useRef<(HTMLLIElement | null)[]>([]);
 
@@ -32,8 +36,8 @@ export default function HowItWorks() {
       <Image src="/images/sky-2.jpg" alt="" fill sizes="100vw" quality={60} className="-z-20 object-cover" />
       <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-b from-ocean-900/90 via-ocean-900/80 to-ocean-900/90" />
       <div className="mx-auto w-full max-w-5xl px-6 py-20 sm:py-28">
-        <Reveal><p className="label !text-sky-100">How it works</p></Reveal>
-        <Reveal delay={80}><h2 id="how-title" className="mt-3 max-w-xl text-4xl sm:text-5xl">From a receipt to a verified payment in three steps.</h2></Reveal>
+        <Reveal><p className="label !text-sky-100">{t("How it works")}</p></Reveal>
+        <Reveal delay={80}><h2 id="how-title" className="mt-3 max-w-xl text-4xl sm:text-5xl">{t("From a receipt to a verified payment in three steps.")}</h2></Reveal>
         <div className="mt-14 grid gap-10 lg:grid-cols-[1fr_1fr] lg:gap-16">
           <div>
           <div className="sticky top-[calc(var(--header-h)+0.5rem)] z-20 mb-6 rounded-2xl border border-white/15 bg-ocean-900 px-4 py-2.5 text-white lg:hidden"><FlowDiagram active={active} compact /></div>

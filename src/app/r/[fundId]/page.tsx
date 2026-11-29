@@ -7,6 +7,7 @@ import { PageSkeleton } from "@/components/ui/Skeleton";
 import { describeReport } from "@/domain/reportText";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { solanaReader } from "@/server/http";
+import { getLocale, getT } from "@/i18n/server";
 import { loadPublicReport, publicFigures, supabasePublicSource, type PublicDb } from "@/server/publicReport";
 
 // Public, read-only. No account needed. Not indexed by search engines: it is shared by link.
@@ -24,13 +25,15 @@ const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 
 async function Content({ params }: { params: PageProps<"/r/[fundId]">["params"] }) {
   const { fundId } = await params;
+  const t = await getT();
+  const locale = await getLocale();
   if (!UUID.test(fundId)) notFound();
   const admin = createSupabaseAdmin();
-  if (!admin) return <div className="page"><p className="notice">This report is not available right now.</p></div>;
+  if (!admin) return <div className="page"><p className="notice">{t("This report is not available right now.")}</p></div>;
   const reader = solanaReader();
   // A private fund and a fund that does not exist give the same 404.
   const report = await loadPublicReport(supabasePublicSource(admin as unknown as PublicDb), fundId, (s) => reader.explorerUrl("tx", s));
   if (!report) notFound();
-  const summary = await summaryFor(publicFigures(report), getReportSummarizer(), describeReport);
-  return <ReportView report={report} summary={summary} />;
+  const summary = await summaryFor(publicFigures(report), getReportSummarizer(), (f) => describeReport(f, t));
+  return <ReportView report={report} summary={summary} locale={locale} />;
 }

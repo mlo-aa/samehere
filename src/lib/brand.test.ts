@@ -6,7 +6,7 @@ import { BRAND } from "@/config/brand";
 // The brand is always "samehere", lower case. Exceptions: text that is hashed or signed in fixtures (changing a letter would change a
 // pinned hash) and the real name of the Figma file in CLAUDE.md, which is spelled "SameHere — Brand Direction v1".
 const FIGMA_FILE = "SameHere — Brand Direction v1";
-const EXEMPT = new Set(["src/server/demo/receiptPdf.ts", "src/chain/testing/contract.ts", "src/lib/brand.test.ts"]);
+const EXEMPT = new Set(["src/server/demo/receiptPdf.ts", "src/chain/testing/contract.ts", "src/lib/brand.test.ts", "src/i18n/i18n.test.ts", "src/components/landing/LandingPage.test.tsx"]);
 const walk = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
 
 describe("brand name", () => {

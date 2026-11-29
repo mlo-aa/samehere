@@ -1,11 +1,29 @@
-// Refreshes the Supabase session cookie on every request and keeps signed-out users out of /orgs.
+// Refreshes the Supabase session cookie, keeps signed-out users out of /app and /orgs, sends signed-in users from the landing to /app,
+// and serves the landing in the visitor's language (a static page per language, chosen by the cookie or the browser).
 import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
+import { LOCALE_COOKIE, resolveLocale } from "@/i18n";
 import { getSupabaseEnv } from "@/lib/supabase/env";
+import { decide, hasAuthCookie } from "@/lib/routing";
 
 export async function proxy(request: NextRequest) {
   const env = getSupabaseEnv();
-  if (!env) return NextResponse.next({ request });
+  const locale = resolveLocale(request.cookies.get(LOCALE_COOKIE)?.value, request.headers.get("accept-language"));
+  const path = request.nextUrl.pathname;
+  const rewriteOnly = (to: string) => NextResponse.rewrite(new URL(to, request.url));
+
+  // Visitors without a session cookie need no network round trip: the landing stays fast.
+  if (!env || !hasAuthCookie(request.cookies.getAll().map((c) => c.name))) {
+    const d = decide({ pathname: path, signedIn: false, locale });
+    if (d.kind === "rewrite") return rewriteOnly(d.to);
+    if (d.kind === "login") {
+      const url = request.nextUrl.clone();
+      url.pathname = "/login";
+      url.search = `?next=${encodeURIComponent(d.next)}`;
+      return NextResponse.redirect(url);
+    }
+    return NextResponse.next({ request });
+  }
 
   let response = NextResponse.next({ request });
   const supabase = createServerClient(env.url, env.anonKey, {
@@ -20,12 +38,19 @@ export async function proxy(request: NextRequest) {
   });
   const { data: { user } } = await supabase.auth.getUser();
 
-  if (!user && request.nextUrl.pathname.startsWith("/orgs")) {
+  const d = decide({ pathname: path, signedIn: !!user, locale });
+  if (d.kind === "login") {
     const url = request.nextUrl.clone();
     url.pathname = "/login";
-    url.search = `?next=${encodeURIComponent(request.nextUrl.pathname)}`;
+    url.search = `?next=${encodeURIComponent(d.next)}`;
     return NextResponse.redirect(url);
   }
+  if (d.kind === "redirect") {
+    const res = NextResponse.redirect(new URL(d.to, request.url));
+    response.cookies.getAll().forEach((c) => res.cookies.set(c)); // keep a refreshed session
+    return res;
+  }
+  if (d.kind === "rewrite") return rewriteOnly(d.to);
   return response;
 }
 

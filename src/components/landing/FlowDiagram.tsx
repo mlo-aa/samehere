@@ -1,16 +1,15 @@
+import { useT } from "@/i18n/client";
 // The flow as nodes and animated lines. `active` is the step (0 to 2) that is on screen: earlier nodes are done (sky), the current
 // one is white, later ones wait. Lines carry a moving dash while they lead to the current step.
-const NODES = [
-  { label: "Organization", step: 0 },
-  { label: "Receipt", step: 1 },
-  { label: "AI reads", step: 1 },
-  { label: "Approvals", step: 2 },
-  { label: "Paid", step: 2 },
-] as const;
+const NODE_STEPS = [0, 1, 1, 2, 2] as const;
+const nodeLabels = (t: (k: string) => string) => [t("Organization"), t("Receipt"), t("AI reads"), t("Approvals"), t("Paid")];
 
 export default function FlowDiagram({ active, dark = true, compact = false }: { active: number; dark?: boolean; compact?: boolean }) {
+  const t = useT();
+  const labels = nodeLabels(t);
+  const NODES = labels.map((label, i) => ({ label, step: NODE_STEPS[i] }));
   return (
-    <ol className={`flex items-start ${compact ? "" : "pb-6"}`} aria-label="Flow: organization, receipt, AI reading, approvals, paid">
+    <ol className={`flex items-start ${compact ? "" : "pb-6"}`} aria-label={t("Flow: organization, receipt, AI reading, approvals, paid")}>
       {NODES.map((n, i) => {
         const state = n.step < active ? "done" : n.step === active ? "now" : "next";
         const size = compact ? "h-6 w-6" : "h-10 w-10 sm:h-11 sm:w-11";
