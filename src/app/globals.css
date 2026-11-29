@@ -66,12 +66,9 @@ h2 { font-size: 1.5rem; line-height: 1.2; }
 .reveal[data-in="true"] { opacity: 1; transform: none; }
 
 .glass { background: rgb(255 255 255 / 0.1); border: 1px solid rgb(255 255 255 / 0.22); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
-.glow-lime { box-shadow: 0 0 0 1px rgb(203 234 78 / 0.35), 0 0 60px -10px rgb(203 234 78 / 0.55); }
 .card-lift { transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease; }
 .card-lift:hover { transform: translateY(-4px); box-shadow: 0 24px 50px -24px rgb(18 87 166 / 0.35); border-color: var(--color-sky); }
 
-@keyframes drift { from { transform: scale(1.02) translate3d(0, 0, 0); } to { transform: scale(1.08) translate3d(-1.2%, -0.8%, 0); } }
-.drift { animation: drift 28s ease-in-out infinite alternate; will-change: transform; }
 @keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
 .floaty { animation: floaty 7s ease-in-out infinite; }
 @keyframes pop { 0% { opacity: 0; transform: scale(0.85); } 60% { transform: scale(1.04); } 100% { opacity: 1; transform: scale(1); } }
@@ -87,7 +84,7 @@ h2 { font-size: 1.5rem; line-height: 1.2; }
 @media (prefers-reduced-motion: reduce) {
   .reveal, .rise, .mock-in > *, .shape-fill, .pop { opacity: 1; transform: none; animation: none; transition: none; }
   .type { animation: none; }
-  .drift, .floaty { animation: none; }
+  .floaty { animation: none; }
   .btn, .btn-primary::after, .card-lift { transition: none; }
   .btn:hover, .card-lift:hover { transform: none; }
 }
@@ -104,8 +101,8 @@ h2 { font-size: 1.5rem; line-height: 1.2; }
 .motion-btn { display: none; }
 .hero-root[data-motion="ask"] .motion-btn { display: inline-flex; }
 
-.tilt-card { position: relative; overflow: hidden; transform: perspective(900px) rotateX(var(--tx, 0deg)) rotateY(var(--ty, 0deg)); transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease; will-change: transform; }
-.tilt-card:hover { box-shadow: 0 30px 60px -30px rgb(10 47 92 / 0.45); }
+.tilt-card { position: relative; overflow: hidden; transform: perspective(900px) rotateX(var(--tx, 0deg)) rotateY(var(--ty, 0deg)); transition: transform 0.35s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.3s ease; }
+.tilt-card:hover { will-change: transform; box-shadow: 0 30px 60px -30px rgb(10 47 92 / 0.45); }
 .tilt-glare { pointer-events: none; position: absolute; inset: 0; opacity: 0; transition: opacity 0.3s ease; background: radial-gradient(circle 220px at var(--mx, 50%) var(--my, 50%), rgb(255 255 255 / 0.5), transparent 70%); }
 .tilt-card:hover .tilt-glare { opacity: 1; }
 
@@ -121,11 +118,11 @@ h2 { font-size: 1.5rem; line-height: 1.2; }
 @keyframes dash { to { background-position: 24px 0; } }
 @keyframes travel { from { left: 0; opacity: 0; } 15% { opacity: 1; } 85% { opacity: 1; } to { left: calc(100% - 8px); opacity: 0; } }
 .flow-line { position: relative; height: 2px; margin-inline: 4px; background: repeating-linear-gradient(90deg, rgb(255 255 255 / 0.28) 0 6px, transparent 6px 12px); background-size: 24px 2px; border-radius: 2px; }
-.flow-line-on { background: repeating-linear-gradient(90deg, var(--color-lime) 0 8px, transparent 8px 16px); background-size: 24px 2px; animation: dash 0.9s linear infinite; }
-.flow-line-on::after { content: ""; position: absolute; top: -3px; width: 8px; height: 8px; border-radius: 9999px; background: var(--color-lime); box-shadow: 0 0 14px 2px rgb(203 234 78 / 0.8); animation: travel 1.8s ease-in-out infinite; }
+.flow-line-on { background: repeating-linear-gradient(90deg, #fff 0 8px, transparent 8px 16px); background-size: 24px 2px; animation: dash 0.9s linear infinite; }
+.flow-line-on::after { content: ""; position: absolute; top: -3px; width: 8px; height: 8px; border-radius: 9999px; background: #fff; animation: travel 1.8s ease-in-out infinite; }
 .flow-node { border-color: rgb(255 255 255 / 0.35); color: #fff; background: rgb(255 255 255 / 0.08); transition: background-color 0.4s ease, color 0.4s ease, box-shadow 0.4s ease, transform 0.4s ease, border-color 0.4s ease; }
-.flow-done { background: var(--color-lime); color: var(--color-ink); border-color: var(--color-lime); }
-.flow-now { background: #fff; color: var(--color-ink); border-color: #fff; transform: scale(1.12); box-shadow: 0 0 0 6px rgb(203 234 78 / 0.35), 0 0 28px 4px rgb(203 234 78 / 0.55); }
+.flow-done { background: var(--color-sky); color: var(--color-ink); border-color: var(--color-sky); }
+.flow-now { background: #fff; color: var(--color-ink); border-color: #fff; transform: scale(1.12); box-shadow: 0 0 0 4px rgb(255 255 255 / 0.28); }
 @media (prefers-reduced-motion: reduce) {
   .hero-light { display: none; }
   .ripple { display: none; }

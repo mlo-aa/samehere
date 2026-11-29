@@ -17,7 +17,7 @@ export default function HeroInteractive({ children, className = "" }: { children
   const s = useRef({
     ptr: { x: 0, y: 0 }, drag: { x: 0, y: 0 }, gyro: { x: 0, y: 0 }, base: null as null | { g: number; b: number },
     cx: 0, cy: 0, lx: 50, ly: 30, clx: 50, cly: 30, lo: 0, clo: 0, scroll: 0, raf: 0, visible: true, reduce: false,
-    start: null as null | { x: number; y: number }, id: 0,
+    start: null as null | { x: number; y: number }, id: 0, gyroOn: false,
   });
 
   const tickRef = useRef<() => void>(() => undefined);
@@ -27,6 +27,7 @@ export default function HeroInteractive({ children, className = "" }: { children
     const t = s.current;
     if (e.gamma == null || e.beta == null) return;
     t.base ??= { g: e.gamma, b: e.beta }; // whatever way the phone is held when it starts is "centered"
+    if (Math.abs(e.gamma - t.base.g) > 60 || Math.abs(e.beta - t.base.b) > 60) t.base = { g: e.gamma, b: e.beta }; // posture changed a lot: recenter
     t.gyro = { x: clamp((e.gamma - t.base.g) / 25, -1, 1), y: clamp((e.beta - t.base.b) / 25, -1, 1) };
     kick();
   }, [kick]);
@@ -54,14 +55,19 @@ export default function HeroInteractive({ children, className = "" }: { children
     t.reduce = window.matchMedia("(prefers-reduced-motion: reduce)").matches;
     if (t.reduce) return;
     const onScroll = () => { t.scroll = clamp(window.scrollY / Math.max(1, el.offsetHeight), 0, 1); kick(); };
-    const io = new IntersectionObserver(([e]) => { t.visible = e.isIntersecting; if (t.visible) kick(); });
+    // The sensor listener only lives while the hero is on screen; coming back recalibrates "centered".
+    const io = new IntersectionObserver(([e]) => {
+      t.visible = e.isIntersecting;
+      if (t.visible) { if (t.gyroOn) { t.base = null; window.addEventListener("deviceorientation", onOrientation); } kick(); }
+      else window.removeEventListener("deviceorientation", onOrientation);
+    });
     io.observe(el);
     window.addEventListener("scroll", onScroll, { passive: true });
     onScroll();
     // Phones: iOS asks permission from a tap (button below); elsewhere the sensor can simply be listened to.
     if (window.matchMedia("(pointer: coarse)").matches && "DeviceOrientationEvent" in window) {
       if (typeof (DeviceOrientationEvent as OrientationCtor).requestPermission === "function") el.dataset.motion = "ask";
-      else { window.addEventListener("deviceorientation", onOrientation); el.dataset.motion = "on"; }
+      else { t.gyroOn = true; window.addEventListener("deviceorientation", onOrientation); el.dataset.motion = "on"; }
     }
     return () => { io.disconnect(); window.removeEventListener("scroll", onScroll); window.removeEventListener("deviceorientation", onOrientation); cancelAnimationFrame(t.raf); t.raf = 0; };
   }, [kick, onOrientation]);
@@ -95,7 +101,7 @@ export default function HeroInteractive({ children, className = "" }: { children
   };
   const enableMotion = () => {
     (DeviceOrientationEvent as OrientationCtor).requestPermission?.().then((r) => {
-      if (r === "granted") { window.addEventListener("deviceorientation", onOrientation); if (root.current) root.current.dataset.motion = "on"; }
+      if (r === "granted") { s.current.gyroOn = true; s.current.base = null; window.addEventListener("deviceorientation", onOrientation); if (root.current) root.current.dataset.motion = "on"; }
     }).catch(() => undefined);
   };
 

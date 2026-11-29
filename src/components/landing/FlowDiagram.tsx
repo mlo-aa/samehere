@@ -1,5 +1,5 @@
-// The flow as nodes and animated lines. `active` is the step (0 to 2) that is on screen: earlier nodes are done (lime), the current
-// ones glow, later ones wait. Lines carry a moving dash while they lead to the current step.
+// The flow as nodes and animated lines. `active` is the step (0 to 2) that is on screen: earlier nodes are done (sky), the current
+// one is white, later ones wait. Lines carry a moving dash while they lead to the current step.
 const NODES = [
   { label: "Organization", step: 0 },
   { label: "Receipt", step: 1 },

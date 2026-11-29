@@ -3,7 +3,7 @@
 import Image from "next/image";
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { FaintShape, Shape, StatusChip } from "@/components/BrandShapes";
+import { Shape } from "@/components/BrandShapes";
 import Logo from "@/components/Logo";
 import { BRAND } from "@/config/brand";
 import CountUp from "./CountUp";
@@ -38,23 +38,23 @@ function HeroCards() {
           </div>
         </div>
         <div className="hcard" style={v({ "--x": 0, "--ax": 0, "--y": "0px" })}>
-          <div className="floaty rounded-2xl bg-ink p-3 text-white shadow-[0_40px_80px_-20px_rgb(10_47_92/0.7)] md:rounded-3xl md:p-5">
-            <div className="label !text-white/60">Proposal · 2 of 3</div>
-            <div className="my-2 flex gap-1.5 md:my-3"><Shape width={34} /><Shape width={34} /><Shape width={34} stroke="#fff" /></div>
-            <div className="rounded-full bg-lime px-3 py-1.5 text-center text-xs font-medium text-ink md:text-sm">Execute</div>
+          <div className="floaty rounded-2xl bg-off p-3 text-ink shadow-[0_40px_80px_-20px_rgb(10_47_92/0.7)] md:rounded-3xl md:p-5">
+            <div className="label">Proposal · 2 of 3</div>
+            <div className="my-2 flex gap-1.5 md:my-3"><Shape width={34} fill="var(--color-ink)" /><Shape width={34} fill="var(--color-ink)" /><Shape width={34} stroke="var(--color-ink)" /></div>
+            <div className="rounded-full bg-ink px-3 py-1.5 text-center text-xs font-medium text-white md:text-sm">Execute</div>
           </div>
         </div>
         <div className="hcard" style={v({ "--x": 1, "--ax": 1, "--y": "22px" })}>
           <div className={`${card} floaty`} style={v({ animationDelay: "-1s" })}>
             <div className="label">Fund · Community event</div>
             <div className="tabular mt-1 text-lg font-semibold tracking-tight md:text-2xl">2,000 free</div>
-            <div className="mt-2 h-2 overflow-hidden rounded-full bg-sky-100"><div className="h-full w-2/3 rounded-full bg-lime" /></div>
+            <div className="mt-2 h-2 overflow-hidden rounded-full bg-sky-100"><div className="h-full w-2/3 rounded-full bg-ocean" /></div>
             <div className="mt-2 text-xs text-ink-500">of 3,000 USDC</div>
           </div>
         </div>
         <div className="hcard hidden md:block" style={v({ "--x": 2, "--ax": 2, "--y": "50px" })}>
           <div className={`${card} floaty`} style={v({ animationDelay: "-3s" })}>
-            <StatusChip status="pagado" />
+            <span className="inline-flex items-center gap-2 rounded-full bg-sky-100 px-3 py-1 text-xs font-medium"><Shape width={16} fill="var(--color-ink)" />Paid</span>
             <div className="mt-3 text-sm font-medium">Verified on-chain</div>
             <div className="mt-1 font-mono text-[10px] text-ink-500">Tx 5Ax1…7xsz</div>
           </div>
@@ -102,11 +102,11 @@ export function Bento() {
     <section aria-labelledby="bento-title" className="mx-auto w-full max-w-5xl px-6 pb-24 sm:pb-32">
       <Reveal><h2 id="bento-title" className="max-w-xl" style={{ fontSize: "clamp(2rem, 5vw, 3rem)" }}>Rules you can read. Numbers you can check.</h2></Reveal>
       <div className="mt-10 grid gap-3 md:grid-cols-4 md:grid-rows-[auto_auto_auto]">
-        <Reveal className="md:col-span-2 md:row-span-2"><Tilt className="h-full rounded-3xl border border-stone bg-gradient-to-br from-sky-100 via-white to-lime-200/60">
+        <Reveal className="md:col-span-2 md:row-span-2"><Tilt className="h-full rounded-3xl border border-stone bg-gradient-to-br from-sky-100 via-white to-sky-100/50">
           <div className={`${card} flex h-full flex-col gap-5`}>
             <div><div className="label">Funds with rules</div><h3 className="mt-2 text-2xl">A request can&apos;t spend more than the fund has free.</h3></div>
             <div className="mt-auto flex flex-col gap-3 rounded-2xl border border-white/70 bg-white/70 p-4 backdrop-blur">
-              {[["Income", 3000, "100%", "bg-ocean"], ["Assigned to fund", 3000, "100%", "bg-ocean-400"], ["Pending requests", 1000, "33%", "bg-lime-700"], ["Free", 2000, "67%", "bg-lime"]].map(([l, n, w, c], i) => (
+              {[["Income", 3000, "100%", "bg-ocean"], ["Assigned to fund", 3000, "100%", "bg-ocean-400"], ["Pending requests", 1000, "33%", "bg-sky"], ["Free", 2000, "67%", "bg-ink"]].map(([l, n, w, c], i) => (
                 <div key={l as string} className="text-sm"><div className="flex justify-between"><span>{l}</span><span className="tabular font-medium">{(n as number).toLocaleString("en-US")}</span></div>
                   <div className="mt-1 h-2 overflow-hidden rounded-full bg-sky-100"><div className={`bar h-full rounded-full ${c}`} style={v({ "--w": w as string, "--d": `${i * 120}ms` })} /></div></div>
               ))}
@@ -152,7 +152,7 @@ export function Bento() {
           </div>
         </Tilt></Reveal>
 
-        <Reveal delay={160} className="md:col-span-2"><Tilt className="h-full rounded-3xl border border-stone bg-gradient-to-br from-lime-200/70 via-white to-sky-100">
+        <Reveal delay={160} className="md:col-span-2"><Tilt className="h-full rounded-3xl border border-stone bg-gradient-to-br from-sky-100 via-white to-sky-100">
           <div className={`${card} flex h-full flex-col gap-3`}>
             <div className="label">Public report</div>
             <h3 className="text-2xl">A read-only page for your community.</h3>
@@ -248,7 +248,6 @@ export function FinalCta({ actions }: { actions: ReactNode }) {
   return (
     <section aria-labelledby="cta-title" className="mx-3 mt-16 sm:mx-6">
       <PatternField className="rounded-[2rem] bg-gradient-to-b from-ocean to-ocean-900 text-white">
-        <FaintShape className="-left-24 top-4 !opacity-[0.08]" />
         <div className="mx-auto flex w-full max-w-3xl flex-col items-center gap-6 px-6 py-24 text-center sm:py-32">
           <Reveal><h2 id="cta-title" className="text-balance" style={{ fontSize: "clamp(2.2rem, 6vw, 3.75rem)", lineHeight: 1.02 }}>Start your shared account.</h2></Reveal>
           <Reveal delay={80}><p className="max-w-md text-lg text-white/85">Create an account, set up your organization and make your first request in minutes.</p></Reveal>

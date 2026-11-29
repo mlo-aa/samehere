@@ -3,11 +3,11 @@
 import { useRef, type ReactNode } from "react";
 import { MARK_LIME_PATH } from "@/components/Logo";
 
-// A field of tiny brand shapes (same lime form as the logo) fading out downward. A brighter copy of the pattern shows only
+// A field of tiny brand shapes (same lime form as the logo) fading out downward. A sky-blue copy of the pattern shows only
 // around the pointer or finger, like a light passing over it. Static when the user prefers reduced motion.
 const tile = (fill: string, opacity: number) =>
   `url("data:image/svg+xml,${encodeURIComponent(`<svg xmlns='http://www.w3.org/2000/svg' viewBox='-20 40 140 54'><path d='${MARK_LIME_PATH}' fill='${fill}' fill-opacity='${opacity}'/></svg>`)}")`;
-const BASE = tile("#ffffff", 0.16), LIT = tile("#cbea4e", 1);
+const BASE = tile("#ffffff", 0.16), LIT = tile("#8dbce3", 1);
 
 export default function PatternField({ children, className = "" }: { children: ReactNode; className?: string }) {
   const ref = useRef<HTMLDivElement>(null);
