@@ -2,7 +2,7 @@
 
 **Shared money. Shared decisions.**
 
-> **TL;DR (EN):** samehere is a shared treasury for communities and small teams, running on Solana devnet. A group has a 2-of-3 Squads multisig; the creator signs with Phantom and can start alone (**Just me for now**), then invite admins 2 and 3 **by email**: they sign in to samehere, create an embedded Solana wallet with Pollar (Google or an email code, no extension, no seed phrase), and an existing admin adds that wallet on-chain. Payments stay off until the declared 2-of-3 team is complete. Deposits arrive on-chain, members file spending requests with a receipt (an AI model pre-fills the fields, a person confirms), admins approve on-chain, and the server only marks a request **Paid** after it verifies the transaction on the blockchain. UI in English and Spanish. Live demo: <https://samehereapp.vercel.app> (launch video right after the hero) · How it works: <https://samehereapp.vercel.app/docs>. Devnet only, test keys only (including Pollar **Test** keys), not custody.
+> **TL;DR (EN):** samehere is a shared treasury for communities and small teams, running on Solana devnet. A group has a 2-of-3 Squads multisig; the creator signs with Phantom and can start alone (**Just me for now**), then invite admins 2 and 3 **by email**: they sign in to samehere, create an embedded Solana wallet with Pollar (Google or an email code, no extension, no seed phrase), and an existing admin adds that wallet on-chain. Payments stay off until the declared 2-of-3 team is complete. Deposits arrive on-chain, members file spending requests with a receipt (an AI model pre-fills the fields, a person confirms), admins approve on-chain, and the server only marks a request **Paid** after it verifies the transaction on the blockchain. UI in English and Spanish. **Demo video (3-minute pitch):** <https://youtu.be/K04pfDCQuAI> · Live demo: <https://samehereapp.vercel.app> (the launch video is also on the landing, right after the hero) · How it works: <https://samehereapp.vercel.app/docs>. Devnet only, test keys only (including Pollar **Test** keys), not custody.
 
 ## Qué es y qué problema resuelve
 
@@ -22,7 +22,8 @@ Las comunidades, asociaciones, startups y DAOs manejan dinero en común con herr
 ## Demo en vivo
 
 - **App:** <https://samehereapp.vercel.app>
-- **Video de la demo:** el video de lanzamiento está en la landing, justo después del hero: <https://samehereapp.vercel.app> (archivo `/video/samehere-demo.mp4`).
+- **Video de la demo (pitch de 3 minutos):** <https://youtu.be/K04pfDCQuAI>
+- **Video de lanzamiento:** también está en la landing, justo después del hero: <https://samehereapp.vercel.app> (archivo `/video/samehere-demo.mp4`).
 - **Cómo funciona (en la app, inglés y español):** <https://samehereapp.vercel.app/docs>
 - **Repositorio:** <https://github.com/mlo-aa/samehere>
 
@@ -103,6 +104,8 @@ Next.js 16 (App Router, TypeScript estricto) y Tailwind v4 en Vercel · Supabase
 ## Cómo probarlo como juez
 
 ### Ruta rápida (3 minutos, sin instalar nada, sin wallet)
+
+Mirá primero el **video de la demo** (pitch de 3 minutos): <https://youtu.be/K04pfDCQuAI>.
 
 1. Abrí <https://samehereapp.vercel.app>. Recorré la landing: el hero, el **video de lanzamiento** (justo después), "How it works" (el flujo se anima con el scroll) y la sección de seguridad. La guía de cómo funciona, incluido el bloque "Wallets with Pollar", está en <https://samehereapp.vercel.app/docs>.
 2. **Create an account** → correo y contraseña de al menos 8 caracteres → entrás directo (sin confirmar el correo).

@@ -33,7 +33,7 @@ async function Content() {
     t("Payments stay off until the declared 2-of-3 team is complete. Then the threshold is 2 and payments turn on."),
   ];
   return (
-    <div className="mx-auto flex w-full max-w-5xl flex-col gap-14 px-6 pb-16 pt-10 sm:pt-16">
+    <div lang={locale} className="mx-auto flex w-full max-w-5xl flex-col gap-14 px-6 pb-16 pt-10 sm:pt-16">
       <header className="flex flex-col gap-4">
         <p className="label">{t("Docs")}</p>
         <h1 style={{ fontSize: "clamp(2.2rem, 6vw, 3.6rem)", lineHeight: 1.05 }}>{t("How samehere works")}</h1>
