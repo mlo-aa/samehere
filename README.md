@@ -1,4 +1,4 @@
-# SameHere
+# samehere
 
 **Shared money. Shared decisions.** Tesorería compartida para comunidades, startups, agencias y asociaciones web3, sobre Solana (devnet).
 Una organización crea una multisig 2 de 3 (Squads v4), recibe fondos, la app los asigna a fondos, recibe solicitudes de gasto con recibo, los administradores aprueban 2 de 3, el pago se ejecuta y **un servidor lo verifica en la cadena** antes de mostrarlo como pagado, y el reporte del fondo se arma solo.
@@ -54,7 +54,7 @@ En el SQL Editor de Supabase, en este orden:
 3. `supabase/migrations/0003_pending_invites.sql`: invitaciones simples (tabla `pending_invites` y funciones solo para el servidor). Sin ella la pantalla "Invite people" falla.
 4. `supabase/migrations/0004_invites_server_only.sql`: las invitaciones solo se escriben desde el servidor, se quita la aprobación de cuentas sin confirmar y se reemplaza `accept_invites_for_user`. Va después de la 0003 y se puede aplicar más de una vez.
 
-`supabase/dev-reset.sql` borra todo lo de SameHere para reaplicar desde cero (**destructivo, solo desarrollo**).
+`supabase/dev-reset.sql` borra todo lo de samehere para reaplicar desde cero (**destructivo, solo desarrollo**).
 
 ## Scripts de devnet (`scripts/`)
 

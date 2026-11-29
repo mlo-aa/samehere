@@ -1,4 +1,4 @@
-# MVP "SameHere" — hackathon dev3pack (Solana)
+# MVP "samehere" — hackathon dev3pack (Solana)
 
 Desarrollador principal: Claude. Emilio aprueba y prueba. Este archivo es la especificación de trabajo.
 
@@ -23,7 +23,7 @@ Next.js (App Router), TypeScript estricto, Tailwind, pnpm. `@solana/web3.js`, `@
 
 ## 4. Estructura y regla de cadena
 ```
-src/config/brand.ts   # BRAND = { name: "SameHere", tagline: "Shared money. Shared decisions." }; único lugar del nombre, tagline y tokens visuales
+src/config/brand.ts   # BRAND = { name: "samehere", tagline: "Shared money. Shared decisions." }; único lugar del nombre, tagline y tokens visuales
 src/domain/           # TS puro, SIN imports de cadena
 src/chain/{port.ts,registry.ts,solana/,stellar/(NotImplemented),testing/}
 src/ai/  src/server/  src/app/
@@ -59,9 +59,9 @@ Migración `supabase/migrations/0001_init.sql` con: organizations, members (admi
 - **C6** Reporte con `domain`, resumen IA rotulado "Resumen generado con IA", `/r/[fundId]` público sin recibos ni datos personales.
 - **C7** `scripts/seed-demo.ts`, pulido visual, README, guion de demo de 3 minutos.
 
-## 9. Marca: SameHere
-Plataforma financiera sobre Solana para fondos colectivos, reembolsos, aprobaciones compartidas y liquidez transparente. Humano pero tecnológico: confianza, autonomía, pertenencia. Dirección visual: Atmospheric Tech + Editorial Minimalism. Referencia: Figma "SameHere — Brand Direction v1" (https://www.figma.com/design/kbP7SzJsocMahoEH1llsZB); si no se puede leer, seguir esto.
-- Nombre y tagline solo en `BRAND`: "SameHere" / "Shared money. Shared decisions."
+## 9. Marca: samehere
+Plataforma financiera sobre Solana para fondos colectivos, reembolsos, aprobaciones compartidas y liquidez transparente. Humano pero tecnológico: confianza, autonomía, pertenencia. Dirección visual: Atmospheric Tech + Editorial Minimalism. Referencia: Figma "samehere — Brand Direction v1" (https://www.figma.com/design/kbP7SzJsocMahoEH1llsZB); si no se puede leer, seguir esto.
+- Nombre y tagline solo en `BRAND`: "samehere" / "Shared money. Shared decisions."
 - Tono (inglés): cálido, inteligente, directo. Frases cortas. Ej.: "Upload the receipt. Your team approves. We check the payment on-chain.", "Paid · verified on-chain".
 - Colores como tokens de Tailwind (sin hex en componentes): `ocean` #1257A6 (900 #0A2F5C, 700 #0E4585, 400 #4A8AC8), `sky` #8DBCE3 y `sky-100` #DCEAF7, `lime` #CBEA4E (700 #8FA82A, 200 #EAF6B6; una sola señal de acción/estado por zona, siempre con texto `ink`; nunca como texto sobre claro), `off` #FAFAF8 (lienzo), `stone` #E4E4DE (bordes), `ink` #101116, `ink-500` #5B5E69. `sky` sobre `ocean` solo para texto grande.
 - Tipografía: **Inter Tight** para titulares (SemiBold, tracking -5%, line-height cerrado, sentence case; display 92/92, H1 56/60, H2 32/38) y **DM Sans** para textos e interfaces (body 18/28, UI 14/20 Medium, caption 12/16, cifras tabulares en montos). Etiquetas de metadatos en **DM Mono**, mayúsculas, +8%. Cargadas con `next/font/google` (`Inter_Tight`, `DM_Sans`, `DM_Mono`). Sin serif.
@@ -71,7 +71,7 @@ Plataforma financiera sobre Solana para fondos colectivos, reembolsos, aprobacio
   <svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 87.47"><path d="M44.14 46.58C33.77 47.68 31.19 51.06 24.31 58.48L12.17 70.98C8.09 75.19 5.72 76.21 4.59 81.46C5.17 85.95 5.3 85.76 9.66 87.47L59.69 87.41C68.52 86.27 71.56 83.99 77.75 77.63L96.21 58.7C99.78 53.5 100.79 49.5 94.16 46.48L44.14 46.58Z" fill="#CBEA4E"/><path d="M49.21 0C38.91 1.05 35.15 4.17 28.31 11.61L6.17 34.53C2.2 38.44 0.98 38.8 0 44.05C0.49 48.84 0.85 49.17 5.38 50.69L30.73 50.5C36.49 44.28 37.45 41.36 45.94 39.47L65.99 38.97C74.88 37.16 76.88 33.85 83.07 27.27L98.43 10.93C101.02 5.46 100.66 3.17 95.4 0.12L49.21 0Z" fill="#1257A6"/></svg>
   ```
 
-  Diagonales ≈45° desde la vertical. Wordmark "SameHere" en Inter Tight SemiBold, tracking -5%, color `ink`; separación marca–wordmark 0.26 × tamaño de texto. Variantes: principal, mono (ink, blanca, ink sobre lima; ambas formas del mismo color), negativa (off-white + lime sobre ocean, ink o cielo) e isotipo solo. `<Logo variant="primary|mono|negative|mark" />` cambia solo el fill por variante. Nunca contorno, sombra ni degradado. Mínimo 16 px; favicon 32 px.
+  Diagonales ≈45° desde la vertical. Wordmark "samehere" en Inter Tight SemiBold, tracking -5%, color `ink`; separación marca–wordmark 0.26 × tamaño de texto. Variantes: principal, mono (ink, blanca, ink sobre lima; ambas formas del mismo color), negativa (off-white + lime sobre ocean, ink o cielo) e isotipo solo. `<Logo variant="primary|mono|negative|mark" />` cambia solo el fill por variante. Nunca contorno, sombra ni degradado. Mínimo 16 px; favicon 32 px.
 - Lenguaje gráfico: foto de cielo a sangre en portada/footer con tinte ocean (`public/sky.jpg`; si no hay, degradado ocean→sky con TODO); tarjetas `off` al 96%, radio 24 px, sombra suave, perspectiva leve en el hero (desactivar con `prefers-reduced-motion`); titulares enormes en sentence case; wordmark gigante recortado en el footer; botones píldora; chips con nombres ("María approved"); tarjetas para recibo, propuesta y firma.
 - Elementos derivados: patrón de la forma lima (path inferior) al 8–12% de opacidad con como máximo una forma lime; esa forma como glifo de estado en chips; recortes de foto con su silueta; stepper de aprobaciones con tres formas (rellena = aprobada, contorno = pendiente, lime = ejecutada).
 - Evitar: estética cripto (monedas, neón, mundos oscuros con brillos), gradientes futuristas, ilustraciones infantiles/mascotas.

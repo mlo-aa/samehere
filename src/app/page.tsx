@@ -2,7 +2,7 @@ import { Suspense } from "react";
 import Link from "next/link";
 import EmptyState from "@/components/EmptyState";
 import HowItWorks from "@/components/landing/HowItWorks";
-import { Features, FinalCta, Hero, Security, SiteFooter, ValueProps } from "@/components/landing/Sections";
+import { Bento, FinalCta, Hero, IdeasWithPattern, Security, SiteFooter, Stack, Statement } from "@/components/landing/Sections";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { claimInvitesFor, getSessionAmr } from "@/server/invites";
 
@@ -12,10 +12,12 @@ export default function Home() {
       <noscript><style>{".reveal{opacity:1!important;transform:none!important}"}</style></noscript>
       <Hero actions={<Suspense fallback={<div className="h-12" />}><Actions /></Suspense>} />
       <Suspense fallback={null}><YourOrganizations /></Suspense>
-      <ValueProps />
+      <Statement />
+      <Bento />
+      <IdeasWithPattern />
       <HowItWorks />
-      <Features />
       <Security />
+      <Stack />
       <FinalCta actions={<Suspense fallback={<div className="h-12" />}><Actions /></Suspense>} />
       <SiteFooter />
     </>
@@ -28,14 +30,14 @@ async function Actions() {
   const user = (await supabase.auth.getUser()).data.user;
   if (!user) {
     return (
-      <div className="flex flex-wrap gap-3">
+      <div className="flex flex-wrap justify-center gap-3">
         <Link href="/login" className="btn btn-primary">Create an account</Link>
         <Link href="#how" className="btn btn-ghost">See how it works</Link>
       </div>
     );
   }
   return (
-    <div className="flex flex-wrap gap-3">
+    <div className="flex flex-wrap justify-center gap-3">
       <Link href="/orgs/new" className="btn btn-primary">Create an organization</Link>
       <Link href="/orgs/join" className="btn btn-ghost">Join as admin</Link>
     </div>
