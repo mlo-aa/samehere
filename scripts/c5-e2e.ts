@@ -12,6 +12,7 @@ import type { WalletPort } from "@/chain/port";
 import { MemoryProposalStore } from "@/server/memoryStores";
 import { ProposalError, prepareProposal, registerProposal, syncProposal, type ExpenseRec } from "@/server/proposals";
 import { RPC_URL, connection, loadKey, readState, tx as txUrl } from "./_lib";
+const TEAM = { threshold: 2, members: 3 };
 
 const wallet = (kp: Keypair): WalletPort => ({
   address: kp.publicKey.toBase58(),
@@ -63,14 +64,14 @@ async function main() {
   store.seed(expense.id, "solicitado");
 
   console.log("3. liquidity at the exact boundary, on the real balance");
-  const blocked = await must("prepare with budget 999999", prepareProposal(reader, { treasury: t, expense, ledger: ledger("999999"), hasProposal: false }));
+  const blocked = await must("prepare with budget 999999", prepareProposal(reader, { treasury: t, expense, ledger: ledger("999999"), hasProposal: false, declared: TEAM }));
   ok("fund free = -1 unit BLOCKS the proposal", blocked === null);
-  const exact = await prepareProposal(reader, { treasury: t, expense, ledger: ledger("1000000"), hasProposal: false });
+  const exact = await prepareProposal(reader, { treasury: t, expense, ledger: ledger("1000000"), hasProposal: false, declared: TEAM });
   ok("fund free = 0 units ALLOWS it", exact.amountUnits === "1000000" && exact.memo === receiptHash);
 
   console.log("4. creating the proposal on the chain and registering it (the chain must confirm it pays exactly this)");
   const ref = await signer.createPaymentProposal(t, exact, wa);
-  await registerProposal({ reader, store }, { treasury: t, expense, ledger: ledger("1000000"), hasProposal: false, chainRef: ref.chainRef, createdBy: "member-a" });
+  await registerProposal({ reader, store }, { treasury: t, expense, ledger: ledger("1000000"), hasProposal: false, declared: TEAM, chainRef: ref.chainRef, createdBy: "member-a" });
   ok("registered, request is now 'propuesto'", store.status.get(expense.id) === "propuesto", `proposal #${ref.chainRef}`);
   const details = await reader.getProposalDetails(t, ref);
   ok("details decoded from the chain", details.to === recipient.toBase58() && details.amountUnits === "1000000" && details.memo === receiptHash);
@@ -96,7 +97,7 @@ async function main() {
     const hostileExpense: ExpenseRec = { ...expense, id: "exp-hostile" };
     store.seed(hostileExpense.id, "solicitado");
     let refused = "";
-    try { await registerProposal({ reader, store }, { treasury: t, expense: hostileExpense, ledger: ledger("9000000"), hasProposal: false, chainRef: index.toString(), createdBy: "member-a" }); }
+    try { await registerProposal({ reader, store }, { treasury: t, expense: hostileExpense, ledger: ledger("9000000"), hasProposal: false, declared: TEAM, chainRef: index.toString(), createdBy: "member-a" }); }
     catch (e) { refused = e instanceof ProposalError ? `${e.code}: ${e.message}` : (e as Error).message; }
     ok("the hostile proposal is REFUSED and nothing is recorded", refused.startsWith("not_on_chain") && store.status.get("exp-hostile") === "solicitado", refused.slice(0, 120));
   }
@@ -107,11 +108,11 @@ async function main() {
   ok("after 1 approval: still active", state.status === "activa" && state.approvals.length === 1);
   const early = await must("execute with 1 approval", signer.execute(t, ref, wa));
   ok("execute with 1 approval is refused by the chain", early === null);
-  ok("sync with 1 approval keeps it 'propuesto'", (await syncProposal({ reader, store }, { treasury: t, expense: { ...expense, status: "propuesto" }, proposal: ref })).expense === "propuesto");
+  ok("sync with 1 approval keeps it 'propuesto'", (await syncProposal({ reader, store }, { treasury: t, expense: { ...expense, status: "propuesto" }, proposal: ref, declared: TEAM })).expense === "propuesto");
   await signer.approve(t, ref, wb);
   state = await reader.getProposalState(t, ref);
   ok("after 2 approvals: approved", state.status === "aprobada" && state.approvals.length === 2);
-  ok("sync moves it to 'aprobado'", (await syncProposal({ reader, store }, { treasury: t, expense: { ...expense, status: "propuesto" }, proposal: ref })).expense === "aprobado");
+  ok("sync moves it to 'aprobado'", (await syncProposal({ reader, store }, { treasury: t, expense: { ...expense, status: "propuesto" }, proposal: ref, declared: TEAM })).expense === "aprobado");
 
   console.log("7. executing and verifying on the chain");
   const { signature } = await signer.execute(t, ref, wb);
@@ -125,7 +126,7 @@ async function main() {
   const wrongTreasury = await reader.verifyPayment({ ...t, multisigRef: Keypair.generate().publicKey.toBase58() }, { to: recipient.toBase58(), amountUnits: "1000000", memo: receiptHash }, signature);
   ok("another multisig's view of the same transaction is not accepted", !wrongTreasury.ok, wrongTreasury.reason);
   ok("until the server verifies it, the request is NOT paid", store.status.get(expense.id) === "aprobado");
-  const done = await syncProposal({ reader, store }, { treasury: t, expense: { ...expense, status: "aprobado" }, proposal: ref, clientSignature: signature });
+  const done = await syncProposal({ reader, store }, { treasury: t, expense: { ...expense, status: "aprobado" }, proposal: ref, declared: TEAM, clientSignature: signature });
   ok("verified on-chain -> 'pagado'", done.expense === "pagado" && done.paid?.paid === true && store.status.get(expense.id) === "pagado", JSON.stringify(done.paid));
   const rec = store.proposals.get(expense.id);
   ok("execute signature and verification time recorded", rec?.executeSignature === signature && rec?.verifiedAt instanceof Date);

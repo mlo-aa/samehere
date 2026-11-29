@@ -9,6 +9,10 @@ export type Decision =
 
 const isProtected = (p: string) => p === "/app" || p.startsWith("/app/") || p === "/orgs" || p.startsWith("/orgs/");
 
+/** Old URLs that moved. The query string is kept by the proxy (invite links may carry one). */
+const MOVED: Record<string, string> = { "/orgs/admin-invite": "/app/admin-invite" };
+export const movedTo = (pathname: string): string | null => MOVED[pathname.replace(/\/+$/, "") || "/"] ?? null;
+
 export function decide(i: { pathname: string; signedIn: boolean; locale: Locale }): Decision {
   const p = i.pathname;
   if (!i.signedIn && isProtected(p)) return { kind: "login", next: p };

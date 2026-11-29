@@ -4,12 +4,19 @@ import { createServerClient } from "@supabase/ssr";
 import { NextResponse, type NextRequest } from "next/server";
 import { LOCALE_COOKIE, resolveLocale } from "@/i18n";
 import { getSupabaseEnv } from "@/lib/supabase/env";
-import { decide, hasAuthCookie } from "@/lib/routing";
+import { decide, hasAuthCookie, movedTo } from "@/lib/routing";
 
 export async function proxy(request: NextRequest) {
   const env = getSupabaseEnv();
   const locale = resolveLocale(request.cookies.get(LOCALE_COOKIE)?.value, request.headers.get("accept-language"));
   const path = request.nextUrl.pathname;
+  // Old links (and emails already sent) keep working: /orgs/admin-invite moved to /app/admin-invite, query string included.
+  const moved = movedTo(path);
+  if (moved) {
+    const url = request.nextUrl.clone();
+    url.pathname = moved;
+    return NextResponse.redirect(url);
+  }
   const rewriteOnly = (to: string) => NextResponse.rewrite(new URL(to, request.url));
 
   // Visitors without a session cookie need no network round trip: the landing stays fast.

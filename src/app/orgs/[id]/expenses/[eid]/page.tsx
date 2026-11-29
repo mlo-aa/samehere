@@ -10,6 +10,9 @@ import { getOrgContext, treasuryOf } from "@/server/context";
 import { HttpError, solanaReader } from "@/server/http";
 import ExpenseActions from "./ExpenseActions";
 import { getT } from "@/i18n/server";
+import { paymentReadiness } from "@/domain/readiness";
+import { readinessText } from "@/lib/readinessText";
+import { declaredTeamOf } from "@/server/context";
 
 export default function ExpensePage(props: PageProps<"/orgs/[id]/expenses/[eid]">) {
   return (
@@ -42,7 +45,14 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/expenses/[eid
   // The state shown here is read from the chain, not from our database.
   let chain: ProposalState | null = null;
   let chainMembers: string[] | null = null;
-  try { chainMembers = (await reader.getTreasuryConfig(org.multisig_ref)).members; } catch { /* shown as unavailable */ }
+  // Payments are on only when the chain has the team the organization declares (migration 0005). Unreadable chain: off.
+  let paymentsOff: string | null = t("We could not read the shared account right now, so payments are paused until we can.");
+  try {
+    const cfg = await reader.getTreasuryConfig(org.multisig_ref);
+    chainMembers = cfg.members;
+    const r = paymentReadiness(declaredTeamOf(org), { threshold: cfg.threshold, members: cfg.members.length });
+    paymentsOff = r.ready ? null : readinessText(r, { members: cfg.members.length, threshold: cfg.threshold }, declaredTeamOf(org), t);
+  } catch { /* shown as unavailable */ }
   if (prop) { try { chain = await reader.getProposalState(treasury, { chainRef: prop.chain_ref }); } catch { /* shown as unavailable */ } }
   const names = Object.fromEntries((people ?? []).filter((m) => m.wallet).map((m) => [m.wallet as string, m.display_name]));
   const statusLabel: Record<ExpenseStatus, string> = { solicitado: t("Requested"), propuesto: t("Awaiting approvals"), aprobado: t("Approved · ready to pay"), pagado: t("Paid · verified on-chain"), rechazado: t("Rejected") };
@@ -84,7 +94,7 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/expenses/[eid
         orgId={id} expenseId={eid} status={e.status as ExpenseStatus} isAdmin={ctx.member.role === "admin"} hasReceipt={!!e.receipt_sha256}
         decimals={org.asset.decimals} assetCode={org.asset.code} treasury={treasury} chainRef={prop?.chain_ref ?? null}
         chain={chain ? { status: chain.status, approvals: chain.approvals, rejections: chain.rejections, threshold: chain.threshold } : null}
-        chainMembers={chainMembers} names={names}
+        chainMembers={chainMembers} names={names} paymentsOff={paymentsOff}
         paid={e.status === "pagado" && prop?.execute_signature && prop.verified_at ? { signature: prop.execute_signature, verifiedAt: prop.verified_at, url: reader.explorerUrl("tx", prop.execute_signature) } : null}
       />
     </div>

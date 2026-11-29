@@ -22,6 +22,8 @@ function Form({ defaultMint }: { defaultMint: string }) {
 
   const [name, setName] = useState("");
   const [displayName, setDisplayName] = useState("");
+  // "later": start with only your wallet and add admins 2 and 3 by email afterwards. "full": you already have all three wallets.
+  const [team, setTeam] = useState<"later" | "full">("later");
   const [others, setOthers] = useState(["", ""]);
   const [mint, setMint] = useState(defaultMint);
   const [busy, setBusy] = useState(false);
@@ -29,12 +31,12 @@ function Form({ defaultMint }: { defaultMint: string }) {
   const [error, setError] = useState("");
   const [created, setCreated] = useState<TreasuryRef | null>(null);
 
-  const members = wallet ? [wallet.address, ...others.map((o) => o.trim())] : [];
+  const members = wallet ? (team === "later" ? [wallet.address] : [wallet.address, ...others.map((o) => o.trim())]) : [];
   const problem = !wallet ? t("Connect Phantom first.")
     : !name.trim() || !displayName.trim() ? t("Add the organization name and your name.")
     : !reader.validateAddress(mint.trim()) ? t("The asset mint is not a valid address.")
     : members.some((m) => !reader.validateAddress(m)) ? t("Each member needs a valid wallet address.")
-    : new Set(members).size !== members.length ? t("The three wallets must be different.")
+    : team === "full" && new Set(members).size !== members.length ? t("The three wallets must be different.")
     : "";
 
   async function register(ref: { multisigRef: string }) {
@@ -45,7 +47,7 @@ function Form({ defaultMint }: { defaultMint: string }) {
     for (let attempt = 0; attempt < 6; attempt++) {
       const res = await fetch("/api/orgs", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name, displayName, multisigRef: ref.multisigRef, wallet: wallet!.address, asset: { code: "USDC", id: mint.trim(), decimals: 6 }, proof }),
+        body: JSON.stringify({ name, displayName, multisigRef: ref.multisigRef, wallet: wallet!.address, asset: { code: "USDC", id: mint.trim(), decimals: 6 }, team, proof }),
       });
       const body = (await res.json()) as { id?: string; error?: string; code?: string };
       if (res.ok && body.id) { toast.success(t("Organization created")); return router.push(`/orgs/${body.id}`); }
@@ -60,8 +62,8 @@ function Form({ defaultMint }: { defaultMint: string }) {
     try {
       let ref = created;
       if (!ref) {
-        setStep(t("Approve in Phantom: creating the 2-of-3 multisig..."));
-        ref = await signer.createTreasury({ members, threshold: 2, asset: { code: "USDC", id: mint.trim(), decimals: 6 } }, wallet);
+        setStep(team === "later" ? t("Approve in Phantom: creating your shared account...") : t("Approve in Phantom: creating the 2-of-3 multisig..."));
+        ref = await signer.createTreasury({ members, threshold: team === "later" ? 1 : 2, asset: { code: "USDC", id: mint.trim(), decimals: 6 } }, wallet);
         setCreated(ref);
       }
       await register(ref);
@@ -81,10 +83,16 @@ function Form({ defaultMint }: { defaultMint: string }) {
       <div className="card card-pad flex flex-col gap-4">
       <input className={input} placeholder={t("Organization name (e.g. Orbit Community)")} aria-label={t("Organization name")} value={name} onChange={(e) => setName(e.target.value)} />
       <input className={input} placeholder={t("Your name")} aria-label={t("Your name")} value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
-      <div className="flex flex-col gap-2">
+      <div className="flex flex-col gap-2" role="group" aria-label={t("How do you want to set up your admins?")}>
+        <span className="label">{t("Your admins")}</span>
+        <div className="flex flex-wrap gap-2">
+          <button type="button" aria-pressed={team === "later"} onClick={() => setTeam("later")} className={`btn btn-sm ${team === "later" ? "btn-primary" : "btn-outline"}`}>{t("Just me for now")}</button>
+          <button type="button" aria-pressed={team === "full"} onClick={() => setTeam("full")} className={`btn btn-sm ${team === "full" ? "btn-primary" : "btn-outline"}`}>{t("I have all three wallets")}</button>
+        </div>
+        {team === "later" && <p className="hint !text-sm">{t("You start alone. Add admins 2 and 3 by email later: they sign in and get a wallet, no extension needed. Payments stay off until the team is complete.")}</p>}
         <span className="label">{t("Admin wallets")}</span>
         <input className={`${input} font-mono text-xs`} readOnly aria-label={t("Admin 1 wallet")} value={wallet?.address ?? t("Connect Phantom: this is admin 1")} />
-        {others.map((o, i) => (
+        {team === "full" && others.map((o, i) => (
           <input key={i} className={`${input} font-mono text-xs`} placeholder={t("Admin {n} wallet address", { n: i + 2 })} aria-label={t("Admin {n} wallet address", { n: i + 2 })} value={o}
             onChange={(e) => setOthers(others.map((x, j) => (j === i ? e.target.value : x)))} />
         ))}

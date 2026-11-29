@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
-import { getOrgContext, loadExpense, treasuryOf } from "@/server/context";
+import { declaredTeamOf, getOrgContext, loadExpense, treasuryOf } from "@/server/context";
 import { errorResponse, solanaReader } from "@/server/http";
 import { SingleFlight } from "@/server/singleFlight";
 import { supabaseProposalStore, syncProposal, type RpcClient, type SyncResult } from "@/server/proposals";
@@ -23,7 +23,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orgs/[id]/e
     const clientSignature = parsed.success ? parsed.data?.signature : undefined;
     const { value } = await flight.run(`${eid}:${clientSignature ?? ""}`, () => syncProposal(
       { reader: solanaReader(), store: supabaseProposalStore(admin as unknown as RpcClient, id) },
-      { treasury: treasuryOf(c.org), expense, proposal: { chainRef: proposal.chainRef }, clientSignature },
+      { treasury: treasuryOf(c.org), expense, proposal: { chainRef: proposal.chainRef }, clientSignature, declared: declaredTeamOf(c.org) },
     ), { force: !!clientSignature });
     return NextResponse.json(value);
   } catch (e) {

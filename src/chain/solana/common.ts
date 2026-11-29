@@ -35,6 +35,14 @@ export async function signAndSend(
   extraSigners: { publicKey: PublicKey; secretKey: Uint8Array }[] = [],
 ): Promise<string> {
   const feePayer = pk(wallet.address, "wallet");
+  if (wallet.sendInstructions) {
+    // Embedded wallet: it signs and submits itself, and cannot co-sign with keys we generated (such as a new multisig's createKey).
+    if (extraSigners.length) throw new Error("This wallet cannot create a new shared account. Use a wallet extension such as Phantom for that step.");
+    const { lastValidBlockHeight: lastValid } = await withRetry(() => connection.getLatestBlockhash("confirmed"));
+    const sent = await wallet.sendInstructions(instructions);
+    await confirmSignature(connection, sent, lastValid);
+    return sent;
+  }
   const { blockhash, lastValidBlockHeight } = await withRetry(() => connection.getLatestBlockhash("confirmed"));
   const tx = new Transaction({ feePayer, blockhash, lastValidBlockHeight }).add(...instructions);
   // Extra signers sign first; the wallet keeps existing signatures.

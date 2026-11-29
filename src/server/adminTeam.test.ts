@@ -1,0 +1,88 @@
+import { describe, expect, it } from "vitest";
+import { DEFAULT_TEAM, paymentReadiness } from "@/domain/readiness";
+import { FakeOnchainAdapter } from "@/chain/testing/fakeOnchain";
+import { FakeWallet } from "@/chain/testing/common";
+import { TeamError, checkInvite, inviteStage, planAddMember, planFinishThreshold, type InviteRow } from "./adminTeam";
+
+const inv = (over: Partial<InviteRow> = {}): InviteRow => ({ id: "i1", email: "b@x.co", wallet: null, wallet_linked_at: null, added_on_chain_at: null, ...over });
+const code = (fn: () => unknown) => { try { fn(); return "ok"; } catch (e) { return e instanceof TeamError ? e.code : "other"; } };
+
+describe("inviteStage", () => {
+  it("is decided by what the chain says", () => {
+    const chain = { members: ["A", "W"], threshold: 1 };
+    expect(inviteStage(inv(), chain)).toBe("needs_wallet");
+    expect(inviteStage(inv({ wallet: "W2" }), chain)).toBe("ready_to_add");
+    expect(inviteStage(inv({ wallet: "W" }), chain)).toBe("on_chain");
+    expect(inviteStage(inv({ wallet: "W", added_on_chain_at: "t" }), chain)).toBe("active");
+    // a stored "added" flag means nothing when the chain no longer lists the wallet
+    expect(inviteStage(inv({ wallet: "W", added_on_chain_at: "t" }), { members: ["A"], threshold: 1 })).toBe("ready_to_add");
+  });
+});
+
+describe("checkInvite", () => {
+  const base = { declared: DEFAULT_TEAM, chain: { members: ["A"], threshold: 1 }, invites: [] as InviteRow[], memberEmails: [] as string[] };
+  it("accepts two invitations for a lone creator, normalises the email, then the team is full", () => {
+    expect(checkInvite({ ...base, email: " Ana@X.co " })).toBe("ana@x.co");
+    const one = [inv({ email: "ana@x.co" })];
+    expect(checkInvite({ ...base, invites: one, email: "bob@x.co" })).toBe("bob@x.co");
+    expect(code(() => checkInvite({ ...base, invites: [...one, inv({ id: "i2", email: "bob@x.co" })], email: "cy@x.co" }))).toBe("team_full");
+  });
+  it("refuses duplicates, bad emails and any change once the threshold is above 1", () => {
+    expect(code(() => checkInvite({ ...base, invites: [inv({ email: "ana@x.co" })], email: "ANA@x.co" }))).toBe("duplicate");
+    expect(code(() => checkInvite({ ...base, memberEmails: ["me@x.co"], email: "me@x.co" }))).toBe("duplicate");
+    expect(code(() => checkInvite({ ...base, email: "nope" }))).toBe("invalid_email");
+    expect(code(() => checkInvite({ ...base, chain: { members: ["A", "B", "C"], threshold: 2 }, email: "z@x.co" }))).toBe("not_bootstrap");
+  });
+});
+
+describe("planAddMember", () => {
+  const chain1 = { members: ["A"], threshold: 1 };
+  it("keeps the threshold for the second member and raises it with the third", () => {
+    expect(planAddMember({ declared: DEFAULT_TEAM, chain: chain1, invite: inv({ wallet: "W1" }) })).toEqual({ member: "W1" });
+    expect(planAddMember({ declared: DEFAULT_TEAM, chain: { members: ["A", "W1"], threshold: 1 }, invite: inv({ wallet: "W2" }) })).toEqual({ member: "W2", newThreshold: 2 });
+  });
+  it("refuses without a wallet, with a wallet already on the account, off the bootstrap path, or when full", () => {
+    expect(code(() => planAddMember({ declared: DEFAULT_TEAM, chain: chain1, invite: inv() }))).toBe("no_wallet");
+    expect(code(() => planAddMember({ declared: DEFAULT_TEAM, chain: chain1, invite: inv({ wallet: "A" }) }))).toBe("already_member");
+    expect(code(() => planAddMember({ declared: DEFAULT_TEAM, chain: { members: ["A", "B", "C"], threshold: 2 }, invite: inv({ wallet: "W" }) }))).toBe("not_bootstrap");
+    expect(code(() => planAddMember({ declared: DEFAULT_TEAM, chain: { members: ["A", "B", "C"], threshold: 1 }, invite: inv({ wallet: "W" }) }))).toBe("team_full");
+  });
+});
+
+describe("the whole bootstrap on the (fake) chain: payments stay off until 3 admins and threshold 2", () => {
+  it("walks 1 -> 2 -> 3 admins and only then is the organization ready", async () => {
+    const chain = new FakeOnchainAdapter();
+    const [a, b, c] = [new FakeWallet("Admin0Wallet1"), new FakeWallet("Admin1Wallet1"), new FakeWallet("Admin2Wallet1")];
+    const t = await chain.createTreasury({ members: [a.address], threshold: 1, asset: { code: "USDC", id: "FakeMint1111", decimals: 6 } }, a);
+    const readiness = async () => { const c1 = await chain.getTreasuryConfig(t.multisigRef); return { cfg: c1, r: paymentReadiness(DEFAULT_TEAM, { threshold: c1.threshold, members: c1.members.length }) }; };
+    expect((await readiness()).r).toMatchObject({ ready: false, reason: "needs_members", missingMembers: 2 });
+
+    for (const [i, w] of [[1, b], [2, c]] as const) {
+      const state = await chain.getTreasuryConfig(t.multisigRef);
+      const plan = planAddMember({ declared: DEFAULT_TEAM, chain: state, invite: inv({ id: `i${i}`, wallet: w.address }) });
+      await chain.addMember(t, { ...plan, declared: DEFAULT_TEAM }, a);
+      const now = await readiness();
+      expect(now.r.ready).toBe(i === 2);
+    }
+    expect((await readiness()).cfg).toMatchObject({ threshold: 2 });
+  });
+});
+
+describe("finishing a stuck setup", () => {
+  it("planFinishThreshold only exists for a full team at a low threshold, and one signature turns payments on", async () => {
+    expect(planFinishThreshold({ declared: DEFAULT_TEAM, chain: { members: ["A", "B", "C"], threshold: 1 } })).toEqual({ newThreshold: 2 });
+    expect(code(() => planFinishThreshold({ declared: DEFAULT_TEAM, chain: { members: ["A", "B"], threshold: 1 } }))).toBe("team_full");
+    expect(code(() => planFinishThreshold({ declared: DEFAULT_TEAM, chain: { members: ["A", "B", "C"], threshold: 2 } }))).toBe("team_full");
+    const chain = new FakeOnchainAdapter();
+    const [a, b, c] = [new FakeWallet("Admin0Wallet1"), new FakeWallet("Admin1Wallet1"), new FakeWallet("Admin2Wallet1")];
+    const t = await chain.createTreasury({ members: [a.address, b.address, c.address], threshold: 1, asset: { code: "USDC", id: "FakeMint1111", decimals: 6 } }, a);
+    const before = await chain.getTreasuryConfig(t.multisigRef);
+    expect(paymentReadiness(DEFAULT_TEAM, { threshold: before.threshold, members: before.members.length }).ready).toBe(false);
+    await chain.addMember(t, { ...planFinishThreshold({ declared: DEFAULT_TEAM, chain: before }), declared: DEFAULT_TEAM }, a);
+    const after = await chain.getTreasuryConfig(t.multisigRef);
+    expect(paymentReadiness(DEFAULT_TEAM, { threshold: after.threshold, members: after.members.length })).toEqual({ ready: true });
+  });
+  it("planAddMember tells a stuck team that no member is needed", () => {
+    expect(code(() => planAddMember({ declared: DEFAULT_TEAM, chain: { members: ["A", "B", "C"], threshold: 1 }, invite: inv({ wallet: "W" }) }))).toBe("team_full");
+  });
+});

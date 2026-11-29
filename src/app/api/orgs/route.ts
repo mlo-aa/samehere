@@ -12,6 +12,7 @@ const Body = z.object({
   multisigRef: z.string().min(1).max(64),
   wallet: z.string().min(1).max(64),
   asset: z.object({ code: z.string().trim().min(1).max(12), id: z.string().min(1).max(64), decimals: z.number().int().min(0).max(18) }),
+  team: z.enum(["full", "later"]).default("full"),
   proof: z.object({ nonce: z.string().min(1).max(200), signature: z.string().min(1).max(400) }),
 });
 

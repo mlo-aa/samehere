@@ -30,4 +30,5 @@ export class StellarSigner implements ChainSigner {
   approve(): Promise<void> { return ni("approve"); }
   reject(): Promise<void> { return ni("reject"); }
   execute(): Promise<{ signature: string }> { return ni("execute"); }
+  addMember(): Promise<{ members: string[]; threshold: number }> { return ni("addMember"); }
 }

@@ -1,4 +1,5 @@
 import Link from "next/link";
+import type { ReactNode } from "react";
 import { FaintShape, StatusChip } from "@/components/BrandShapes";
 import EmptyState from "@/components/EmptyState";
 import type { ExpenseStatus } from "@/domain/expense";
@@ -16,7 +17,7 @@ export interface OverviewData {
 }
 
 /** The organization dashboard: presentation only. The page prepares every figure and label; this lays them out. */
-export default function OverviewView({ view: v, t }: { view: OverviewData; t: T }) {
+export default function OverviewView({ view: v, t, banner }: { view: OverviewData; t: T; banner?: ReactNode }) {
   const stat = (label: string, value: string, tone = "", hint = "") => (
     <div className={`card card-pad flex flex-col gap-1 ${tone}`}><div className="label">{label}</div><div className="tabular text-2xl font-semibold tracking-tight sm:text-3xl">{value}</div>{hint && <div className="hint">{hint}</div>}</div>
   );
@@ -40,6 +41,7 @@ export default function OverviewView({ view: v, t }: { view: OverviewData; t: T 
           </div>
         </div>
       </div>
+      {banner}
       <p className="page-help -mt-2">{t("The overview: what the organization has, what is waiting for a decision, and what just happened.")}</p>
 
       {v.seesAll ? (

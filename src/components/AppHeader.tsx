@@ -81,6 +81,19 @@ async function EmailNotice() {
   const { data: pending } = await supabase.rpc("has_pending_invite");
   const locale = await getLocale();
   if (pending === true && !signedInByEmailLink(await getSessionAmr(supabase))) return <div className="px-6"><I18nProvider locale={locale}><PendingInviteNotice email={user.email} /></I18nProvider></div>;
+  // An admin invitation by email (migration 0005, applied). Quiet if the call fails.
+  const { data: adminPending } = await supabase.rpc("has_pending_admin_invite");
+  if (adminPending === true) {
+    const t = translator(locale);
+    return (
+      <div className="px-6">
+        <div role="status" className="notice notice-warn mx-auto flex w-full max-w-5xl flex-wrap items-center gap-3">
+          <span className="font-medium">{t("You were invited to be an admin of a shared account.")}</span>
+          <Link href="/app/admin-invite" className="btn btn-outline btn-sm !py-1">{t("Set up my wallet")}</Link>
+        </div>
+      </div>
+    );
+  }
   if (user.email_confirmed_at) return null;
   return <div className="px-6"><I18nProvider locale={locale}><ConfirmEmailNotice email={user.email} /></I18nProvider></div>;
 }
