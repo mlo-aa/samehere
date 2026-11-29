@@ -4,6 +4,7 @@ import { notFound } from "next/navigation";
 import type { ExpenseStatus } from "@/domain/expense";
 import { formatUnits } from "@/domain/money";
 import { StatusChip } from "@/components/BrandShapes";
+import { PageSkeleton } from "@/components/ui/Skeleton";
 import type { ProposalState } from "@/chain/port";
 import { getOrgContext, treasuryOf } from "@/server/context";
 import { HttpError, solanaReader } from "@/server/http";
@@ -11,7 +12,7 @@ import ExpenseActions from "./ExpenseActions";
 
 export default function ExpensePage(props: PageProps<"/orgs/[id]/expenses/[eid]">) {
   return (
-    <Suspense fallback={<p className="p-6 text-sm text-ink-500">Loading...</p>}>
+    <Suspense fallback={<PageSkeleton />}>
       <Content params={props.params} />
     </Suspense>
   );
@@ -46,28 +47,31 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/expenses/[eid
   const r = (e.ai_extraction ?? {}) as { provider?: string; amountUnits?: string; currency?: string; date?: string; category?: string; amount_matches_request?: boolean };
 
   return (
-    <div className="mx-auto flex w-full max-w-2xl flex-col gap-5 p-6">
-      <Link href={`/orgs/${id}/expenses`} className="font-mono text-xs uppercase tracking-widest text-ink-500">Back to requests</Link>
-      <h1 className="text-4xl font-semibold tracking-tighter">{e.concept}</h1>
-      <div className="flex flex-wrap items-center gap-3">
-        <StatusChip status={e.status as ExpenseStatus} />
-        <span className="text-2xl font-semibold tracking-tight">{money(e.amount_units)}</span>
-      </div>
+    <div className="page">
+      <Link href={`/orgs/${id}/expenses`} className="back-link">Back to requests</Link>
+      <header className="card card-tint card-pad flex flex-col gap-3">
+        <div className="label">Spending request</div>
+        <h1 className="page-title">{e.concept}</h1>
+        <div className="flex flex-wrap items-center gap-3">
+          <StatusChip status={e.status as ExpenseStatus} />
+          <span className="tabular text-2xl font-semibold tracking-tight">{money(e.amount_units)}</span>
+        </div>
+      </header>
 
-      <section className="flex flex-col gap-1 rounded-3xl border border-stone bg-off p-4 text-sm">
+      <section className="card card-pad flex flex-col gap-2 text-sm">
         <div>Fund: <b>{fund?.name}</b></div>
-        <div className="break-all">Pay to: <span className="font-mono text-xs">{e.payout_address}</span></div>
+        <div className="break-all">Pay to: <span className="rounded-lg bg-off px-2 py-1 font-mono text-xs">{e.payout_address}</span></div>
       </section>
 
-      <section className="flex flex-col gap-1 rounded-3xl border border-stone bg-off p-4 text-sm">
-        <div className="font-mono text-xs uppercase tracking-widest text-ink-500">Receipt (typed by the requester)</div>
+      <section className="card card-pad flex flex-col gap-2 text-sm">
+        <div className="label">Receipt (typed by the requester)</div>
         {e.receipt_sha256 ? (
           <>
             <div>{r.provider} · {r.date} · {r.category}</div>
-            <div>Amount on the receipt: <b>{r.amountUnits ? money(r.amountUnits) : "n/a"}</b> {r.currency ? `(${r.currency})` : ""}</div>
-            {r.amount_matches_request === false && <p className="mt-1 rounded-2xl bg-lime-200 p-2">The receipt amount differs from the requested amount.</p>}
-            {signed && <a href={signed} target="_blank" rel="noreferrer" className="text-ocean underline">Open the receipt file</a>}
-            <div className="break-all font-mono text-xs text-ink-500">SHA-256 {e.receipt_sha256}</div>
+            <div>Amount on the receipt: <b className="tabular">{r.amountUnits ? money(r.amountUnits) : "n/a"}</b> {r.currency ? `(${r.currency})` : ""}</div>
+            {r.amount_matches_request === false && <p className="notice notice-warn mt-1">The receipt amount differs from the requested amount.</p>}
+            {signed && <a href={signed} target="_blank" rel="noreferrer" className="link w-fit">Open the receipt file</a>}
+            <div className="break-all rounded-xl bg-off p-2 font-mono text-xs text-ink-500">SHA-256 {e.receipt_sha256}</div>
           </>
         ) : <p>No receipt attached yet.</p>}
       </section>

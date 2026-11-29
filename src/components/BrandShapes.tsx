@@ -15,7 +15,7 @@ export function Shape({ fill = "var(--color-lime)", stroke, width = 20, classNam
 }
 
 const GLYPH: Record<ExpenseStatus, string> = {
-  solicitado: "var(--color-ocean)", propuesto: "var(--color-ocean)", aprobado: "var(--color-lime-700)", pagado: "var(--color-ink)", rechazado: "var(--color-ink-500)",
+  solicitado: "var(--color-ocean)", propuesto: "var(--color-ocean)", aprobado: "var(--color-ocean)", pagado: "#fff", rechazado: "var(--color-ink-500)",
 };
 
 /** A request's state, with the shape as its glyph. "Paid" is only ever shown for a request the server verified on-chain. */

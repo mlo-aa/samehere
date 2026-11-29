@@ -3,9 +3,10 @@ import { notFound } from "next/navigation";
 import Link from "next/link";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import InvitePanel from "./InvitePanel";
+import { PageSkeleton } from "@/components/ui/Skeleton";
 
 export default function InvitePage(props: PageProps<"/orgs/[id]/invite">) {
-  return <Suspense fallback={<p className="p-6 text-sm text-ink-500">Loading...</p>}><Content params={props.params} /></Suspense>;
+  return <Suspense fallback={<PageSkeleton narrow />}><Content params={props.params} /></Suspense>;
 }
 
 async function Content({ params }: { params: PageProps<"/orgs/[id]/invite">["params"] }) {
@@ -20,10 +21,10 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/invite">["par
   // Read with the admin's own session: RLS only returns this organization's invitations, and only to its admins.
   const { data: invites } = await supabase.from("pending_invites").select("id, email, role, invited_by").eq("org_id", id).order("created_at");
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-4 p-6">
-      <Link href={`/orgs/${id}`} className="label">Back</Link>
-      <h1 className="text-4xl font-semibold tracking-tighter">Invite people</h1>
-      <p className="text-ink-500">Add an email and a role for {org.name}. Nothing is sent: when that person opens a sign-in link sent to the email, they join automatically.</p>
+    <div className="page page-narrow">
+      <Link href={`/orgs/${id}`} className="back-link">Back</Link>
+      <h1 className="page-title">Invite people</h1>
+      <p className="page-lead">Add an email and a role for {org.name}. Nothing is sent: when that person opens a sign-in link sent to the email, they join automatically.</p>
       <InvitePanel orgId={id} invites={(invites ?? []).map((i) => ({ id: i.id, email: i.email, role: i.role, mine: i.invited_by === user.id }))} />
     </div>
   );

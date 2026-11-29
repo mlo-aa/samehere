@@ -3,11 +3,13 @@
 import { useState } from "react";
 import { friendlyAuthError } from "@/lib/authForm";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
+import { useToast } from "@/components/ui/Toaster";
 
 /** Non-blocking reminder for an unconfirmed email. Nothing in the app depends on it; it only offers to resend the link. */
 export default function ConfirmEmailNotice({ email }: { email: string }) {
   const [state, setState] = useState<"idle" | "sending" | "sent" | "error" | "hidden">("idle");
   const [message, setMessage] = useState("");
+  const toast = useToast();
 
   async function resend() {
     setState("sending");
@@ -17,6 +19,7 @@ export default function ConfirmEmailNotice({ email }: { email: string }) {
       });
       if (error) throw error;
       setState("sent");
+      toast.success("Confirmation link sent");
     } catch (e) {
       const err = e as { message?: string; code?: string };
       setState("error");
@@ -26,13 +29,13 @@ export default function ConfirmEmailNotice({ email }: { email: string }) {
 
   if (state === "hidden") return null;
   return (
-    <div role="status" className="mx-auto flex w-full max-w-5xl flex-wrap items-center gap-3 rounded-2xl bg-lime-200 px-4 py-2 text-sm">
+    <div role="status" className="notice notice-warn mx-auto flex w-full max-w-5xl flex-wrap items-center gap-3">
       <span className="font-medium">Confirm your email.</span>
       <span className="text-ink-500">
         {state === "sent" ? `We sent a new link to ${email}.` : state === "error" ? message : "You can keep using the app meanwhile."}
       </span>
       {state !== "sent" && (
-        <button onClick={resend} disabled={state === "sending"} className="rounded-full border border-ink/20 bg-off px-3 py-1 font-medium disabled:opacity-40">
+        <button onClick={resend} disabled={state === "sending"} className="btn btn-outline btn-sm !py-1" aria-busy={state === "sending"}>
           {state === "sending" ? "Sending..." : "Resend"}
         </button>
       )}

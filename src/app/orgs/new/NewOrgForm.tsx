@@ -5,6 +5,7 @@ import { useRouter } from "next/navigation";
 import { getChainReader, getChainSigner } from "@/chain/registry";
 import type { TreasuryRef } from "@/chain/port";
 import { ConnectWalletButton, SolanaWalletProvider, useWalletPort } from "@/chain/solana/wallet";
+import { useToast } from "@/components/ui/Toaster";
 import { SOLANA_RPC_URL } from "@/lib/supabase/env";
 import { proveWallet } from "@/lib/walletProof.client";
 
@@ -12,6 +13,7 @@ const CONFIG = { solana: { rpcUrl: SOLANA_RPC_URL, cluster: "devnet" as const } 
 
 function Form({ defaultMint }: { defaultMint: string }) {
   const router = useRouter();
+  const toast = useToast();
   const wallet = useWalletPort();
   const reader = useMemo(() => getChainReader("solana", CONFIG), []);
   const signer = useMemo(() => getChainSigner("solana", CONFIG), []);
@@ -44,7 +46,7 @@ function Form({ defaultMint }: { defaultMint: string }) {
         body: JSON.stringify({ name, displayName, multisigRef: ref.multisigRef, wallet: wallet!.address, asset: { code: "USDC", id: mint.trim(), decimals: 6 }, proof }),
       });
       const body = (await res.json()) as { id?: string; error?: string; code?: string };
-      if (res.ok && body.id) return router.push(`/orgs/${body.id}`);
+      if (res.ok && body.id) { toast.success("Organization created"); return router.push(`/orgs/${body.id}`); }
       if (body.code === "not_found" && attempt < 5) { await new Promise((r) => setTimeout(r, 2000)); continue; }
       throw new Error(body.error ?? "Could not register the organization");
     }
@@ -68,16 +70,17 @@ function Form({ defaultMint }: { defaultMint: string }) {
     }
   }
 
-  const input = "rounded-full border border-stone bg-off px-5 py-3";
+  const input = "input";
   return (
-    <div className="mx-auto flex w-full max-w-xl flex-col gap-4 p-6">
-      <h1 className="text-4xl font-semibold tracking-tighter">Create your organization</h1>
-      <p className="text-ink-500">We set up a shared 2-of-3 account on Solana devnet. Two of the three admins must approve every payment.</p>
+    <div className="page page-narrow">
+      <h1 className="page-title">Create your organization</h1>
+      <p className="page-lead">We set up a shared 2-of-3 account on Solana devnet. Two of the three admins must approve every payment.</p>
       <ConnectWalletButton />
+      <div className="card card-pad flex flex-col gap-4">
       <input className={input} placeholder="Organization name (e.g. Orbit Community)" value={name} onChange={(e) => setName(e.target.value)} />
       <input className={input} placeholder="Your name" value={displayName} onChange={(e) => setDisplayName(e.target.value)} />
       <div className="flex flex-col gap-2">
-        <span className="font-mono text-xs uppercase tracking-widest text-ink-500">Admin wallets</span>
+        <span className="label">Admin wallets</span>
         <input className={`${input} font-mono text-xs`} readOnly value={wallet?.address ?? "Connect Phantom: this is admin 1"} />
         {others.map((o, i) => (
           <input key={i} className={`${input} font-mono text-xs`} placeholder={`Admin ${i + 2} wallet address`} value={o}
@@ -85,16 +88,17 @@ function Form({ defaultMint }: { defaultMint: string }) {
         ))}
       </div>
       <label className="flex flex-col gap-1">
-        <span className="font-mono text-xs uppercase tracking-widest text-ink-500">Asset: USDC (devnet) mint</span>
+        <span className="label">Asset: USDC (devnet) mint</span>
         <input className={`${input} font-mono text-xs`} value={mint} onChange={(e) => setMint(e.target.value)} />
       </label>
-      {created && <p className="rounded-2xl bg-lime-200 p-3 text-sm">Your multisig exists on-chain ({created.multisigRef}). Retrying only registers it.</p>}
-      {problem && <p className="text-sm text-ink-500">{problem}</p>}
-      {step && <p className="text-sm">{step}</p>}
-      {error && <p className="break-words text-sm text-danger">{error}</p>}
-      <button onClick={create} disabled={!!problem || busy} className="rounded-full bg-lime px-5 py-3 font-medium text-ink disabled:opacity-40">
+      {created && <p className="notice notice-warn">Your multisig exists on-chain ({created.multisigRef}). Retrying only registers it.</p>}
+      {problem && <p className="hint !text-sm">{problem}</p>}
+      {step && <p className="notice motion-safe:animate-pulse" role="status">{step}</p>}
+      {error && <p role="alert" className="notice notice-danger break-words">{error}</p>}
+      <button onClick={create} disabled={!!problem || busy} aria-busy={busy} className="btn btn-primary">
         {busy ? "Working..." : created ? "Retry registration" : "Create organization"}
       </button>
+      </div>
     </div>
   );
 }

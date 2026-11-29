@@ -2,6 +2,7 @@
 
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
+import { useToast } from "@/components/ui/Toaster";
 
 const INTERVAL_MS = 10_000;
 
@@ -13,6 +14,7 @@ export default function LiveSync({ orgId }: { orgId: string }) {
   const [last, setLast] = useState<Result | null>(null);
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
+  const toast = useToast();
 
   async function sync(): Promise<Result> {
     try {
@@ -33,7 +35,7 @@ export default function LiveSync({ orgId }: { orgId: string }) {
       inFlight.current = false;
       if (stopped) return;
       setLast(r);
-      if ("inserted" in r && r.inserted > 0) router.refresh();
+      if ("inserted" in r && r.inserted > 0) { toast.success(`${r.inserted} new income${r.inserted > 1 ? "s" : ""} found`); router.refresh(); }
     };
     void tick();
     const id = setInterval(tick, INTERVAL_MS);
@@ -54,10 +56,10 @@ export default function LiveSync({ orgId }: { orgId: string }) {
 
   return (
     <div className="flex flex-wrap items-center gap-3 text-sm">
-      <button onClick={manual} disabled={busy} className="rounded-full border border-stone bg-off px-4 py-2 font-medium disabled:opacity-40">
+      <button onClick={manual} disabled={busy} aria-busy={busy} className="btn btn-outline btn-sm">
         {busy ? "Syncing..." : "Sync now"}
       </button>
-      <span className="text-ink-500">
+      <span className="inline-flex items-center gap-2 text-ink-500"><span aria-hidden="true" className={`h-2 w-2 rounded-full ${last && "error" in last ? "bg-danger" : "bg-ocean-400"}`} />
         {!last ? "Checking the chain..." : "error" in last ? last.error
           : last.inserted > 0 ? `${last.inserted} new income${last.inserted > 1 ? "s" : ""} found` : "Up to date"}
         {last && "at" in last ? ` · ${new Date(last.at).toLocaleTimeString()}` : ""}

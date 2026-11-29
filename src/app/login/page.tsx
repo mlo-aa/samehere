@@ -1,6 +1,9 @@
 "use client";
 
 import { Suspense, useState } from "react";
+import Image from "next/image";
+import { useToast } from "@/components/ui/Toaster";
+import { Shape } from "@/components/BrandShapes";
 import { useSearchParams } from "next/navigation";
 import { BRAND } from "@/config/brand";
 import { AUTH_LINK_ERROR, friendlyAuthError, MIN_PASSWORD, safeNext, validateCredentials } from "@/lib/authForm";
@@ -22,6 +25,8 @@ function LoginForm() {
   const [notice, setNotice] = useState("");
   const [link, setLink] = useState<"closed" | "open" | "sent">("closed");
   const configured = getSupabaseEnv() !== null;
+  const [showPw, setShowPw] = useState(false);
+  const toast = useToast();
   const nextPath = () => safeNext(new URLSearchParams(window.location.search).get("next"), window.location.origin);
   // /auth/callback sends people back here with ?error=auth when the link is expired, used already or opened in another browser.
   const linkError = useSearchParams().get("error") === "auth" ? AUTH_LINK_ERROR : "";
@@ -63,6 +68,7 @@ function LoginForm() {
       });
       if (err) throw err;
       setLink("sent");
+      toast.success("Sign-in link sent. Check your inbox.");
     } catch (err) {
       const a = err as { message?: string; code?: string };
       setError(friendlyAuthError(a.message ?? "", a.code));
@@ -71,44 +77,78 @@ function LoginForm() {
     }
   }
 
-  const input = "rounded-full border border-stone bg-off px-5 py-3";
   return (
-    <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center gap-4 p-6">
-      <h1 className="text-4xl font-semibold tracking-tighter">{mode === "signin" ? `Sign in to ${BRAND.name}` : `Create your ${BRAND.name} account`}</h1>
-      {!configured && <p className="rounded-2xl bg-lime-200 p-3 text-sm">Supabase is not configured in this environment.</p>}
+    <div className="mx-auto grid w-full max-w-5xl flex-1 gap-8 px-5 py-8 sm:px-6 lg:grid-cols-[1fr_1.05fr] lg:items-stretch lg:py-12">
+      <div className="flex flex-col justify-center gap-5">
+        <div className="card card-pad flex flex-col gap-5 shadow-[var(--shadow-lift)]">
+          <div>
+            <div className="label">{mode === "signin" ? "Welcome back" : "Get started"}</div>
+            <h1 className="mt-2 text-[clamp(1.9rem,5vw,2.5rem)]">{mode === "signin" ? `Sign in to ${BRAND.name}` : `Create your ${BRAND.name} account`}</h1>
+          </div>
+          {!configured && <p className="notice notice-warn">Supabase is not configured in this environment.</p>}
 
-      <form onSubmit={submitPassword} className="flex flex-col gap-3" noValidate>
-        <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@community.org" className={input} aria-label="Email" />
-        <input
-          type="password" required minLength={MIN_PASSWORD} value={password} onChange={(e) => setPassword(e.target.value)}
-          autoComplete={mode === "signin" ? "current-password" : "new-password"} placeholder={mode === "signup" ? `Password (min ${MIN_PASSWORD} characters)` : "Password"}
-          className={input} aria-label="Password"
-        />
-        <button disabled={!configured || busy} className="rounded-full bg-lime px-5 py-3 font-medium text-ink disabled:opacity-40">
-          {busy ? "Working..." : mode === "signin" ? "Sign in" : "Create account"}
-        </button>
-        {(error || linkError) && <p role="alert" className="text-sm text-danger">{error || linkError}</p>}
-        {notice && <p role="status" className="rounded-2xl border border-stone bg-off p-3 text-sm">{notice}</p>}
-      </form>
-      <p className="text-sm text-ink-500">
-        {mode === "signin" ? "New here? " : "Already have an account? "}
-        <button type="button" className="font-medium text-ink underline" onClick={() => { setMode(mode === "signin" ? "signup" : "signin"); setError(""); setNotice(""); }}>
-          {mode === "signin" ? "Create an account" : "Sign in"}
-        </button>
-      </p>
+          <div role="group" aria-label="Sign in or create an account" className="grid grid-cols-2 gap-1 rounded-full border border-stone bg-off p-1 text-sm font-medium">
+            {(["signin", "signup"] as const).map((m) => (
+              <button key={m} type="button" aria-pressed={mode === m} onClick={() => { setMode(m); setError(""); setNotice(""); }}
+                className={`rounded-full px-4 py-2 transition-all duration-200 ${mode === m ? "bg-ink text-white shadow" : "text-ink-500 hover:text-ink"}`}>
+                {m === "signin" ? "Sign in" : "Create account"}
+              </button>
+            ))}
+          </div>
 
-      <div className="border-t border-stone pt-4">
-        {link === "sent" ? (
-          <p className="rounded-3xl border border-stone bg-off p-4 text-sm">Check your inbox. The link signs you in on this device.</p>
-        ) : link === "closed" ? (
-          <button type="button" className="text-sm text-ink-500 underline" onClick={() => setLink("open")}>Prefer no password? Email me a sign-in link</button>
-        ) : (
-          <form onSubmit={sendLink} className="flex flex-col gap-2">
-            <p className="text-sm text-ink-500">We email you a link to the address above. No password needed.</p>
-            <button disabled={!configured || busy} className="rounded-full border border-ink/20 bg-off px-5 py-3 font-medium disabled:opacity-40">{busy ? "Sending..." : "Email me a link"}</button>
+          <form onSubmit={submitPassword} className="flex flex-col gap-3" noValidate>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="login-email" className="label">Email</label>
+              <input id="login-email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@community.org" className="input" />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="login-password" className="label">Password</label>
+              <div className="relative">
+                <input
+                  id="login-password" type={showPw ? "text" : "password"} required minLength={MIN_PASSWORD} value={password} onChange={(e) => setPassword(e.target.value)}
+                  autoComplete={mode === "signin" ? "current-password" : "new-password"} placeholder={mode === "signup" ? `At least ${MIN_PASSWORD} characters` : "Your password"} className="input pr-20"
+                />
+                {/* Outside the <label>, with a fixed accessible name; the state is announced through aria-pressed. */}
+                <button type="button" onClick={() => setShowPw((v) => !v)} aria-label="Show password" aria-pressed={showPw}
+                  className={`absolute right-2 top-1/2 -translate-y-1/2 rounded-full px-3 py-1 text-xs font-medium transition-colors ${showPw ? "bg-ink text-white" : "text-ink-500 hover:text-ink"}`}>Show</button>
+              </div>
+            </div>
+            <button disabled={!configured || busy} aria-busy={busy} className="btn btn-primary mt-1">
+              {busy ? "Working..." : mode === "signin" ? "Sign in" : "Create account"}
+            </button>
+            {(error || linkError) && <p role="alert" className="notice notice-danger">{error || linkError}</p>}
+            {notice && <p role="status" className="notice">{notice}</p>}
           </form>
-        )}
+
+          <div className="border-t border-stone pt-4">
+            {link === "sent" ? (
+              <p className="notice">Check your inbox. The link signs you in on this device.</p>
+            ) : link === "closed" ? (
+              <button type="button" className="link text-sm" onClick={() => setLink("open")}>Prefer no password? Email me a sign-in link</button>
+            ) : (
+              <form onSubmit={sendLink} className="flex flex-col gap-2">
+                <p className="hint">We email a link to the address above. No password needed.</p>
+                <button disabled={!configured || busy} aria-busy={busy} className="btn btn-outline">{busy ? "Sending..." : "Email me a link"}</button>
+              </form>
+            )}
+          </div>
+        </div>
       </div>
+
+      <aside aria-hidden="true" className="relative hidden min-h-[30rem] overflow-hidden rounded-[2rem] text-white lg:block">
+        <Image src="/images/sky-3.jpg" alt="" fill sizes="(min-width: 1024px) 45vw, 0px" quality={65} className="object-cover" />
+        <div className="absolute inset-0 bg-gradient-to-b from-ocean-900/70 via-ocean-700/30 to-ocean-900/60" />
+        <div className="relative flex h-full flex-col justify-between p-8">
+          <p className="text-[clamp(1.8rem,3vw,2.6rem)] font-semibold leading-[1.05] tracking-[-0.04em] [font-family:var(--font-inter-tight)]">Shared money.<br />Shared decisions.</p>
+          <div className="flex flex-col gap-3">
+            <div className="rounded-3xl bg-off p-4 text-ink shadow-2xl">
+              <div className="label">Proposal · 2&nbsp;of&nbsp;3</div>
+              <div className="my-3 flex gap-1.5"><Shape width={34} fill="var(--color-ink)" /><Shape width={34} fill="var(--color-ink)" /><Shape width={34} stroke="var(--color-ink)" /></div>
+              <div className="text-sm text-ink-500">Two admins approve. The payment is checked on-chain.</div>
+            </div>
+          </div>
+        </div>
+      </aside>
     </div>
   );
 }

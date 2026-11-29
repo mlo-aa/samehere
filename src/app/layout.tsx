@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { DM_Mono, DM_Sans, Inter_Tight } from "next/font/google";
 import AppHeader from "@/components/AppHeader";
+import { ToastProvider } from "@/components/ui/Toaster";
 import "./globals.css";
 
 const interTight = Inter_Tight({ variable: "--font-inter-tight", subsets: ["latin"], weight: ["500", "600", "700"] });
@@ -16,9 +17,11 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${interTight.variable} ${dmSans.variable} ${dmMono.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
-        <AppHeader />
-        {/* The only <main> of the app: pages render a <div>, so two pages that coexist during a navigation never give two landmarks. */}
-        <main className="flex flex-1 flex-col">{children}</main>
+        <ToastProvider>
+          <AppHeader />
+          {/* The only <main> of the app: pages render a <div>, so two pages that coexist during a navigation never give two landmarks. */}
+          <main className="flex flex-1 flex-col">{children}</main>
+        </ToastProvider>
       </body>
     </html>
   );

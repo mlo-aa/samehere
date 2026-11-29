@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import { Shape } from "@/components/BrandShapes";
 import EmptyState from "@/components/EmptyState";
 import HowItWorks from "@/components/landing/HowItWorks";
 import { Bento, FinalCta, Hero, IdeasWithPattern, Security, SiteFooter, Stack, Statement } from "@/components/landing/Sections";
@@ -10,8 +11,9 @@ export default function Home() {
   return (
     <>
       <noscript><style>{".reveal{opacity:1!important;transform:none!important}"}</style></noscript>
-      <Hero actions={<Suspense fallback={<div className="h-12" />}><Actions /></Suspense>} />
+      {/* Signed in: the dashboard comes first (the section renders nothing when signed out, so the hero keeps its place). */}
       <Suspense fallback={null}><YourOrganizations /></Suspense>
+      <Hero actions={<Suspense fallback={<div className="h-12" />}><Actions /></Suspense>} />
       <Statement />
       <Bento />
       <IdeasWithPattern />
@@ -53,16 +55,28 @@ async function YourOrganizations() {
   if (pending === true) await claimInvitesFor(user, await getSessionAmr(supabase));
   const { data: orgs } = await supabase.from("organizations").select("id, name").order("created_at");
   return (
-    <section className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-6 pt-12">
-      <h2>Your organizations</h2>
+    <section aria-labelledby="orgs-title" className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-6 pb-6 pt-6">
+      <div className="flex flex-wrap items-end justify-between gap-3">
+        <div><div className="label">Dashboard</div><h2 id="orgs-title" className="mt-1 text-3xl">Your organizations</h2></div>
+        <div className="flex flex-wrap gap-2">
+          <Link href="/orgs/new" className="btn btn-outline btn-sm">New organization</Link>
+          <Link href="/orgs/join" className="btn btn-outline btn-sm">Join as admin</Link>
+        </div>
+      </div>
       {(orgs ?? []).length === 0 ? (
-        <EmptyState title="No organization yet" action={<Link href="/orgs/new" className="rounded-full bg-lime px-5 py-3 font-medium text-ink">Create one</Link>}>
+        <EmptyState title="No organization yet" action={<Link href="/orgs/new" className="btn btn-outline">Create one</Link>}>
           Create a shared 2-of-3 account for your community, or join one if you are already a member of its multisig.
         </EmptyState>
       ) : (
-        <ul className="grid gap-3 sm:grid-cols-2">
+        <ul className="stagger grid gap-3 sm:grid-cols-2">
           {(orgs ?? []).map((o) => (
-            <li key={o.id}><Link href={`/orgs/${o.id}`} className="block rounded-3xl border border-stone bg-off p-5 text-lg font-semibold tracking-tight">{o.name}</Link></li>
+            <li key={o.id}>
+              <Link href={`/orgs/${o.id}`} className="card card-link card-tint group flex items-center gap-4 p-5">
+                <span aria-hidden="true" className="grid h-12 w-12 shrink-0 place-items-center rounded-2xl bg-white shadow-sm transition-transform duration-300 group-hover:rotate-[-6deg]"><Shape width={30} fill="var(--color-ocean)" /></span>
+                <span className="min-w-0 flex-1"><span className="block truncate text-lg font-semibold tracking-tight">{o.name}</span><span className="label">Open</span></span>
+                <span aria-hidden="true" className="text-ink-500 transition-transform duration-300 group-hover:translate-x-1">&rarr;</span>
+              </Link>
+            </li>
           ))}
         </ul>
       )}
