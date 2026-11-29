@@ -8,7 +8,7 @@ const dmSans = DM_Sans({ variable: "--font-dm-sans", subsets: ["latin"] });
 const dmMono = DM_Mono({ variable: "--font-dm-mono", subsets: ["latin"], weight: ["400", "500"] });
 
 export const metadata: Metadata = {
-  title: { default: "SameHere", template: "%s · SameHere" },
+  title: { default: "samehere", template: "%s · samehere" },
   description: "Shared money. Shared decisions.",
 };
 

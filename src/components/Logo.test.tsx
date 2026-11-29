@@ -43,10 +43,10 @@ describe("variants change only the fill", () => {
   });
   it("the wordmark is one word, tracking -5%, with a 0.26 x text-size gap, and 'mark' has no wordmark", () => {
     const h = renderToStaticMarkup(<Logo size={40} />);
-    expect(h).toContain(">SameHere<");
+    expect(h).toContain(">samehere<");
     expect(h).toContain("letter-spacing:-0.05em");
     expect(h).toContain("gap:10.40px");
-    expect(renderToStaticMarkup(<Logo variant="mark" />)).not.toContain("SameHere<");
+    expect(renderToStaticMarkup(<Logo variant="mark" />)).not.toContain("samehere<");
   });
   it("never smaller than 16 px", () => {
     expect(renderToStaticMarkup(<LogoMark height={4} />)).toContain('height="16"');

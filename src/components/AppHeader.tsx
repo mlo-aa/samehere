@@ -11,7 +11,7 @@ export default function AppHeader() {
   return (
     <>
       <header className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-6 py-4">
-        <Link href="/" aria-label="SameHere, home" className="rounded-full"><Logo size={22} /></Link>
+        <Link href="/" aria-label="samehere, home" className="rounded-full"><Logo size={22} /></Link>
         <Suspense fallback={null}><UserMenu /></Suspense>
       </header>
       <Suspense fallback={null}><EmailNotice /></Suspense>

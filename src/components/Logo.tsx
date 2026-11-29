@@ -28,17 +28,17 @@ export function LogoMark({ tone = "primary", height = 32, className, label }: { 
 }
 
 /**
- * Isotype + the wordmark "SameHere" in Inter Tight SemiBold, tracking -5%, one word. `size` is the text size in px;
+ * Isotype + the wordmark "samehere" in Inter Tight SemiBold, tracking -5%, one word. `size` is the text size in px;
  * the gap between mark and wordmark is 0.26 x that size and the mark is centred on the text.
  */
 export default function Logo({ variant = "primary", size = 24, className }: { variant?: LogoVariant; size?: number; className?: string }) {
   const s = Math.max(MIN_LOGO_PX, size);
   const tone: Tone = variant === "mark" ? "primary" : variant;
-  if (variant === "mark") return <LogoMark tone="primary" height={s} className={className} label="SameHere" />;
+  if (variant === "mark") return <LogoMark tone="primary" height={s} className={className} label="samehere" />;
   return (
     <span className={`inline-flex items-center ${className ?? ""}`} style={{ gap: `${(0.26 * s).toFixed(2)}px`, color: variant === "mono" ? undefined : FILLS[tone].word }}>
       <LogoMark tone={tone} height={s * 1.1} />
-      <span className="font-heading font-semibold leading-none" style={{ fontSize: `${s}px`, letterSpacing: "-0.05em", color: FILLS[tone].word }}>SameHere</span>
+      <span className="font-heading font-semibold leading-none" style={{ fontSize: `${s}px`, letterSpacing: "-0.05em", color: FILLS[tone].word }}>samehere</span>
     </span>
   );
 }
