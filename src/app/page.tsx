@@ -11,8 +11,9 @@ export default function Home() {
   return (
     <>
       <noscript><style>{".reveal{opacity:1!important;transform:none!important}"}</style></noscript>
-      <Hero actions={<Suspense fallback={<div className="h-12" />}><Actions /></Suspense>} />
+      {/* Signed in: the dashboard comes first (the section renders nothing when signed out, so the hero keeps its place). */}
       <Suspense fallback={null}><YourOrganizations /></Suspense>
+      <Hero actions={<Suspense fallback={<div className="h-12" />}><Actions /></Suspense>} />
       <Statement />
       <Bento />
       <IdeasWithPattern />
@@ -54,16 +55,16 @@ async function YourOrganizations() {
   if (pending === true) await claimInvitesFor(user, await getSessionAmr(supabase));
   const { data: orgs } = await supabase.from("organizations").select("id, name").order("created_at");
   return (
-    <section aria-labelledby="orgs-title" className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-6 pt-12">
+    <section aria-labelledby="orgs-title" className="mx-auto flex w-full max-w-5xl flex-col gap-4 px-6 pb-6 pt-6">
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><div className="label">Dashboard</div><h2 id="orgs-title" className="mt-1 text-3xl">Your organizations</h2></div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/orgs/new" className={`btn btn-sm ${(orgs ?? []).length > 0 ? "btn-primary" : "btn-outline"}`}>New organization</Link>
+          <Link href="/orgs/new" className="btn btn-outline btn-sm">New organization</Link>
           <Link href="/orgs/join" className="btn btn-outline btn-sm">Join as admin</Link>
         </div>
       </div>
       {(orgs ?? []).length === 0 ? (
-        <EmptyState title="No organization yet" action={<Link href="/orgs/new" className="btn btn-primary">Create one</Link>}>
+        <EmptyState title="No organization yet" action={<Link href="/orgs/new" className="btn btn-outline">Create one</Link>}>
           Create a shared 2-of-3 account for your community, or join one if you are already a member of its multisig.
         </EmptyState>
       ) : (

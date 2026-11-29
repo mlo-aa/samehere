@@ -27,13 +27,13 @@ export default function AssignForm({ orgId, incomeId, funds }: { orgId: string; 
   if (!funds.length) return <p className="hint">Create a fund first to assign this income.</p>;
   return (
     <div className="flex flex-col gap-2">
-      <div className="flex flex-wrap gap-2">
-        <select value={fundId} onChange={(e) => setFundId(e.target.value)} aria-label="Fund" className="input input-sm !w-auto">
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <select value={fundId} onChange={(e) => setFundId(e.target.value)} aria-label="Fund" className="input input-sm sm:!w-auto">
           <option value="">Fund...</option>
           {funds.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
         </select>
-        <input value={payer} onChange={(e) => setPayer(e.target.value)} aria-label="Who paid?" placeholder="Who paid? (optional, e.g. Acme Sponsor)" className="input input-sm min-w-0 flex-1" />
-        <button onClick={assign} disabled={!fundId || busy} className="btn btn-ocean btn-sm" aria-busy={busy}>
+        <input value={payer} onChange={(e) => setPayer(e.target.value)} aria-label="Who paid?" placeholder="Who paid? (optional, e.g. Acme Sponsor)" className="input input-sm sm:min-w-0 sm:flex-1" />
+        <button onClick={assign} disabled={!fundId || busy} className="btn btn-ocean btn-sm w-full sm:w-auto" aria-busy={busy}>
           {busy ? "Assigning..." : "Assign"}
         </button>
       </div>

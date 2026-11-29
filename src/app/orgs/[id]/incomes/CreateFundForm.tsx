@@ -28,10 +28,10 @@ export default function CreateFundForm({ orgId }: { orgId: string }) {
   return (
     <div className="card card-pad flex flex-col gap-3">
       <div className="label">New fund</div>
-      <div className="flex flex-wrap gap-2">
-        <input value={name} onChange={(e) => setName(e.target.value)} aria-label="New fund name" placeholder="New fund (e.g. Community event)" className="input input-sm min-w-0 flex-1" />
-        <input value={description} onChange={(e) => setDescription(e.target.value)} aria-label="Fund description" placeholder="Description (optional)" className="input input-sm min-w-0 flex-1" />
-        <button onClick={create} disabled={!name.trim() || busy} className="btn btn-outline btn-sm" aria-busy={busy}>
+      <div className="flex flex-col gap-2 sm:flex-row">
+        <input value={name} onChange={(e) => setName(e.target.value)} aria-label="New fund name" placeholder="New fund (e.g. Community event)" className="input input-sm sm:min-w-0 sm:flex-1" />
+        <input value={description} onChange={(e) => setDescription(e.target.value)} aria-label="Fund description" placeholder="Description (optional)" className="input input-sm sm:min-w-0 sm:flex-1" />
+        <button onClick={create} disabled={!name.trim() || busy} className="btn btn-outline btn-sm w-full sm:w-auto" aria-busy={busy}>
           {busy ? "Creating..." : "Create fund"}
         </button>
       </div>

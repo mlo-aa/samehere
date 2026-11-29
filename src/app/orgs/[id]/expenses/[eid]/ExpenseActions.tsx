@@ -10,6 +10,7 @@ import type { ExpenseStatus } from "@/domain/expense";
 import { formatUnits } from "@/domain/money";
 import { SOLANA_RPC_URL } from "@/lib/supabase/env";
 import { useToast } from "@/components/ui/Toaster";
+import { formatUtc } from "@/lib/format";
 import { executeOutcomes, verifyOutcome, type Outcome } from "@/lib/expenseUi";
 
 export interface ChainView { status: "activa" | "aprobada" | "ejecutada" | "rechazada" | "fallida"; approvals: string[]; rejections: string[]; threshold: number }
@@ -115,7 +116,7 @@ function Panel(p: Props) {
       {p.status === "pagado" && p.paid && (
         <div className="flex flex-col gap-1 rounded-2xl bg-ink p-4 text-white">
           <b className="inline-flex items-center gap-2"><Shape width={18} fill="#fff" />Paid · verified on-chain</b>
-          <span>Verified {new Date(p.paid.verifiedAt).toLocaleString()}</span>
+          <span>Verified {formatUtc(p.paid.verifiedAt)}</span>
           <a href={p.paid.url} target="_blank" rel="noreferrer" className="break-all underline underline-offset-4">{short(p.paid.signature)} on the explorer</a>
         </div>
       )}

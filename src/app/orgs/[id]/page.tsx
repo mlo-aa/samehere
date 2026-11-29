@@ -44,11 +44,11 @@ async function OrgContent({ params }: { params: PageProps<"/orgs/[id]">["params"
       <div className="card card-hero relative overflow-hidden p-6 sm:p-8">
         <FaintShape className="-right-20 -top-8 !opacity-[0.12]" />
         <div className="relative flex flex-col gap-2">
-          <div className="label !text-white/70">Solana devnet · {org.asset.code} (devnet)</div>
+          <div className="label">Solana devnet · {org.asset.code} (devnet)</div>
           <h1 className="page-title">{org.name}</h1>
           <div className="mt-2 flex flex-wrap gap-2 text-sm">
-            <span className="chip !bg-white/15 !text-white">Approvals needed: <b className="tabular">{chain ? `${chain.threshold} of ${chain.members.length}` : "unavailable"}</b></span>
-            <span className="chip !bg-white/15 !text-white">Your role: {me?.role ?? "none"}</span>
+            <span className="chip">Approvals needed: <b className="tabular">{chain ? `${chain.threshold} of ${chain.members.length}` : "unavailable"}</b></span>
+            <span className="chip">Your role: {me?.role ?? "none"}</span>
           </div>
         </div>
       </div>
