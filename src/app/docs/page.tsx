@@ -100,6 +100,7 @@ async function Content() {
           <Logo size={22} />
           <nav aria-label={t("Footer")} className="flex flex-wrap items-center gap-5 text-sm">
             <Link href="/" className="underline-offset-4 hover:underline">{t("Back to the landing")}</Link>
+            <a href="https://x.com/trysamehere" target="_blank" rel="noreferrer noopener" className="underline-offset-4 hover:underline">X</a>
             <Link href="/login" className="underline-offset-4 hover:underline">{t("Sign in")}</Link>
             <I18nProvider locale={locale}><LangToggle /></I18nProvider>
           </nav>

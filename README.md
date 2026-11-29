@@ -26,6 +26,7 @@ Las comunidades, asociaciones, startups y DAOs manejan dinero en común con herr
 - **Video de lanzamiento:** también está en la landing, justo después del hero: <https://samehereapp.vercel.app> (archivo `/video/samehere-demo.mp4`).
 - **Cómo funciona (en la app, inglés y español):** <https://samehereapp.vercel.app/docs>
 - **Repositorio:** <https://github.com/mlo-aa/samehere>
+- **X:** [@trysamehere](https://x.com/trysamehere)
 
 ## Capturas
 
