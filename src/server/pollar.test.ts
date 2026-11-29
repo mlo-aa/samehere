@@ -19,6 +19,15 @@ describe("pickSolanaWallet", () => {
     expect(pickSolanaWallet(body(user({ providers: ["github"] })), "ana@example.com", valid)).toEqual({ status: "not_found" });
     expect(pickSolanaWallet(body(user({ providers: ["wallet"] })), "ana@example.com", valid)).toEqual({ status: "not_found" });
   });
+  it("several providers: only users whose providers ALL confirm a mailbox count, unless the response carries an explicit flag", () => {
+    expect(pickSolanaWallet(body(user({ providers: ["google", "email"] })), "ana@example.com", valid).status).toBe("found");
+    expect(pickSolanaWallet(body(user({ providers: ["google", "github"] })), "ana@example.com", valid)).toEqual({ status: "not_found" });
+    expect(pickSolanaWallet(body(user({ providers: ["email", "wallet"] })), "ana@example.com", valid)).toEqual({ status: "not_found" });
+    expect(pickSolanaWallet(body(user({ providers: [] })), "ana@example.com", valid)).toEqual({ status: "not_found" });
+    // an explicit flag decides, both ways
+    expect(pickSolanaWallet(body(user({ providers: ["google", "github"], email_verified: true })), "ana@example.com", valid).status).toBe("found");
+    expect(pickSolanaWallet(body(user({ providers: ["google"], emailVerified: false })), "ana@example.com", valid)).toEqual({ status: "not_found" });
+  });
   it("is an exact email match, not a search hit", () => {
     expect(pickSolanaWallet(body(user({ email: "ana@example.com.evil.io" }), user({ id: "u2", email: null })), "ana@example.com", valid)).toEqual({ status: "not_found" });
   });

@@ -59,7 +59,7 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
   }
   const post = async (url: string, method: string, body: unknown) => {
     const res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    const json = (await res.json().catch(() => ({}))) as { error?: string; plan?: { member: string; newThreshold?: number } };
+    const json = (await res.json().catch(() => ({}))) as { error?: string; plan?: { member?: string; newThreshold?: number } };
     if (!res.ok) throw new Error(json.error ?? "Something went wrong.");
     return json;
   };
@@ -70,8 +70,15 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
     if (!wallet) throw new Error("Connect your admin wallet first.");
     const { plan } = await post(`/api/orgs/${orgId}/admins/prepare`, "POST", { inviteId }); // the server says exactly what to sign
     if (!plan) throw new Error("The server did not return a plan.");
-    await signer.addMember(treasury, plan, wallet);
+    await signer.addMember(treasury, { ...plan, declared: state!.declared }, wallet);
   }, "Added to the shared account");
+  const finish = () => act("finish", async () => {
+    if (!wallet) throw new Error("Connect your admin wallet first.");
+    const { plan } = await post(`/api/orgs/${orgId}/admins/prepare`, "POST", { finish: true });
+    if (!plan) throw new Error("The server did not return a plan.");
+    await signer.addMember(treasury, { ...plan, declared: state!.declared }, wallet);
+  }, "Approvals updated");
+  const stuck = !!state && state.chain.members === state.declared.members && state.chain.threshold < state.declared.threshold;
 
   const seatsLeft = state ? Math.max(0, state.declared.members - state.chain.members - state.invites.filter((i) => i.stage !== "on_chain" && i.stage !== "active").length) : 0;
   return (
@@ -83,6 +90,13 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
       </div>
       {state && !state.readiness.ready && <p role="status" className="notice notice-warn">{state.readiness.message}</p>}
       {state?.readiness.ready && <p role="status" className="notice">The team is complete. Payments are on.</p>}
+      {stuck && (
+        <div className="flex flex-col gap-2">
+          <p className="notice notice-warn">Every admin is on the shared account, but it still asks for {state.chain.threshold} approval{state.chain.threshold === 1 ? "" : "s"}. One signature sets it to {state.declared.threshold}.</p>
+          <ConnectWalletButton />
+          <button onClick={finish} disabled={!!busy || !wallet} className="btn btn-primary self-start" aria-busy={busy === "finish"}>{busy === "finish" ? "Working..." : `Set approvals to ${state.declared.threshold}`}</button>
+        </div>
+      )}
       {state && state.walletService === "off" && <p className="notice">Email wallets are not set up on this server, so people cannot join by email yet. Phantom still works: use “Join as admin”.</p>}
       {state && state.walletService === "unavailable" && <p className="notice notice-warn">The wallet service is not answering right now. Wallets will show up when it is back.</p>}
 

@@ -153,8 +153,17 @@ export async function syncProposal(
   }
   // "Approved" needs the approvals the ORGANIZATION declares, not just the threshold the chain happens to have: a multisig that is
   // still at threshold 1 can say "approved" with one vote, and that must never move the request toward payment.
-  if ((state.status === "aprobada" || state.status === "ejecutada") && !hasEnoughApprovals(i.declared, { approvals: state.approvals.length, threshold: state.threshold })) {
-    return { expense: status, chain: state.status, held: "team_incomplete" };
+  if (state.status === "aprobada" || state.status === "ejecutada") {
+    // Two independent checks, both must pass: the votes reach the declared threshold, AND the multisig on the chain (read now) has the
+    // declared team. Unreadable chain = not ready.
+    let teamReady = false;
+    try {
+      const cfg = await deps.reader.getTreasuryConfig(i.treasury.multisigRef);
+      teamReady = paymentReadiness(i.declared, { threshold: cfg.threshold, members: cfg.members.length }).ready;
+    } catch { /* fail closed */ }
+    if (!teamReady || !hasEnoughApprovals(i.declared, { approvals: state.approvals.length, threshold: state.threshold })) {
+      return { expense: status, chain: state.status, held: "team_incomplete" };
+    }
   }
   if ((state.status === "aprobada" || state.status === "ejecutada") && status === "propuesto") await advance("aprobado");
   if (state.status === "ejecutada" && status === "aprobado") {

@@ -42,14 +42,14 @@ describe("resolveMyInvites", () => {
   });
   it("activates with the wallet Pollar reports, once the chain lists it", async () => {
     const w = await world();
-    await w.chain.addMember(w.t, { member: "Admin1Wallet1" }, w.creator);
+    await w.chain.addMember(w.t, { member: "Admin1Wallet1", declared: { threshold: 2, members: 3 } }, w.creator);
     const r = await resolveMyInvites({ directory: dir({ status: "found", wallet: "Admin1Wallet1", userId: "u" }), reader: w.chain, store: w.store }, user, link);
     expect(r).toEqual([{ orgId: "org1", stage: "active" }]);
     expect(w.calls).toEqual(["link:i1:Admin1Wallet1", "activate:org1:Admin1Wallet1"]);
   });
   it("a member of the shared account who is a DIFFERENT wallet than Pollar's cannot take the seat", async () => {
     const w = await world();
-    await w.chain.addMember(w.t, { member: "Admin2Wallet1" }, w.creator); // the seat belongs to another wallet
+    await w.chain.addMember(w.t, { member: "Admin2Wallet1", declared: { threshold: 2, members: 3 } }, w.creator); // the seat belongs to another wallet
     const r = await resolveMyInvites({ directory: dir({ status: "found", wallet: "Admin1Wallet1", userId: "u" }), reader: w.chain, store: w.store }, user, link);
     expect(r[0].stage).toBe("waiting_for_admin");
     expect(w.calls.some((c) => c.startsWith("activate"))).toBe(false);

@@ -40,6 +40,14 @@ export function planAddMember(i: { declared: DeclaredTeam; chain: ChainTeamState
   if (!i.invite.wallet) throw new TeamError("This person has not created their wallet yet.", 409, "no_wallet");
   if (i.chain.members.includes(i.invite.wallet)) throw new TeamError("This wallet is already on the shared account.", 409, "already_member");
   const step = nextTeamStep(i.declared, { threshold: i.chain.threshold, members: i.chain.members.length });
-  if (!step.addMember) throw new TeamError("The team is already complete.", 409, "team_full");
+  if (!step.addMember) throw new TeamError(step.finishThreshold ? "Every seat is filled: only the approvals still need to be raised." : "The team is already complete.", 409, "team_full");
   return { member: i.invite.wallet, ...(step.newThreshold !== null ? { newThreshold: step.newThreshold } : {}) };
+}
+
+/** A stuck setup (every seat filled, threshold still low): the only thing left to sign is the threshold, with no new member. */
+export function planFinishThreshold(i: { declared: DeclaredTeam; chain: ChainTeamState }): { newThreshold: number } {
+  const step = nextTeamStep(i.declared, { threshold: i.chain.threshold, members: i.chain.members.length });
+  if (!step.finishThreshold || step.newThreshold === null) throw new TeamError("Nothing to finish: the team is not full, or the approvals are already right.", 409, "team_full");
+  if (i.chain.threshold !== 1) throw new TeamError("The shared account already asks for more than one approval, so changing the team needs the team's approvals.", 409, "not_bootstrap");
+  return { newThreshold: step.newThreshold };
 }

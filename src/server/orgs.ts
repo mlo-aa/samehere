@@ -37,8 +37,9 @@ export async function verifyNewOrganization(reader: ChainReader, input: NewOrgIn
     if (cfg.members.length !== 1 || cfg.threshold !== 1) {
       throw new OrgVerificationError("To add admins later, the shared account must start with only your wallet and one approval", "bad_config");
     }
-  } else if (cfg.members.length < 2 || cfg.threshold < 1 || cfg.threshold > cfg.members.length) {
-    throw new OrgVerificationError("The multisig must have at least 2 members and a valid threshold", "bad_config");
+  } else if (cfg.members.length < 3 || cfg.threshold < 2 || cfg.threshold > cfg.members.length) {
+    // "full" means the whole declared team (2 of 3) is already there: the organization declares 2 of 3 and payments need it.
+    throw new OrgVerificationError("The multisig must already have at least 3 members and ask for at least 2 approvals", "bad_config");
   }
   if (!cfg.members.includes(input.wallet)) {
     throw new OrgVerificationError("Your wallet is not a member of this multisig", "not_a_member");

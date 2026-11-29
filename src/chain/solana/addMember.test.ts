@@ -6,6 +6,7 @@ import { SQUADS_PROGRAM_ID, signAndSend } from "./common";
 import { SolanaSigner } from "./signer";
 
 const key = () => Keypair.generate().publicKey;
+const D = { threshold: 2, members: 3 };
 const asset = { code: "USDC", id: key().toBase58(), decimals: 6 };
 
 /** A fake RPC that serves one multisig account and records what is sent. After the send it serves the state we say it ends in. */
@@ -47,7 +48,7 @@ describe("SolanaSigner.addMember (Squads config transaction)", () => {
     const [a, b, c] = [key(), key(), key()];
     const r = rpc({ members: [a, b], threshold: 1 }, { members: [a, b, c], threshold: 2 });
     const { wallet, calls } = embeddedWallet(a, r.markSent);
-    const out = await new SolanaSigner(r.connection).addMember({ chain: "solana", multisigRef: r.pda.toBase58(), treasuryAddress: key().toBase58(), asset, threshold: 1, members: [] }, { member: c.toBase58(), newThreshold: 2 }, wallet);
+    const out = await new SolanaSigner(r.connection).addMember({ chain: "solana", multisigRef: r.pda.toBase58(), treasuryAddress: key().toBase58(), asset, threshold: 1, members: [] }, { member: c.toBase58(), newThreshold: 2, declared: D }, wallet);
     expect(calls).toHaveLength(1);
     expect(calls[0]).toHaveLength(4);
     for (const ix of calls[0]) expect(ix.programId.equals(SQUADS_PROGRAM_ID)).toBe(true);
@@ -60,13 +61,13 @@ describe("SolanaSigner.addMember (Squads config transaction)", () => {
     const [a, b, c] = [key(), key(), key()];
     const t = (r: ReturnType<typeof rpc>) => ({ chain: "solana" as const, multisigRef: r.pda.toBase58(), treasuryAddress: key().toBase58(), asset, threshold: 1, members: [] });
     const at2 = rpc({ members: [a, b, c], threshold: 2 });
-    await expect(new SolanaSigner(at2.connection).addMember(t(at2), { member: key().toBase58() }, embeddedWallet(a, () => {}).wallet)).rejects.toThrow(/more than one approval/);
+    await expect(new SolanaSigner(at2.connection).addMember(t(at2), { member: key().toBase58(), declared: D }, embeddedWallet(a, () => {}).wallet)).rejects.toThrow(/more than one approval/);
     const solo = rpc({ members: [a], threshold: 1 });
     const s = new SolanaSigner(solo.connection);
-    await expect(s.addMember(t(solo), { member: b.toBase58() }, embeddedWallet(c, () => {}).wallet)).rejects.toThrow(/not a member/);
-    await expect(s.addMember(t(solo), { member: a.toBase58() }, embeddedWallet(a, () => {}).wallet)).rejects.toThrow(/already a member/);
-    await expect(s.addMember(t(solo), { member: b.toBase58(), newThreshold: 3 }, embeddedWallet(a, () => {}).wallet)).rejects.toThrow(/Threshold/);
-    await expect(s.addMember(t(solo), { member: "nope!" }, embeddedWallet(a, () => {}).wallet)).rejects.toThrow(/Invalid/);
+    await expect(s.addMember(t(solo), { member: b.toBase58(), declared: D }, embeddedWallet(c, () => {}).wallet)).rejects.toThrow(/not a member/);
+    await expect(s.addMember(t(solo), { member: a.toBase58(), declared: D }, embeddedWallet(a, () => {}).wallet)).rejects.toThrow(/already a member/);
+    await expect(s.addMember(t(solo), { member: b.toBase58(), newThreshold: 3, declared: D }, embeddedWallet(a, () => {}).wallet)).rejects.toThrow(/Threshold/);
+    await expect(s.addMember(t(solo), { member: "nope!", declared: D }, embeddedWallet(a, () => {}).wallet)).rejects.toThrow(/Invalid/);
   });
 
   it("an embedded wallet cannot co-sign with a key we generate (a new account's create key)", async () => {
@@ -75,5 +76,24 @@ describe("SolanaSigner.addMember (Squads config transaction)", () => {
     const { wallet, calls } = embeddedWallet(a, () => {});
     await expect(signAndSend(r.connection, wallet, [], [Keypair.generate()])).rejects.toThrow(/Phantom/);
     expect(calls).toHaveLength(0);
+  });
+
+  it("refuses an old plan: filling the last seat without the declared threshold, or a seat beyond the declared team", async () => {
+    const [a, b, c, d] = [key(), key(), key(), key()];
+    const t = (r: ReturnType<typeof rpc>) => ({ chain: "solana" as const, multisigRef: r.pda.toBase58(), treasuryAddress: key().toBase58(), asset, threshold: 1, members: [] });
+    const two = rpc({ members: [a, b], threshold: 1 });
+    await expect(new SolanaSigner(two.connection).addMember(t(two), { member: c.toBase58(), declared: D }, embeddedWallet(a, () => {}).wallet)).rejects.toThrow(/declared threshold/);
+    const full = rpc({ members: [a, b, c], threshold: 1 });
+    await expect(new SolanaSigner(full.connection).addMember(t(full), { member: d.toBase58(), newThreshold: 2, declared: D }, embeddedWallet(a, () => {}).wallet)).rejects.toThrow(/no free seat/);
+  });
+
+  it("finishes a stuck setup with ONE ChangeThreshold and no new member", async () => {
+    const [a, b, c] = [key(), key(), key()];
+    const r = rpc({ members: [a, b, c], threshold: 1 }, { members: [a, b, c], threshold: 2 });
+    const { wallet, calls } = embeddedWallet(a, r.markSent);
+    const out = await new SolanaSigner(r.connection).addMember({ chain: "solana", multisigRef: r.pda.toBase58(), treasuryAddress: key().toBase58(), asset, threshold: 1, members: [] }, { newThreshold: 2, declared: D }, wallet);
+    expect(calls[0]).toHaveLength(4);
+    expect(out.threshold).toBe(2);
+    expect(out.members).toHaveLength(3);
   });
 });

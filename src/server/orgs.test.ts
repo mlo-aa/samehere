@@ -62,4 +62,13 @@ describe("verifyNewOrganization: admins added later", () => {
     const { chain, t } = await setup(1, 1);
     expect(await code(verifyNewOrganization(chain, later(t, "Outsider0001")))).toBe("not_a_member");
   });
+
+  it("'full' needs the whole team on the chain: at least 3 members and threshold 2, checked on the server", async () => {
+    for (const [m, th] of [[2, 2], [2, 1], [3, 1], [1, 1]] as const) {
+      const { chain, wallets, t } = await setup(m, th);
+      expect(await code(verifyNewOrganization(chain, { ...input(t, wallets[0].address), team: "full" })), `${m} members, threshold ${th}`).toBe("bad_config");
+    }
+    const ok = await setup(3, 2);
+    expect(await code(verifyNewOrganization(ok.chain, { ...input(ok.t, ok.wallets[0].address), team: "full" }))).toBe("ok");
+  });
 });

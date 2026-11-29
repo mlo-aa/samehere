@@ -78,7 +78,9 @@ export interface ChainSigner {
    * Team bootstrap: adds ONE member and, optionally, sets a new threshold, as one atomic change signed by `wallet`.
    * Only allowed while the chain threshold is 1 (a lone member can decide alone); once the account asks for more approvals,
    * changing the team needs those approvals and this method refuses. The signer must be a current member.
+   * `declared` is the team the organization promises: the adapter refuses a change that would add a seat beyond it, or that would fill
+   * the last seat without the declared threshold. `member` absent = only change the threshold (finish a stuck setup).
    * Returns what the chain says afterwards.
    */
-  addMember(t: TreasuryRef, input: { member: string; newThreshold?: number }, wallet: WalletPort): Promise<{ members: string[]; threshold: number }>;
+  addMember(t: TreasuryRef, input: { member?: string; newThreshold?: number; declared: { threshold: number; members: number } }, wallet: WalletPort): Promise<{ members: string[]; threshold: number }>;
 }

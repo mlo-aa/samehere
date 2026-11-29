@@ -22,6 +22,9 @@ const User = z.object({
   id: z.string(),
   email: z.string().nullable().optional(),
   providers: z.array(z.string()).default([]),
+  // Not documented in the OpenAPI today: if Pollar starts sending an explicit flag, it decides.
+  email_verified: z.boolean().optional(),
+  emailVerified: z.boolean().optional(),
   wallets: z.array(z.object({ network: z.string(), public_key: z.string() })).default([]),
 });
 const Envelope = z.object({ success: z.literal(true), content: z.object({ items: z.array(User) }) });
@@ -30,13 +33,22 @@ const Envelope = z.object({ success: z.literal(true), content: z.object({ items:
  * Pure lookup logic (tested without the network). `validateAddress` is the chain port's own check.
  * Fails closed: anything unexpected is "unavailable" or "not_found", never a guessed wallet.
  */
+/**
+ * Did Pollar itself verify this user's email? An explicit flag wins when the response carries one. Without it we accept only users whose
+ * providers are ALL ones that confirm a mailbox (Google, email code): a user who also has GitHub or a wallet attached could hold an
+ * email that one of those never verified, and the response does not say which provider the email came from.
+ */
+function emailIsVerified(u: z.infer<typeof User>): boolean {
+  const flag = u.email_verified ?? u.emailVerified;
+  if (flag !== undefined) return flag;
+  return u.providers.length > 0 && u.providers.every((p) => EMAIL_VERIFIED_PROVIDERS.has(p.toLowerCase()));
+}
+
 export function pickSolanaWallet(payload: unknown, email: string, validateAddress: (a: string) => boolean): WalletLookup {
   const parsed = Envelope.safeParse(payload);
   if (!parsed.success) return { status: "unavailable", reason: "Unexpected answer from the wallet service" };
   const wanted = email.trim().toLowerCase();
-  const users = parsed.data.content.items.filter(
-    (u) => u.email?.trim().toLowerCase() === wanted && u.providers.some((p) => EMAIL_VERIFIED_PROVIDERS.has(p.toLowerCase())),
-  );
+  const users = parsed.data.content.items.filter((u) => u.email?.trim().toLowerCase() === wanted && emailIsVerified(u));
   if (users.length === 0) return { status: "not_found" };
   const found = new Map<string, string>(); // wallet -> userId
   for (const u of users) {

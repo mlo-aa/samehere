@@ -56,6 +56,8 @@ function Flow({ email }: { email: string }) {
     return () => clearInterval(id);
   }, [statuses, check]);
 
+  // A Pollar session for ANOTHER email would create a wallet that the invitation can never use: say so instead of waiting forever.
+  const wrongEmail = !!pollar.email && !!email && pollar.email !== email.trim().toLowerCase();
   const step = !pollar.signedIn ? 1 : statuses?.some((s) => s.stage === "waiting_for_admin") ? 3 : 2;
   return (
     <div className="page page-narrow">
@@ -65,12 +67,18 @@ function Flow({ email }: { email: string }) {
       <ol className="card card-pad flex flex-col gap-4 text-sm">
         <li className="flex flex-col gap-2">
           <span className="label">1. Create your wallet</span>
-          {pollar.signedIn && pollar.address ? (
+          {wrongEmail && (
+            <div role="alert" className="notice notice-warn flex flex-col gap-2">
+              <span>You are signed in to the wallet service as <b>{pollar.email}</b>, but the invitation is for <b>{email}</b>. A wallet created with another email cannot be used for this invitation.</span>
+              <button onClick={pollar.logout} className="btn btn-outline btn-sm self-start">Sign out of the wallet service</button>
+            </div>
+          )}
+          {pollar.signedIn && pollar.address && !wrongEmail ? (
             <span>Wallet ready: <span className="break-all font-mono text-xs">{pollar.address}</span></span>
           ) : (
             <>
               <span>Sign in with <b>{email}</b>. Use the same email as this invitation.</span>
-              <button onClick={pollar.openLogin} className="btn btn-primary self-start">Create my wallet</button>
+              <button onClick={pollar.openLogin} disabled={!pollar.ready} className="btn btn-primary self-start">Create my wallet</button>
             </>
           )}
         </li>

@@ -370,4 +370,18 @@ describe("no payment without the declared team: an organization that declares 2 
     await s.chain.approve(s.t, ref, s.w[1]);
     expect(await sync()).toMatchObject({ expense: "aprobado" });
   });
+
+  it("even with enough votes, an unready chain (read at sync time) or an unreadable one holds the request", async () => {
+    const s = await lone(3, 2);
+    const ref = await s.chain.createPaymentProposal(s.t, { to: RECIPIENT, amountUnits: "1000000", memo: HASH }, s.w[0]);
+    s.store.seed(EXP, "propuesto");
+    await s.chain.approve(s.t, ref, s.w[0]);
+    await s.chain.approve(s.t, ref, s.w[1]);
+    const run = (reader: ChainReader) => syncProposal({ reader, store: s.store }, { treasury: s.t, expense: { ...s.expense, status: "propuesto" }, proposal: ref, declared: TEAM });
+    const weak = { ...s.chain, getProposalState: (t: TreasuryRef, p: ProposalRef) => s.chain.getProposalState(t, p), getTreasuryConfig: async () => ({ members: ["a", "b", "c"], threshold: 1, treasuryAddress: "v" }) } as unknown as ChainReader;
+    expect(await run(weak)).toMatchObject({ expense: "propuesto", held: "team_incomplete" });
+    const blind = { ...s.chain, getProposalState: (t: TreasuryRef, p: ProposalRef) => s.chain.getProposalState(t, p), getTreasuryConfig: async () => { throw new Error("down"); } } as unknown as ChainReader;
+    expect(await run(blind)).toMatchObject({ expense: "propuesto", held: "team_incomplete" });
+    expect(await run(s.chain)).toMatchObject({ expense: "aprobado" });
+  });
 });

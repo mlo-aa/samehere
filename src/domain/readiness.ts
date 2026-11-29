@@ -36,13 +36,35 @@ export function paymentReadiness(declared: DeclaredTeam, chain: ChainTeam): Read
 
 /**
  * The next step while the team is being built. With every seat but one filled, the new member comes in together with the
- * higher threshold, so the account is never left with a full team and an easy threshold.
+ * higher threshold, so the account is never left with a full team and an easy threshold. If the chain is ALREADY stuck there
+ * (all seats filled, threshold still low), the only step left is the threshold change, with no new member.
  */
-export function nextTeamStep(declared: DeclaredTeam, chain: ChainTeam): { addMember: boolean; newThreshold: number | null } {
+export function nextTeamStep(declared: DeclaredTeam, chain: ChainTeam): { addMember: boolean; newThreshold: number | null; finishThreshold?: boolean } {
+  if (chain.members === declared.members && chain.threshold < declared.threshold) return { addMember: false, newThreshold: declared.threshold, finishThreshold: true };
   const after = chain.members + 1;
   if (after > declared.members) return { addMember: false, newThreshold: null };
   const wantThreshold = after === declared.members ? declared.threshold : chain.threshold;
   return { addMember: true, newThreshold: wantThreshold !== chain.threshold ? wantThreshold : null };
+}
+
+/**
+ * Is this change to the shared account allowed for an organization that declares `declared`? Used by every adapter right before it
+ * signs, so an old or hand-made plan can never leave a full team at an easy threshold (or add a seat beyond the declared team).
+ * `member` absent = threshold-only change (finishing a stuck setup). Throws with the reason.
+ */
+export function assertTeamChange(declared: DeclaredTeam, current: ChainTeam, input: { member?: string; newThreshold?: number }): void {
+  const threshold = input.newThreshold ?? current.threshold;
+  if (input.member === undefined) {
+    if (current.members !== declared.members || current.threshold >= declared.threshold || input.newThreshold !== declared.threshold) {
+      throw new Error("A threshold-only change is allowed only when every seat is filled and the threshold is below the declared one, and it must set the declared threshold");
+    }
+    return;
+  }
+  const after = current.members + 1;
+  if (after > declared.members) throw new Error(`This organization declares ${declared.members} admins: there is no free seat`);
+  if (after === declared.members && threshold !== declared.threshold) {
+    throw new Error(`The last admin must come in together with the declared threshold (${declared.threshold}), or the team would be full at an easier threshold`);
+  }
 }
 
 /** A proposal counts as approved only with the approvals the organization DECLARES, whatever threshold the chain happens to have. */

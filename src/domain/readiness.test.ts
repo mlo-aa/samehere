@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { DEFAULT_TEAM, nextTeamStep, paymentReadiness } from "./readiness";
+import { DEFAULT_TEAM, assertTeamChange, nextTeamStep, paymentReadiness } from "./readiness";
 
 describe("paymentReadiness (declared 2 of 3)", () => {
   it("is ready only when the chain has all members and the declared threshold", () => {
@@ -32,5 +32,32 @@ describe("nextTeamStep", () => {
   });
   it("does nothing when the team is full", () => {
     expect(nextTeamStep(DEFAULT_TEAM, { threshold: 2, members: 3 })).toEqual({ addMember: false, newThreshold: null });
+  });
+});
+
+describe("stuck setup: full team at a low threshold", () => {
+  it("nextTeamStep offers only the threshold change", () => {
+    expect(nextTeamStep(DEFAULT_TEAM, { threshold: 1, members: 3 })).toEqual({ addMember: false, newThreshold: 2, finishThreshold: true });
+  });
+  it("one signature fixes it and payments turn on", () => {
+    const chain = { threshold: 1, members: 3 };
+    expect(paymentReadiness(DEFAULT_TEAM, chain)).toMatchObject({ ready: false, reason: "threshold_too_low" });
+    const step = nextTeamStep(DEFAULT_TEAM, chain);
+    expect(paymentReadiness(DEFAULT_TEAM, { members: 3, threshold: step.newThreshold! })).toEqual({ ready: true });
+  });
+});
+
+describe("assertTeamChange", () => {
+  it("accepts the bootstrap steps and refuses plans that are stale for the chain", () => {
+    expect(() => assertTeamChange(DEFAULT_TEAM, { members: 1, threshold: 1 }, { member: "W" })).not.toThrow();
+    expect(() => assertTeamChange(DEFAULT_TEAM, { members: 2, threshold: 1 }, { member: "W", newThreshold: 2 })).not.toThrow();
+    expect(() => assertTeamChange(DEFAULT_TEAM, { members: 2, threshold: 1 }, { member: "W" })).toThrow(/declared threshold/);
+    expect(() => assertTeamChange(DEFAULT_TEAM, { members: 3, threshold: 1 }, { member: "W", newThreshold: 2 })).toThrow(/no free seat/);
+  });
+  it("threshold-only changes only finish a stuck setup", () => {
+    expect(() => assertTeamChange(DEFAULT_TEAM, { members: 3, threshold: 1 }, { newThreshold: 2 })).not.toThrow();
+    for (const [chain, input] of [[{ members: 2, threshold: 1 }, { newThreshold: 2 }], [{ members: 3, threshold: 2 }, { newThreshold: 2 }], [{ members: 3, threshold: 1 }, { newThreshold: 1 }], [{ members: 3, threshold: 1 }, {}]] as const) {
+      expect(() => assertTeamChange(DEFAULT_TEAM, chain, input)).toThrow();
+    }
   });
 });

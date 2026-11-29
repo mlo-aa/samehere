@@ -2,6 +2,7 @@ import type {
   AssetRef, ChainReader, ChainSigner, IncomingTransfer, PaymentRequest, ProposalRef, ProposalState,
   ProposalDetails, TreasuryConfig, TreasuryRef, Units, VerifiedPayment, WalletPort,
 } from "../port";
+import { assertTeamChange } from "@/domain/readiness";
 import { assertPositiveUnits, assertTreasuryInput, fakeVerify, isFakeAddress, nextId, rejectionCutoff, signWith } from "./common";
 
 interface FakeProposal {
@@ -97,16 +98,20 @@ export class FakeOnchainAdapter implements ChainReader, ChainSigner {
     return ref;
   }
 
-  async addMember(t: TreasuryRef, input: { member: string; newThreshold?: number }, wallet: WalletPort): Promise<{ members: string[]; threshold: number }> {
+  async addMember(t: TreasuryRef, input: { member?: string; newThreshold?: number; declared: { threshold: number; members: number } }, wallet: WalletPort): Promise<{ members: string[]; threshold: number }> {
     const tr = this.get(t);
     const signer = await signWith(wallet, "addMember", { input });
     this.requireMember(tr, signer);
-    if (tr.ref.threshold !== 1) throw new Error("Adding a member needs the approvals of the team once the threshold is above 1");
-    if (!this.validateAddress(input.member)) throw new Error(`Invalid member address ${input.member}`);
-    if (tr.ref.members.includes(input.member)) throw new Error("That wallet is already a member");
+    if (tr.ref.threshold !== 1) throw new Error("Changing the team needs the approvals of the team once the threshold is above 1");
+    assertTeamChange(input.declared, { members: tr.ref.members.length, threshold: tr.ref.threshold }, input);
+    if (input.member !== undefined) {
+      if (!this.validateAddress(input.member)) throw new Error(`Invalid member address ${input.member}`);
+      if (tr.ref.members.includes(input.member)) throw new Error("That wallet is already a member");
+    }
+    const count = tr.ref.members.length + (input.member !== undefined ? 1 : 0);
     const threshold = input.newThreshold ?? tr.ref.threshold;
-    if (!Number.isInteger(threshold) || threshold < 1 || threshold > tr.ref.members.length + 1) throw new Error("Invalid threshold");
-    tr.ref.members = [...tr.ref.members, input.member];
+    if (!Number.isInteger(threshold) || threshold < 1 || threshold > count) throw new Error("Invalid threshold");
+    if (input.member !== undefined) tr.ref.members = [...tr.ref.members, input.member];
     tr.ref.threshold = threshold;
     return { members: [...tr.ref.members], threshold };
   }

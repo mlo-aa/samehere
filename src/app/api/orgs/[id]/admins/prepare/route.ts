@@ -3,10 +3,10 @@ import { z } from "zod";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { declaredTeamOf, getAdminContext } from "@/server/context";
 import { errorResponse, solanaReader } from "@/server/http";
-import { TeamError, planAddMember } from "@/server/adminTeam";
+import { TeamError, planAddMember, planFinishThreshold } from "@/server/adminTeam";
 import { loadInvites, pollarFor, readChainTeam } from "@/server/adminTeamIo";
 
-const Body = z.object({ inviteId: z.uuid() });
+const Body = z.union([z.object({ inviteId: z.uuid() }), z.object({ finish: z.literal(true) })]);
 
 // Step 1 of putting an invited person on the shared account: says exactly what the admin's wallet must sign. The wallet to add is
 // asked from Pollar again right now (the verified email's wallet), never taken from the browser or from an old copy.
@@ -19,7 +19,12 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orgs/[id]/a
     const parsed = Body.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
     const reader = solanaReader();
-    const inv = (await loadInvites(admin, id)).find((x) => x.id === parsed.data.inviteId);
+    if ("finish" in parsed.data) {
+      // Stuck setup: all seats filled but the approvals still low. No new member, just the declared threshold.
+      return NextResponse.json({ plan: planFinishThreshold({ declared: declaredTeamOf(c.org), chain: await readChainTeam(reader, c.org.multisig_ref) }) });
+    }
+    const inviteId = parsed.data.inviteId;
+    const inv = (await loadInvites(admin, id)).find((x) => x.id === inviteId);
     if (!inv) return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
     const directory = pollarFor(reader);
     if (!directory) return NextResponse.json({ error: "Email wallets are not set up on this server.", code: "wallet_service_off" }, { status: 503 });
