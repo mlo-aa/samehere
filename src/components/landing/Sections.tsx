@@ -270,7 +270,7 @@ export function SiteFooter({ t }: { t: T }) {
       <div className="mx-auto flex w-full max-w-5xl flex-col gap-6 px-6">
         <div className="flex flex-wrap items-center justify-between gap-4">
           <Logo size={22} />
-          <nav aria-label="Footer" className="flex flex-wrap gap-5 text-sm">
+          <nav aria-label={t("Footer")} className="flex flex-wrap gap-5 text-sm">
             <Link href="#how" className="underline-offset-4 hover:underline">{t("How it works")}</Link>
             <Link href="#security" className="underline-offset-4 hover:underline">{t("Security")}</Link>
             <Link href="/login" className="underline-offset-4 hover:underline">{t("Sign in")}</Link>

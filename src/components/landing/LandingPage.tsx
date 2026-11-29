@@ -15,6 +15,7 @@ export default function LandingPage({ locale }: { locale: Locale }) {
   );
   return (
     <I18nProvider locale={locale}>
+      <div lang={locale}>
       <noscript><style>{".reveal{opacity:1!important;transform:none!important}"}</style></noscript>
       <Hero actions={actions} t={t} />
       <Statement t={t} />
@@ -25,6 +26,7 @@ export default function LandingPage({ locale }: { locale: Locale }) {
       <Stack t={t} />
       <FinalCta actions={actions} t={t} />
       <SiteFooter t={t} />
+      </div>
     </I18nProvider>
   );
 }

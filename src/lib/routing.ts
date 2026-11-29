@@ -13,6 +13,10 @@ export function decide(i: { pathname: string; signedIn: boolean; locale: Locale 
   const p = i.pathname;
   if (!i.signedIn && isProtected(p)) return { kind: "login", next: p };
   if (p === "/") return i.signedIn ? { kind: "redirect", to: "/app" } : { kind: "rewrite", to: `/l/${i.locale}` }; // the landing is static per language
+  // /l/<locale> exists only for the languages we have. Anything else is a real 404 (a status, not a streamed "not found" page with 200):
+  // rewriting to a path that does not exist makes Next answer 404 with the site's own not-found page.
+  const m = /^\/l\/([^/]+)\/?$/.exec(p);
+  if (m && !(LOCALES as readonly string[]).includes(m[1])) return { kind: "rewrite", to: "/__not_found" };
   return { kind: "next" };
 }
 

@@ -25,5 +25,10 @@ describe("landing in two languages", () => {
       expect(html).not.toMatch(/Your organizations|Organizaciones<\/h2>/);
     }
   });
+  it("marks the language of the content for assistive technology (the root layout stays lang=en)", () => {
+    expect(es).toContain('lang="es"');
+    expect(en).toContain('lang="en"');
+    expect(es).not.toContain('<div lang="en"');
+  });
   it("offers the language switch in the footer", () => expect(es).toContain("Language / Idioma"));
 });

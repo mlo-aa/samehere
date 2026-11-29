@@ -14,7 +14,7 @@ export async function generateMetadata({ params }: PageProps<"/l/[locale]">): Pr
   return {
     description,
     alternates: { canonical: "/" },
-    openGraph: { ...openGraphBase, description, locale: locale === "es" ? "es_CR" : "en_US", url: "/" },
+    openGraph: { ...openGraphBase, description, locale: locale === "es" ? "es_LA" : "en_US", url: "/" },
   };
 }
 

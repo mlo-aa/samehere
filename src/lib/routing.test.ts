@@ -20,4 +20,12 @@ describe("proxy routing", () => {
     expect(hasAuthCookie(["samehere-lang", "_ga"])).toBe(false);
     expect(hasAuthCookie([])).toBe(false);
   });
+  it("/l/<unknown language> is a 404 (rewritten to a path that does not exist); /l/en and /l/es are served", () => {
+    for (const signedIn of [false, true]) {
+      expect(decide({ pathname: "/l/fr", signedIn, locale: "en" })).toEqual({ kind: "rewrite", to: "/__not_found" });
+      expect(decide({ pathname: "/l/xx/", signedIn, locale: "es" })).toEqual({ kind: "rewrite", to: "/__not_found" });
+      expect(decide({ pathname: "/l/es", signedIn, locale: "en" })).toEqual({ kind: "next" });
+      expect(decide({ pathname: "/l/en", signedIn, locale: "es" })).toEqual({ kind: "next" });
+    }
+  });
 });

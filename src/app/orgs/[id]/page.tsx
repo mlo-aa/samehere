@@ -7,6 +7,7 @@ import { formatUnits } from "@/domain/money";
 import { countByStatus, EVENT_LABEL, orgTotals } from "@/domain/overview";
 import { getLocale, getT } from "@/i18n/server";
 import { formatUtc } from "@/lib/format";
+import { fetchAllRows } from "@/lib/paginate";
 import OverviewView from "./OverviewView";
 import { getOrgContext, treasuryOf } from "@/server/context";
 import { HttpError, solanaReader } from "@/server/http";
@@ -25,18 +26,21 @@ async function OrgContent({ params }: { params: PageProps<"/orgs/[id]">["params"
   const isAdmin = member.role === "admin";
   const seesAll = isAdmin || member.role === "lector"; // a requester only sees their own requests (RLS), so no balances for them
 
-  const [{ data: members }, { data: funds }, { data: incomes }, { data: expenses }, { data: events }] = await Promise.all([
+  // Figures use EVERY row (paged, only the columns they need); only the lists below are limited.
+  const [{ data: members }, { data: funds }, allIncomes, allExpenses, { data: openRows }, { data: events }] = await Promise.all([
     supabase.from("members").select("user_id, display_name, wallet").eq("org_id", id),
     supabase.from("funds").select("id").eq("org_id", id),
-    supabase.from("incomes").select("fund_id, amount_units").eq("org_id", id),
-    supabase.from("expenses").select("id, fund_id, concept, amount_units, status, created_at").eq("org_id", id).order("created_at", { ascending: false }).limit(500),
+    fetchAllRows((from, to) => supabase.from("incomes").select("fund_id, amount_units").eq("org_id", id).order("id").range(from, to)),
+    fetchAllRows((from, to) => supabase.from("expenses").select("fund_id, status, amount_units").eq("org_id", id).order("id").range(from, to)),
+    supabase.from("expenses").select("id, fund_id, concept, amount_units, status, created_at").eq("org_id", id).in("status", ["solicitado", "propuesto", "aprobado"]).order("created_at", { ascending: false }).limit(100),
     supabase.from("events").select("id, type, created_at").eq("org_id", id).order("created_at", { ascending: false }).limit(8),
   ]);
 
   const money = (u: bigint | string) => `${formatUnits(u, org.asset.decimals)} ${org.asset.code} (devnet)`;
-  const rows = (expenses ?? []).map((e) => ({ ...e, status: e.status as ExpenseStatus }));
-  const totals = orgTotals((incomes ?? []).map((i) => ({ fundId: i.fund_id, amountUnits: i.amount_units })), rows.map((e) => ({ fundId: e.fund_id, status: e.status, amountUnits: e.amount_units })), (funds ?? []).map((f) => f.id));
-  const counts = countByStatus(rows);
+  const rows = (openRows ?? []).map((e) => ({ ...e, status: e.status as ExpenseStatus })); // the attention list: open requests only, newest first
+  const ledger = allExpenses.map((e) => ({ fundId: e.fund_id as string, status: e.status as ExpenseStatus, amountUnits: e.amount_units as string }));
+  const totals = orgTotals(allIncomes.map((i) => ({ fundId: i.fund_id as string | null, amountUnits: i.amount_units as string })), ledger, (funds ?? []).map((f) => f.id));
+  const counts = countByStatus(ledger);
 
   // Read from the chain (read only): who the signers are and which open proposals still wait for THIS admin's vote.
   const reader = solanaReader();
@@ -74,7 +78,7 @@ async function OrgContent({ params }: { params: PageProps<"/orgs/[id]">["params"
         chain: chain ? { threshold: chain.threshold, members: chain.members.map((w) => ({ wallet: w, name: (members ?? []).find((m) => m.wallet === w)?.display_name })) } : null,
         verifiedAdmin, waitingOnMe: waitingOnMe === null ? null : waitingOnMe.length,
         money: { free: money(totals.free), reserved: money(totals.reserved), paid: money(totals.paid), received: money(totals.received), unassigned: money(totals.unassigned), hasUnassigned: totals.unassigned > 0n },
-        counts, fresh: (incomes ?? []).length === 0 || (funds ?? []).length === 0,
+        counts, fresh: allIncomes.length === 0 || (funds ?? []).length === 0,
         attention: attention.map((a) => ({ ...a, statusLabel: statusLabel[a.status] })),
         events: (events ?? []).map((e) => ({ id: e.id as string, label: EVENT_LABEL[e.type] ? t(EVENT_LABEL[e.type]) : e.type, when: formatUtc(e.created_at, locale) })),
       }}

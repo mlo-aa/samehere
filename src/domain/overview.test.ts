@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest";
+import type { ExpenseStatus } from "./expense";
 import { countByStatus, EVENT_LABEL, openCount, orgTotals } from "./overview";
 
 const inc = (fundId: string | null, amountUnits: string) => ({ fundId, amountUnits });
@@ -34,5 +35,30 @@ describe("counts and labels", () => {
   });
   it("every event type the database writes has a label", () => {
     for (const k of ["organization.created", "admin.claimed", "invite.accepted", "fund.created", "income.assigned", "receipt.attached", "proposal.registered", "payment.verified", "payment.verification_failed", "expense.declined"]) expect(EVENT_LABEL[k], k).toBeTruthy();
+  });
+});
+
+describe("totals and counters do not depend on how many rows there are (more than 500)", () => {
+  const N = 1200;
+  const fund = "f1";
+  const incomes = [{ fundId: fund, amountUnits: "10000000" }, { fundId: null, amountUnits: "5" }];
+  // 1200 expenses: 400 paid, 300 approved, 300 requested, 200 rejected, each of 1 unit
+  const statuses: ExpenseStatus[] = [...Array(400).fill("pagado"), ...Array(300).fill("aprobado"), ...Array(300).fill("solicitado"), ...Array(200).fill("rechazado")];
+  const expenses = statuses.map((status) => ({ fundId: fund, status, amountUnits: "1" }));
+  it("sums every row", () => {
+    expect(expenses).toHaveLength(N);
+    const t = orgTotals(incomes, expenses, [fund]);
+    expect(t.paid).toBe(400n);
+    expect(t.reserved).toBe(600n);
+    expect(t.free).toBe(10000000n - 400n - 600n);
+    expect(t.received).toBe(10000005n);
+    expect(t.unassigned).toBe(5n);
+  });
+  it("a list cut at 500 rows would give different (wrong) figures", () => {
+    const cut = orgTotals(incomes, expenses.slice(0, 500), [fund]);
+    expect(cut.paid).toBe(400n);
+    expect(cut.paid + cut.reserved).not.toBe(1000n);
+    expect(cut.reserved).toBe(100n);
+    expect(countByStatus(expenses)).toEqual({ solicitado: 300, propuesto: 0, aprobado: 300, pagado: 400, rechazado: 200 });
   });
 });

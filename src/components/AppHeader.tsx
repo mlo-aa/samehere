@@ -16,13 +16,21 @@ export default function AppHeader() {
     <>
       <header className="sticky top-0 z-40 border-b border-transparent bg-off transition-colors md:bg-off/85 md:backdrop-blur-md">
         <div className="mx-auto flex h-[var(--header-h)] w-full max-w-[90rem] items-center justify-between gap-4 px-4 sm:px-6">
-          <Link href="/" aria-label="samehere" className="rounded-full transition-opacity hover:opacity-80"><Logo size={22} /></Link>
+          <Suspense fallback={<HomeLink label="samehere, home" />}><TranslatedHomeLink /></Suspense>
           <Suspense fallback={<div aria-hidden="true" className="skeleton h-9 w-40 rounded-full" />}><HeaderRight /></Suspense>
         </div>
       </header>
       <Suspense fallback={null}><EmailNotice /></Suspense>
     </>
   );
+}
+
+function HomeLink({ label }: { label: string }) {
+  return <Link href="/" aria-label={label} className="rounded-full transition-opacity hover:opacity-80"><Logo size={22} /></Link>;
+}
+
+async function TranslatedHomeLink() {
+  return <HomeLink label={translator(await getLocale())("samehere, home")} />;
 }
 
 async function HeaderRight() {
