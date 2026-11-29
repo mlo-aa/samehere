@@ -38,22 +38,38 @@ async function HeaderRight() {
   const t = translator(locale);
   const supabase = await createSupabaseServer();
   const user = supabase ? (await supabase.auth.getUser()).data.user : null;
-  const initial = (user?.email ?? "?").charAt(0).toUpperCase();
   return (
     <div className="flex items-center gap-2 text-sm sm:gap-3">
       <I18nProvider locale={locale}><LangToggle /></I18nProvider>
       {supabase && !user && <Link href="/login" className="btn btn-outline btn-sm">{t("Sign in")}</Link>}
-      {user && (
-        <>
-          <Link href="/app" className="btn btn-outline btn-sm hidden sm:inline-flex">{t("Dashboard")}</Link>
-          <span className="flex items-center gap-2">
-            <span aria-hidden="true" className="grid h-8 w-8 place-items-center rounded-full bg-gradient-to-br from-ocean-400 to-ocean text-xs font-semibold text-white">{initial}</span>
-            <span className="hidden max-w-48 truncate text-ink-500 lg:inline">{user.email}</span>
-          </span>
-          <form action="/auth/signout" method="post"><button className="btn btn-outline btn-sm">{t("Sign out")}</button></form>
-        </>
-      )}
+      {user && <AccountControls email={user.email ?? ""} t={t} />}
     </div>
+  );
+}
+
+/**
+ * Signed-in controls. On phones everything but the avatar folds into its menu (Dashboard, email, Sign out) so the header never
+ * exceeds the screen, whatever the language; from `sm` up they sit in the row as before.
+ */
+export function AccountControls({ email, t }: { email: string; t: (s: string) => string }) {
+  const initial = (email || "?").charAt(0).toUpperCase();
+  const avatar = <span aria-hidden="true" className="grid h-8 w-8 shrink-0 place-items-center rounded-full bg-gradient-to-br from-ocean-400 to-ocean text-xs font-semibold text-white">{initial}</span>;
+  return (
+    <>
+      <details className="account-menu relative sm:hidden">
+        <summary aria-label={t("Account menu")} className="grid cursor-pointer list-none place-items-center rounded-full [&::-webkit-details-marker]:hidden">{avatar}</summary>
+        <div className="card absolute right-0 top-10 z-50 flex w-56 max-w-[calc(100vw-2rem)] flex-col gap-2 p-3 text-sm shadow-[var(--shadow-lift)]">
+          <span className="truncate text-ink-500">{email}</span>
+          <Link href="/app" className="btn btn-outline btn-sm">{t("Dashboard")}</Link>
+          <form action="/auth/signout" method="post"><button className="btn btn-outline btn-sm w-full">{t("Sign out")}</button></form>
+        </div>
+      </details>
+      <div className="hidden items-center gap-3 sm:flex">
+        <Link href="/app" className="btn btn-outline btn-sm">{t("Dashboard")}</Link>
+        <span className="flex items-center gap-2">{avatar}<span className="hidden max-w-48 truncate text-ink-500 lg:inline">{email}</span></span>
+        <form action="/auth/signout" method="post"><button className="btn btn-outline btn-sm">{t("Sign out")}</button></form>
+      </div>
+    </>
   );
 }
 

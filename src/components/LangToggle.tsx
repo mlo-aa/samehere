@@ -5,7 +5,8 @@ import { LOCALES, parseLocale, type Locale } from "@/i18n";
 import { saveLocale, useLocale } from "@/i18n/client";
 
 const LABEL: Record<Locale, string> = { en: "EN", es: "ES" };
-const NAME: Record<Locale, string> = { en: "English", es: "Español" };
+// The accessible name starts with the visible text ("EN"), as WCAG 2.5.3 asks.
+const NAME: Record<Locale, string> = { en: "EN, English", es: "ES, Español" };
 
 /** EN / ES switch. Saves the choice in a cookie (one year) and re-renders; the landing is static per language, so it reloads. */
 export default function LangToggle({ landing = false, className = "" }: { landing?: boolean; className?: string }) {

@@ -347,6 +347,7 @@ export const es: Record<string, string> = {
   "Server is not configured": "El servidor no está configurado",
   "Shared account": "Cuenta compartida",
   "Shared decisions.": "Decisiones compartidas.",
+  "Account menu": "Menú de la cuenta",
   "Footer": "Pie de página",
   "samehere, home": "samehere, inicio",
   "Shared money. Shared decisions.": "Dinero compartido. Decisiones compartidas.",
