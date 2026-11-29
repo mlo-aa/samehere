@@ -6,6 +6,7 @@ import { useRouter } from "next/navigation";
 import { PollarWalletProvider, pollarConfigured, usePollarWallet } from "@/chain/solana/pollarWallet";
 import PendingInviteNotice from "@/components/PendingInviteNotice";
 import { useToast } from "@/components/ui/Toaster";
+import { useT } from "@/i18n/client";
 
 type Stage = "needs_wallet" | "waiting_for_admin" | "wallet_service_unavailable" | "chain_unavailable" | "active";
 interface Status { orgId: string; stage: Stage; wallet?: string }
@@ -21,6 +22,7 @@ const TEXT: Record<Stage, string> = {
 function Flow({ email }: { email: string }) {
   const router = useRouter();
   const toast = useToast();
+  const t = useT();
   const pollar = usePollarWallet();
   const [statuses, setStatuses] = useState<Status[] | null>(null);
   const [needsLink, setNeedsLink] = useState(false);
@@ -33,17 +35,17 @@ function Flow({ email }: { email: string }) {
       const res = await fetch("/api/admin-invites/mine", { method: "POST" });
       const body = (await res.json()) as { statuses?: Status[]; error?: string };
       if (res.status === 403) { setNeedsLink(true); return; }
-      if (!res.ok) throw new Error(body.error ?? "Could not check your invitation");
+      if (!res.ok) throw new Error(t(body.error ?? "Could not check your invitation"));
       setNeedsLink(false);
       setStatuses(body.statuses ?? []);
       const done = body.statuses?.find((s) => s.stage === "active");
-      if (done) { toast.success("You are an admin now"); router.push(`/orgs/${done.orgId}`); }
+      if (done) { toast.success(t("You are an admin now")); router.push(`/orgs/${done.orgId}`); }
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
     }
-  }, [router, toast]);
+  }, [router, toast, t]);
 
   useEffect(() => {
     const t = setTimeout(() => void check(), 0); // first read, outside the effect body
@@ -61,53 +63,56 @@ function Flow({ email }: { email: string }) {
   const step = !pollar.signedIn ? 1 : statuses?.some((s) => s.stage === "waiting_for_admin") ? 3 : 2;
   return (
     <div className="page page-narrow">
-      <h1 className="page-title">Set up your admin wallet</h1>
-      <p className="page-lead">An admin invited <b>{email}</b>. You sign in with that email, we create your wallet, and they add it to the shared account.</p>
+      <h1 className="page-title">{t("Set up your admin wallet")}</h1>
+      <p className="page-lead">{t("An admin invited {email}. You sign in with that email, we create your wallet, and they add it to the shared account.", { email })}</p>
       {needsLink && <PendingInviteNotice email={email} />}
       <ol className="card card-pad flex flex-col gap-4 text-sm">
         <li className="flex flex-col gap-2">
-          <span className="label">1. Create your wallet</span>
+          <span className="label">{t("1. Create your wallet")}</span>
           {wrongEmail && (
             <div role="alert" className="notice notice-warn flex flex-col gap-2">
-              <span>You are signed in to the wallet service as <b>{pollar.email}</b>, but the invitation is for <b>{email}</b>. A wallet created with another email cannot be used for this invitation.</span>
-              <button onClick={pollar.logout} className="btn btn-outline btn-sm self-start">Sign out of the wallet service</button>
+              <span>{t("You are signed in to the wallet service as {pollarEmail}, but the invitation is for {email}. A wallet created with another email cannot be used for this invitation.", { pollarEmail: pollar.email ?? "", email })}</span>
+              <button onClick={pollar.logout} className="btn btn-outline btn-sm self-start">{t("Sign out of the wallet service")}</button>
             </div>
           )}
           {pollar.signedIn && pollar.address && !wrongEmail ? (
-            <span>Wallet ready: <span className="break-all font-mono text-xs">{pollar.address}</span></span>
+            <span>{t("Wallet ready:")} <span className="break-all font-mono text-xs">{pollar.address}</span></span>
           ) : (
             <>
-              <span>Sign in with <b>{email}</b>. Use the same email as this invitation.</span>
-              <button onClick={pollar.openLogin} disabled={!pollar.ready} className="btn btn-primary self-start">Create my wallet</button>
+              <span>{t("Sign in with {email}. Use the same email as this invitation.", { email })}</span>
+              <button onClick={pollar.openLogin} disabled={!pollar.ready} className="btn btn-primary self-start">{t("Create my wallet")}</button>
             </>
           )}
         </li>
         <li className="flex flex-col gap-2">
-          <span className="label">2. Tell us it is ready</span>
-          <button onClick={() => void check()} disabled={busy} className="btn btn-outline self-start" aria-busy={busy}>{busy ? "Checking..." : "Check my invitation"}</button>
+          <span className="label">{t("2. Tell us it is ready")}</span>
+          <button onClick={() => void check()} disabled={busy} className="btn btn-outline self-start" aria-busy={busy}>{busy ? t("Checking...") : t("Check my invitation")}</button>
         </li>
         <li className="flex flex-col gap-2">
-          <span className="label">3. An admin adds you</span>
-          <span className="hint">Until then nothing is asked of you.</span>
+          <span className="label">{t("3. An admin adds you")}</span>
+          <span className="hint">{t("Until then nothing is asked of you.")}</span>
         </li>
       </ol>
-      <p className="hint">Step {step} of 3.</p>
-      {statuses?.length === 0 && <p className="notice">There is no pending invitation for {email}. If an admin just sent it, check again in a moment.</p>}
-      {(statuses ?? []).map((s) => <p key={s.orgId} role="status" className="notice">{TEXT[s.stage]}</p>)}
+      <p className="hint">{t("Step {n} of {total}", { n: step, total: 3 })}</p>
+      {statuses?.length === 0 && <p className="notice">{t("There is no pending invitation for {email}. If an admin just sent it, check again in a moment.", { email })}</p>}
+      {(statuses ?? []).map((s) => <p key={s.orgId} role="status" className="notice">{t(TEXT[s.stage])}</p>)}
       {error && <p role="alert" className="notice notice-danger break-words">{error}</p>}
-      <p className="hint">Prefer Phantom? Ask an admin to add your Phantom address instead, then use <Link className="link" href="/orgs/join">Join as admin</Link>.</p>
+      <p className="hint">{t("Prefer Phantom? Ask an admin to add your Phantom address instead, then use")} <Link className="link" href="/orgs/join">{t("Join as admin")}</Link>.</p>
+    </div>
+  );
+}
+
+function NotConfigured() {
+  const t = useT();
+  return (
+    <div className="page page-narrow">
+      <h1 className="page-title">{t("Set up your admin wallet")}</h1>
+      <p className="notice notice-warn">{t("Email wallets are not set up on this server yet. Use Phantom instead:")} <Link className="link" href="/orgs/join">{t("Join as admin")}</Link>.</p>
     </div>
   );
 }
 
 export default function AdminInviteFlow({ email }: { email: string }) {
-  if (!pollarConfigured) {
-    return (
-      <div className="page page-narrow">
-        <h1 className="page-title">Set up your admin wallet</h1>
-        <p className="notice notice-warn">Email wallets are not set up on this server yet. Use Phantom instead: <Link className="link" href="/orgs/join">Join as admin</Link>.</p>
-      </div>
-    );
-  }
+  if (!pollarConfigured) return <NotConfigured />;
   return <PollarWalletProvider><Flow email={email} /></PollarWalletProvider>;
 }

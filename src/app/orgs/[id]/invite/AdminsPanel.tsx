@@ -7,6 +7,9 @@ import { PollarWalletProvider, pollarConfigured, usePollarWallet } from "@/chain
 import { ConnectWalletButton, SolanaWalletProvider, useWalletPort } from "@/chain/solana/wallet";
 import { useToast } from "@/components/ui/Toaster";
 import { SOLANA_RPC_URL } from "@/lib/supabase/env";
+import { paymentReadiness } from "@/domain/readiness";
+import { readinessText } from "@/lib/readinessText";
+import { useT } from "@/i18n/client";
 
 type Stage = "needs_wallet" | "ready_to_add" | "on_chain" | "active";
 interface TeamState {
@@ -26,6 +29,7 @@ const STAGE_TEXT: Record<Stage, string> = {
 
 function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
   const toast = useToast();
+  const t = useT();
   const phantom = useWalletPort();
   const pollar = usePollarWallet();
   const wallet = phantom ?? pollar.port;
@@ -38,13 +42,13 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
   const sync = useCallback(async () => {
     const res = await fetch(`/api/orgs/${orgId}/admins/sync`, { method: "POST" });
     const body = (await res.json()) as TeamState & { error?: string };
-    if (!res.ok) throw new Error(body.error ?? "Could not read the team");
+    if (!res.ok) throw new Error(t(body.error ?? "Could not read the team"));
     setState(body);
-  }, [orgId]);
+  }, [orgId, t]);
 
   useEffect(() => {
-    const t = setTimeout(() => { sync().catch((e) => setError((e as Error).message)); }, 0); // first read, outside the effect body
-    return () => clearTimeout(t);
+    const timer = setTimeout(() => { sync().catch((e) => setError((e as Error).message)); }, 0); // first read, outside the effect body
+    return () => clearTimeout(timer);
   }, [sync]);
   // People finish their side on their own time: look again every ~15 s while there are open invitations.
   useEffect(() => {
@@ -60,54 +64,54 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
   const post = async (url: string, method: string, body: unknown) => {
     const res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
     const json = (await res.json().catch(() => ({}))) as { error?: string; plan?: { member?: string; newThreshold?: number } };
-    if (!res.ok) throw new Error(json.error ?? "Something went wrong.");
+    if (!res.ok) throw new Error(t(json.error ?? "Something went wrong."));
     return json;
   };
 
-  const invite = () => act("invite", async () => { await post(`/api/orgs/${orgId}/admins`, "POST", { email }); setEmail(""); }, "Invitation saved");
-  const revoke = (inviteId: string) => act(`revoke:${inviteId}`, async () => { await post(`/api/orgs/${orgId}/admins`, "DELETE", { inviteId }); }, "Invitation removed");
+  const invite = () => act("invite", async () => { await post(`/api/orgs/${orgId}/admins`, "POST", { email }); setEmail(""); }, t("Invitation saved"));
+  const revoke = (inviteId: string) => act(`revoke:${inviteId}`, async () => { await post(`/api/orgs/${orgId}/admins`, "DELETE", { inviteId }); }, t("Invitation removed"));
   const add = (inviteId: string) => act(`add:${inviteId}`, async () => {
-    if (!wallet) throw new Error("Connect your admin wallet first.");
+    if (!wallet) throw new Error(t("Connect your admin wallet first."));
     const { plan } = await post(`/api/orgs/${orgId}/admins/prepare`, "POST", { inviteId }); // the server says exactly what to sign
-    if (!plan) throw new Error("The server did not return a plan.");
+    if (!plan) throw new Error(t("The server did not return a plan."));
     await signer.addMember(treasury, { ...plan, declared: state!.declared }, wallet);
-  }, "Added to the shared account");
+  }, t("Added to the shared account"));
   const finish = () => act("finish", async () => {
-    if (!wallet) throw new Error("Connect your admin wallet first.");
+    if (!wallet) throw new Error(t("Connect your admin wallet first."));
     const { plan } = await post(`/api/orgs/${orgId}/admins/prepare`, "POST", { finish: true });
-    if (!plan) throw new Error("The server did not return a plan.");
+    if (!plan) throw new Error(t("The server did not return a plan."));
     await signer.addMember(treasury, { ...plan, declared: state!.declared }, wallet);
-  }, "Approvals updated");
+  }, t("Approvals updated"));
   const stuck = !!state && state.chain.members === state.declared.members && state.chain.threshold < state.declared.threshold;
 
   const seatsLeft = state ? Math.max(0, state.declared.members - state.chain.members - state.invites.filter((i) => i.stage !== "on_chain" && i.stage !== "active").length) : 0;
   return (
     <section id="admins" className="card card-pad flex flex-col gap-4">
       <div>
-        <div className="label">Team</div>
-        <h2 className="mt-1 text-xl font-semibold tracking-tight">Admins of the shared account</h2>
-        {state && <p className="hint mt-1 tabular">Now: {state.chain.members} admin{state.chain.members === 1 ? "" : "s"}, {state.chain.threshold} approval{state.chain.threshold === 1 ? "" : "s"}. Required: {state.declared.threshold} of {state.declared.members}.</p>}
+        <div className="label">{t("Team")}</div>
+        <h2 className="mt-1 text-xl font-semibold tracking-tight">{t("Admins of the shared account")}</h2>
+        {state && <p className="hint mt-1 tabular">{t("Now: {admins} admins, {approvals} approvals. Required: {threshold} of {members}.", { admins: state.chain.members, approvals: state.chain.threshold, threshold: state.declared.threshold, members: state.declared.members })}</p>}
       </div>
-      {state && !state.readiness.ready && <p role="status" className="notice notice-warn">{state.readiness.message}</p>}
-      {state?.readiness.ready && <p role="status" className="notice">The team is complete. Payments are on.</p>}
+      {state && !state.readiness.ready && <p role="status" className="notice notice-warn">{readinessText(paymentReadiness(state.declared, { threshold: state.chain.threshold, members: state.chain.members }), state.chain, state.declared, t)}</p>}
+      {state?.readiness.ready && <p role="status" className="notice">{t("The team is complete. Payments are on.")}</p>}
       {stuck && (
         <div className="flex flex-col gap-2">
-          <p className="notice notice-warn">Every admin is on the shared account, but it still asks for {state.chain.threshold} approval{state.chain.threshold === 1 ? "" : "s"}. One signature sets it to {state.declared.threshold}.</p>
+          <p className="notice notice-warn">{t("Every admin is on the shared account, but it still asks for {have} approvals. One signature sets it to {need}.", { have: state.chain.threshold, need: state.declared.threshold })}</p>
           <ConnectWalletButton />
-          <button onClick={finish} disabled={!!busy || !wallet} className="btn btn-primary self-start" aria-busy={busy === "finish"}>{busy === "finish" ? "Working..." : `Set approvals to ${state.declared.threshold}`}</button>
+          <button onClick={finish} disabled={!!busy || !wallet} className="btn btn-primary self-start" aria-busy={busy === "finish"}>{busy === "finish" ? t("Working...") : t("Set approvals to {n}", { n: state.declared.threshold })}</button>
         </div>
       )}
-      {state && state.walletService === "off" && <p className="notice">Email wallets are not set up on this server, so people cannot join by email yet. Phantom still works: use “Join as admin”.</p>}
-      {state && state.walletService === "unavailable" && <p className="notice notice-warn">The wallet service is not answering right now. Wallets will show up when it is back.</p>}
+      {state && state.walletService === "off" && <p className="notice">{t("Email wallets are not set up on this server, so people cannot join by email yet. Phantom still works: use “Join as admin”.")}</p>}
+      {state && state.walletService === "unavailable" && <p className="notice notice-warn">{t("The wallet service is not answering right now. Wallets will show up when it is back.")}</p>}
 
       {state && state.invites.length > 0 && (
         <ul className="flex flex-col gap-2">
           {state.invites.map((i) => (
             <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone bg-white px-3 py-2 text-sm">
-              <span className="min-w-0"><span className="block break-all font-medium">{i.email}</span><span className="hint">{STAGE_TEXT[i.stage]}</span></span>
+              <span className="min-w-0"><span className="block break-all font-medium">{i.email}</span><span className="hint">{t(STAGE_TEXT[i.stage])}</span></span>
               <span className="flex gap-2">
-                {i.stage === "ready_to_add" && <button onClick={() => add(i.id)} disabled={!!busy || !wallet} className="btn btn-primary btn-sm" aria-busy={busy === `add:${i.id}`}>{busy === `add:${i.id}` ? "Working..." : "Add to the shared account"}</button>}
-                {(i.stage === "needs_wallet" || i.stage === "ready_to_add") && <button onClick={() => revoke(i.id)} disabled={!!busy} className="btn btn-outline btn-sm">Remove</button>}
+                {i.stage === "ready_to_add" && <button onClick={() => add(i.id)} disabled={!!busy || !wallet} className="btn btn-primary btn-sm" aria-busy={busy === `add:${i.id}`}>{busy === `add:${i.id}` ? t("Working...") : t("Add to the shared account")}</button>}
+                {(i.stage === "needs_wallet" || i.stage === "ready_to_add") && <button onClick={() => revoke(i.id)} disabled={!!busy} className="btn btn-outline btn-sm">{t("Remove")}</button>}
               </span>
             </li>
           ))}
@@ -116,15 +120,15 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
 
       {state && state.chain.threshold === 1 && seatsLeft > 0 && (
         <form className="flex flex-wrap gap-2" onSubmit={(e) => { e.preventDefault(); void invite(); }}>
-          <input className="input input-sm min-w-0 flex-1" type="email" required placeholder="email of the next admin" value={email} onChange={(e) => setEmail(e.target.value)} aria-label="Email of the next admin" />
-          <button disabled={!!busy || !email.trim()} className="btn btn-outline btn-sm" aria-busy={busy === "invite"}>Invite admin</button>
+          <input className="input input-sm min-w-0 flex-1" type="email" required placeholder={t("email of the next admin")} value={email} onChange={(e) => setEmail(e.target.value)} aria-label={t("Email of the next admin")} />
+          <button disabled={!!busy || !email.trim()} className="btn btn-outline btn-sm" aria-busy={busy === "invite"}>{t("Invite admin")}</button>
         </form>
       )}
       {state && state.invites.some((i) => i.stage === "ready_to_add") && (
         <div className="flex flex-col gap-2">
           <ConnectWalletButton />
-          {pollarConfigured && !phantom && !pollar.address && <button onClick={pollar.openLogin} className="btn btn-outline btn-sm self-start">Sign in with email instead</button>}
-          <p className="hint !text-sm">The wallet you sign with must already be on the shared account. Adding a person is one signature, and it takes effect right away.</p>
+          {pollarConfigured && !phantom && !pollar.address && <button onClick={pollar.openLogin} className="btn btn-outline btn-sm self-start">{t("Sign in with email instead")}</button>}
+          <p className="hint !text-sm">{t("The wallet you sign with must already be on the shared account. Adding a person is one signature, and it takes effect right away.")}</p>
         </div>
       )}
       {error && <p role="alert" className="notice notice-danger break-words">{error}</p>}
