@@ -4,6 +4,7 @@ import { ApprovalStepper, FaintShape, StatusChip } from "@/components/BrandShape
 import EmptyState from "@/components/EmptyState";
 import { BRAND } from "@/config/brand";
 import { createSupabaseServer } from "@/lib/supabase/server";
+import { claimInvitesFor, getSessionAmr } from "@/server/invites";
 
 export default function Home() {
   return (
@@ -66,6 +67,9 @@ async function YourOrganizations() {
   const supabase = await createSupabaseServer();
   const user = supabase ? (await supabase.auth.getUser()).data.user : null;
   if (!supabase || !user) return null;
+  // Only when something is pending (one cheap call) and only for a session that came from an email link.
+  const { data: pending } = await supabase.rpc("has_pending_invite");
+  if (pending === true) await claimInvitesFor(user, await getSessionAmr(supabase));
   const { data: orgs } = await supabase.from("organizations").select("id, name").order("created_at");
   return (
     <section className="mx-auto flex w-full max-w-5xl flex-col gap-3 px-6 pb-10">
