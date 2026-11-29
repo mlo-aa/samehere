@@ -1,3 +1,5 @@
+> Internal working notes (Spanish), not product documentation.
+
 # Progreso
 
 Bitácora por checkpoint, con evidencia y lo que quedó sin verificar. Las secciones están en orden cronológico y conservan lo que se sabía en ese momento; **el estado vigente está resumido aquí arriba**.
