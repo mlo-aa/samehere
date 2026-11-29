@@ -96,7 +96,6 @@ export default function NewExpenseForm({ orgId, funds, decimals, assetCode }: { 
       router.push(`/orgs/${orgId}/expenses/${c.expenseId}`);
     } catch (e) {
       setError((e as Error).message);
-      toast.error((e as Error).message);
     } finally {
       setBusy(false); setStep("");
     }
@@ -121,7 +120,7 @@ export default function NewExpenseForm({ orgId, funds, decimals, assetCode }: { 
         <input type="file" aria-label="Receipt file" accept="image/jpeg,image/png,application/pdf" onChange={(e) => void pickFile(e.target.files?.[0] ?? null)} /></label>
       <p className="hint">We try to read the receipt for you. It is only a suggestion: type or correct the details exactly as the receipt says.</p>
       {ai.state !== "idle" && (
-        <p role="status" className={`notice flex items-center gap-2 ${ai.state === "reading" ? "animate-pulse" : ""}`}>
+        <p role="status" className={`notice flex items-center gap-2 ${ai.state === "reading" ? "motion-safe:animate-pulse" : ""}`}>
           <Shape width={18} fill="var(--color-ocean)" className="shrink-0" /><span>{ai.note}{ai.suggested.length > 0 && ` Filled: ${ai.suggested.join(", ")}.`}</span>
         </p>
       )}

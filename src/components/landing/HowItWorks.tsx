@@ -36,7 +36,7 @@ export default function HowItWorks() {
         <Reveal delay={80}><h2 id="how-title" className="mt-3 max-w-xl text-4xl sm:text-5xl">From a receipt to a verified payment in three steps.</h2></Reveal>
         <div className="mt-14 grid gap-10 lg:grid-cols-[1fr_1fr] lg:gap-16">
           <div>
-          <div className="sticky top-2 z-20 mb-6 rounded-2xl border border-white/15 bg-ocean-900 px-4 py-2.5 text-white lg:hidden"><FlowDiagram active={active} compact /></div>
+          <div className="sticky top-[calc(var(--header-h)+0.5rem)] z-20 mb-6 rounded-2xl border border-white/15 bg-ocean-900 px-4 py-2.5 text-white lg:hidden"><FlowDiagram active={active} compact /></div>
           <ol className="flex flex-col gap-10 pb-16 lg:gap-0 lg:pb-0">
             {STEPS.map((s, i) => (
               <li key={s.n} ref={(el) => { refs.current[i] = el; }} data-step={i} className="flex flex-col gap-5 lg:min-h-[70vh] lg:justify-center">
@@ -54,7 +54,7 @@ export default function HowItWorks() {
           </ol>
           </div>
           <div className="hidden lg:block">
-            <div className="sticky top-24 flex h-[70vh] items-center">
+            <div className="sticky top-[calc(var(--header-h)+2rem)] flex h-[70vh] items-center">
               <div className="relative flex w-full flex-col gap-8">
                 <div className="glass rounded-3xl px-6 py-5 text-white"><FlowDiagram active={active} /></div>
                 <div key={active} className="relative"><Active /></div>

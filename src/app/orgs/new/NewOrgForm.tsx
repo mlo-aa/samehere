@@ -65,7 +65,6 @@ function Form({ defaultMint }: { defaultMint: string }) {
       await register(ref);
     } catch (e) {
       setError((e as Error).message);
-      toast.error((e as Error).message);
     } finally {
       setBusy(false); setStep("");
     }
@@ -94,7 +93,7 @@ function Form({ defaultMint }: { defaultMint: string }) {
       </label>
       {created && <p className="notice notice-warn">Your multisig exists on-chain ({created.multisigRef}). Retrying only registers it.</p>}
       {problem && <p className="hint !text-sm">{problem}</p>}
-      {step && <p className="notice animate-pulse" role="status">{step}</p>}
+      {step && <p className="notice motion-safe:animate-pulse" role="status">{step}</p>}
       {error && <p role="alert" className="notice notice-danger break-words">{error}</p>}
       <button onClick={create} disabled={!!problem || busy} aria-busy={busy} className="btn btn-primary">
         {busy ? "Working..." : created ? "Retry registration" : "Create organization"}

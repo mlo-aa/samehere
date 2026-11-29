@@ -1,3 +1,4 @@
+import OrgFade from "./OrgFade";
 import OrgNav from "./OrgNav";
 
 // Tabs shared by every screen of an organization. Presentation only: no data is read here.
@@ -6,7 +7,7 @@ export default async function OrgLayout({ children, params }: LayoutProps<"/orgs
   return (
     <>
       <OrgNav orgId={id} />
-      {children}
+      <OrgFade>{children}</OrgFade>
     </>
   );
 }

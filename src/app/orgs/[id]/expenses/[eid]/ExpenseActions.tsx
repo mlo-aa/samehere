@@ -10,6 +10,7 @@ import type { ExpenseStatus } from "@/domain/expense";
 import { formatUnits } from "@/domain/money";
 import { SOLANA_RPC_URL } from "@/lib/supabase/env";
 import { useToast } from "@/components/ui/Toaster";
+import { executeOutcomes, verifyOutcome, type Outcome } from "@/lib/expenseUi";
 
 export interface ChainView { status: "activa" | "aprobada" | "ejecutada" | "rechazada" | "fallida"; approvals: string[]; rejections: string[]; threshold: number }
 interface Props {
@@ -18,7 +19,6 @@ interface Props {
   paid: { signature: string; verifiedAt: string; url: string } | null;
 }
 
-const DONE: Record<string, string> = { propose: "Proposal created", approve: "Approval sent", reject: "Rejection sent", execute: "Payment executed", verify: "Payment verified", decline: "Request declined" };
 const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
 const CONFIG = { solana: { rpcUrl: SOLANA_RPC_URL, cluster: "devnet" as const } };
 
@@ -38,9 +38,12 @@ function Panel(p: Props) {
   };
   const refreshChain = async (signature?: string) => (await post("refresh", signature ? { signature } : undefined)).json as { paid?: { paid: boolean; reason?: string }; expense?: string };
 
-  async function run(label: string, fn: () => Promise<void>) {
+  async function run(label: string, fn: () => Promise<Outcome | Outcome[] | void>) {
     setBusy(label); setError(""); setNote("");
-    try { await fn(); toast.success(DONE[label] ?? "Done"); } catch (e) { setError((e as Error).message); toast.error((e as Error).message); } finally { setBusy(""); setNote(""); router.refresh(); } // progress notes only live while the action runs
+    try {
+      const out = await fn();
+      for (const o of out ? [out].flat() : []) toast[o.kind](o.message); // errors stay inline, below; toasts are for successes and info
+    } catch (e) { setError((e as Error).message); } finally { setBusy(""); setNote(""); router.refresh(); } // progress notes only live while the action runs
   }
 
   // While the request is waiting on the chain, check it every ~10 s (other admins may have voted).
@@ -76,12 +79,14 @@ function Panel(p: Props) {
     setNote("Checking on the chain that the proposal pays exactly what was requested...");
     const reg = await post("propose/register", { chainRef: created.chainRef });
     if (!reg.ok) throw new Error(`${reg.json.error ?? "Could not register the proposal"} (it exists on the chain as #${created.chainRef}; do not approve it)`);
+    return { kind: "success", message: "Proposal created" };
   });
   const vote = (kind: "approve" | "reject") => run(kind, async () => {
     if (!wallet || !ref) return;
     setNote("Approve in Phantom...");
     await signer[kind](p.treasury, ref, wallet);
     await refreshChain();
+    return { kind: "success", message: kind === "approve" ? "Approval sent" : "Rejection sent" };
   });
   const execute = () => run("execute", async () => {
     if (!wallet || !ref) return;
@@ -90,14 +95,17 @@ function Panel(p: Props) {
     setNote("Executed. Verifying the payment on the chain...");
     const r = await refreshChain(signature);
     if (r.paid && r.paid.paid === false) throw new Error(`Executed on the chain, but it is NOT marked as paid: ${r.paid.reason}`);
+    return executeOutcomes(r.paid); // executed for sure; "verified" only if the server said paid === true
   });
   const verify = () => run("verify", async () => {
     const r = await refreshChain();
     if (r.paid && r.paid.paid === false) throw new Error(`Not marked as paid: ${r.paid.reason}`);
+    return verifyOutcome(r.paid);
   });
   const decline = () => run("decline", async () => {
     const r = await post("decline");
     if (!r.ok) throw new Error(r.json.error ?? "Could not decline");
+    return { kind: "success", message: "Request declined" };
   });
 
   return (
@@ -106,7 +114,7 @@ function Panel(p: Props) {
 
       {p.status === "pagado" && p.paid && (
         <div className="flex flex-col gap-1 rounded-2xl bg-ink p-4 text-white">
-          <b className="inline-flex items-center gap-2"><Shape width={18} fill="var(--color-lime)" />Paid · verified on-chain</b>
+          <b className="inline-flex items-center gap-2"><Shape width={18} fill="#fff" />Paid · verified on-chain</b>
           <span>Verified {new Date(p.paid.verifiedAt).toLocaleString()}</span>
           <a href={p.paid.url} target="_blank" rel="noreferrer" className="break-all underline underline-offset-4">{short(p.paid.signature)} on the explorer</a>
         </div>
@@ -174,7 +182,7 @@ function Panel(p: Props) {
           {p.chain?.status === "ejecutada" && <p className="hint !text-sm">Executed on the chain. It will show as paid only after the server verifies the transaction.</p>}
         </div>
       )}
-      {note && <p role="status" className="notice animate-pulse">{note}</p>}
+      {note && <p role="status" className="notice motion-safe:animate-pulse">{note}</p>}
       {error && <p role="alert" className="notice notice-danger break-words">{error}</p>}
     </section>
   );

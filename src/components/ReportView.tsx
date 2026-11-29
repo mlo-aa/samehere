@@ -36,7 +36,7 @@ export default function ReportView({ report, summary }: { report: PublicReport; 
         {stat("Paid", report.totals.paidUnits)}
         {stat("Reserved by open requests", report.totals.pendingUnits)}
         {stat("Balance", report.totals.balanceUnits)}
-        <div className="rounded-2xl bg-lime p-4 text-ink shadow-[0_14px_30px_-18px_rgb(143_168_42/0.9)] sm:col-span-2">{stat("Free to request", report.totals.freeUnits, true)}</div>
+        <div className="rounded-2xl bg-gradient-to-br from-sky-100 to-white p-4 text-ink ring-1 ring-sky sm:col-span-2">{stat("Free to request", report.totals.freeUnits, true)}</div>
       </section>
 
       <section className="flex flex-col gap-3">
@@ -57,7 +57,7 @@ export default function ReportView({ report, summary }: { report: PublicReport; 
           <div key={p.signature} className="card flex flex-col gap-2 !rounded-2xl p-4 text-sm">
             <div className="flex flex-wrap items-baseline justify-between gap-2">
               <span className="tabular text-lg font-semibold tracking-tight">{money(p.amountUnits)}</span>
-              <span className="inline-flex items-center gap-2 rounded-full bg-lime px-3 py-1 text-xs font-medium text-ink"><Shape fill="var(--color-ink)" width={16} />Paid · verified on-chain</span>
+              <span className="inline-flex items-center gap-2 rounded-full bg-sky-100 px-3 py-1 text-xs font-medium text-ink"><Shape fill="var(--color-ink)" width={16} />Paid · verified on-chain</span>
             </div>
             <div className="text-ink-500">{p.category} · verified {new Date(p.verifiedAt).toLocaleDateString()}</div>
             <a href={p.explorerUrl} target="_blank" rel="noreferrer" className="link break-all">Transaction {short(p.signature)}</a>

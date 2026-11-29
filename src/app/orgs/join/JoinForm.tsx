@@ -31,7 +31,6 @@ function Form() {
       router.push(`/orgs/${body.id}`);
     } catch (e) {
       setError((e as Error).message);
-      toast.error((e as Error).message);
     } finally {
       setBusy(false);
     }

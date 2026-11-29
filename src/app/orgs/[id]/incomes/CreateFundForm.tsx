@@ -19,7 +19,7 @@ export default function CreateFundForm({ orgId }: { orgId: string }) {
     });
     const body = (await res.json()) as { error?: string };
     setBusy(false);
-    if (!res.ok) { toast.error(body.error ?? "Could not create the fund"); return setError(body.error ?? "Could not create the fund"); }
+    if (!res.ok) { return setError(body.error ?? "Could not create the fund"); }
     toast.success("Fund created");
     setName(""); setDescription("");
     router.refresh();
@@ -31,7 +31,7 @@ export default function CreateFundForm({ orgId }: { orgId: string }) {
       <div className="flex flex-wrap gap-2">
         <input value={name} onChange={(e) => setName(e.target.value)} aria-label="New fund name" placeholder="New fund (e.g. Community event)" className="input input-sm min-w-0 flex-1" />
         <input value={description} onChange={(e) => setDescription(e.target.value)} aria-label="Fund description" placeholder="Description (optional)" className="input input-sm min-w-0 flex-1" />
-        <button onClick={create} disabled={!name.trim() || busy} className="btn btn-primary btn-sm" aria-busy={busy}>
+        <button onClick={create} disabled={!name.trim() || busy} className="btn btn-outline btn-sm" aria-busy={busy}>
           {busy ? "Creating..." : "Create fund"}
         </button>
       </div>

@@ -23,7 +23,6 @@ export default function PendingInviteNotice({ email }: { email: string }) {
     } catch (e) {
       const err = e as { message?: string; code?: string };
       setState("error");
-      toast.error("We could not send the email right now.");
       setMessage(friendlyAuthError(err.message ?? "", err.code).replace("Something went wrong. Try again in a moment.", "We could not send the email right now. Try again in a few minutes."));
     }
   }

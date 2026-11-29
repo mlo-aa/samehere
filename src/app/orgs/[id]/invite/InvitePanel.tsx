@@ -26,7 +26,6 @@ export default function InvitePanel({ orgId, invites }: { orgId: string; invites
       return true;
     } catch (e) {
       setError((e as Error).message);
-      toast.error((e as Error).message);
       return false;
     } finally {
       setBusy("");

@@ -17,7 +17,7 @@ export default function PublicToggle({ orgId, fundId, initial, isAdmin }: { orgI
     const res = await fetch(`/api/orgs/${orgId}/funds/${fundId}`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ publicReport: next }) });
     const body = (await res.json()) as { error?: string };
     setBusy(false);
-    if (!res.ok) { toast.error(body.error ?? "Could not change it"); return setError(body.error ?? "Could not change it"); }
+    if (!res.ok) { return setError(body.error ?? "Could not change it"); }
     toast.success(next ? "Public report is on" : "Public report is off");
     setIsPublic(next);
     router.refresh();

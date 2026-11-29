@@ -87,9 +87,9 @@ function LoginForm() {
           </div>
           {!configured && <p className="notice notice-warn">Supabase is not configured in this environment.</p>}
 
-          <div role="tablist" aria-label="Sign in or create an account" className="grid grid-cols-2 gap-1 rounded-full border border-stone bg-off p-1 text-sm font-medium">
+          <div role="group" aria-label="Sign in or create an account" className="grid grid-cols-2 gap-1 rounded-full border border-stone bg-off p-1 text-sm font-medium">
             {(["signin", "signup"] as const).map((m) => (
-              <button key={m} role="tab" type="button" aria-selected={mode === m} onClick={() => { setMode(m); setError(""); setNotice(""); }}
+              <button key={m} type="button" aria-pressed={mode === m} onClick={() => { setMode(m); setError(""); setNotice(""); }}
                 className={`rounded-full px-4 py-2 transition-all duration-200 ${mode === m ? "bg-ink text-white shadow" : "text-ink-500 hover:text-ink"}`}>
                 {m === "signin" ? "Sign in" : "Create account"}
               </button>
@@ -97,18 +97,22 @@ function LoginForm() {
           </div>
 
           <form onSubmit={submitPassword} className="flex flex-col gap-3" noValidate>
-            <label className="flex flex-col gap-1.5"><span className="label">Email</span>
-              <input type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@community.org" className="input" />
-            </label>
-            <label className="flex flex-col gap-1.5"><span className="label">Password</span>
-              <span className="relative block">
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="login-email" className="label">Email</label>
+              <input id="login-email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@community.org" className="input" />
+            </div>
+            <div className="flex flex-col gap-1.5">
+              <label htmlFor="login-password" className="label">Password</label>
+              <div className="relative">
                 <input
-                  type={showPw ? "text" : "password"} required minLength={MIN_PASSWORD} value={password} onChange={(e) => setPassword(e.target.value)}
-                  autoComplete={mode === "signin" ? "current-password" : "new-password"} placeholder={mode === "signup" ? `At least ${MIN_PASSWORD} characters` : "Your password"} className="input pr-16"
+                  id="login-password" type={showPw ? "text" : "password"} required minLength={MIN_PASSWORD} value={password} onChange={(e) => setPassword(e.target.value)}
+                  autoComplete={mode === "signin" ? "current-password" : "new-password"} placeholder={mode === "signup" ? `At least ${MIN_PASSWORD} characters` : "Your password"} className="input pr-20"
                 />
-                <button type="button" onClick={() => setShowPw((v) => !v)} aria-pressed={showPw} className="absolute right-3 top-1/2 -translate-y-1/2 rounded-full px-2 py-1 text-xs font-medium text-ink-500 transition-colors hover:text-ink">{showPw ? "Hide" : "Show"}</button>
-              </span>
-            </label>
+                {/* Outside the <label>, with a fixed accessible name; the state is announced through aria-pressed. */}
+                <button type="button" onClick={() => setShowPw((v) => !v)} aria-label="Show password" aria-pressed={showPw}
+                  className={`absolute right-2 top-1/2 -translate-y-1/2 rounded-full px-3 py-1 text-xs font-medium transition-colors ${showPw ? "bg-ink text-white" : "text-ink-500 hover:text-ink"}`}>Show</button>
+              </div>
+            </div>
             <button disabled={!configured || busy} aria-busy={busy} className="btn btn-primary mt-1">
               {busy ? "Working..." : mode === "signin" ? "Sign in" : "Create account"}
             </button>

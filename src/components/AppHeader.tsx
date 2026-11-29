@@ -10,8 +10,8 @@ import Logo from "./Logo";
 export default function AppHeader() {
   return (
     <>
-      <header className="sticky top-0 z-40 border-b border-transparent bg-off/95 transition-colors supports-[backdrop-filter]:md:bg-off/80 md:backdrop-blur-md">
-        <div className="mx-auto flex w-full max-w-5xl items-center justify-between gap-4 px-6 py-3">
+      <header className="sticky top-0 z-40 border-b border-transparent bg-off transition-colors md:bg-off/85 md:backdrop-blur-md">
+        <div className="mx-auto flex h-[var(--header-h)] w-full max-w-5xl items-center justify-between gap-4 px-6">
           <Link href="/" aria-label="samehere, home" className="rounded-full transition-opacity hover:opacity-80"><Logo size={22} /></Link>
           <Suspense fallback={<div aria-hidden="true" className="skeleton h-9 w-28 rounded-full" />}><UserMenu /></Suspense>
         </div>

@@ -58,7 +58,7 @@ async function YourOrganizations() {
       <div className="flex flex-wrap items-end justify-between gap-3">
         <div><div className="label">Dashboard</div><h2 id="orgs-title" className="mt-1 text-3xl">Your organizations</h2></div>
         <div className="flex flex-wrap gap-2">
-          <Link href="/orgs/new" className="btn btn-primary btn-sm">New organization</Link>
+          <Link href="/orgs/new" className={`btn btn-sm ${(orgs ?? []).length > 0 ? "btn-primary" : "btn-outline"}`}>New organization</Link>
           <Link href="/orgs/join" className="btn btn-outline btn-sm">Join as admin</Link>
         </div>
       </div>

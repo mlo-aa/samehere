@@ -19,7 +19,7 @@ export default function AssignForm({ orgId, incomeId, funds }: { orgId: string; 
     });
     const body = (await res.json()) as { error?: string };
     setBusy(false);
-    if (!res.ok) { toast.error(body.error ?? "Could not assign"); return setError(body.error ?? "Could not assign"); }
+    if (!res.ok) { return setError(body.error ?? "Could not assign"); }
     toast.success("Income assigned to the fund");
     router.refresh();
   }
@@ -33,7 +33,7 @@ export default function AssignForm({ orgId, incomeId, funds }: { orgId: string; 
           {funds.map((f) => <option key={f.id} value={f.id}>{f.name}</option>)}
         </select>
         <input value={payer} onChange={(e) => setPayer(e.target.value)} aria-label="Who paid?" placeholder="Who paid? (optional, e.g. Acme Sponsor)" className="input input-sm min-w-0 flex-1" />
-        <button onClick={assign} disabled={!fundId || busy} className="btn btn-primary btn-sm" aria-busy={busy}>
+        <button onClick={assign} disabled={!fundId || busy} className="btn btn-ocean btn-sm" aria-busy={busy}>
           {busy ? "Assigning..." : "Assign"}
         </button>
       </div>
