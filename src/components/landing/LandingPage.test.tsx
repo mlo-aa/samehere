@@ -30,5 +30,19 @@ describe("landing in two languages", () => {
     expect(en).toContain('lang="en"');
     expect(es).not.toContain('<div lang="en"');
   });
+  it("embeds the launch video right after the hero, accessible in both languages, without autoplay", () => {
+    for (const [html, label] of [[en, "samehere demo video"], [es, "video demo de samehere"]] as const) {
+      expect(html).toContain(`aria-label="${label}"`);
+      expect(html).toContain('src="/video/samehere-demo.mp4"');
+      expect(html).toContain('poster="/video/poster.jpg"');
+      expect(html).toContain('preload="metadata"');
+      expect(html).toMatch(/<video[^>]*\bcontrols\b/);
+      expect(html).toMatch(/<video[^>]*\bplaysInline\b|<video[^>]*\bplaysinline\b/i);
+      expect(html).toMatch(/<video[^>]*\bmuted\b/);
+      expect(html).not.toMatch(/<video[^>]*autoplay/i);
+      expect(html.indexOf("<video")).toBeGreaterThan(html.indexOf("<h1"));
+      expect(html.indexOf("<video")).toBeLessThan(html.indexOf("id=\"bento-title\""));
+    }
+  });
   it("offers the language switch in the footer", () => expect(es).toContain("Language / Idioma"));
 });

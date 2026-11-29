@@ -86,6 +86,29 @@ export function Hero({ actions, t }: { actions: ReactNode; t: T }) {
   );
 }
 
+// ---------------------------------------------------------------- launch video
+
+/**
+ * The launch video, right after the hero. `/video/samehere-demo.mp4` and `/video/poster.jpg` live in public/. No autoplay: the video
+ * starts only when the visitor presses play (and it is muted by default), so it never makes sound on its own. The file is not
+ * downloaded up front (`preload="metadata"` reads just the first bytes for the duration).
+ */
+export function DemoVideo({ t }: { t: T }) {
+  return (
+    <section aria-label={t("samehere demo video")} className="mx-auto w-full max-w-5xl px-6 pt-10 sm:pt-16">
+      <div className="overflow-hidden rounded-[1.5rem] border border-stone bg-ink shadow-[var(--shadow-lift)] sm:rounded-[2rem]">
+        <video
+          className="block aspect-video w-full object-cover" controls playsInline muted preload="metadata"
+          poster="/video/poster.jpg" aria-label={t("samehere demo video")}
+        >
+          <source src="/video/samehere-demo.mp4" type="video/mp4" />
+          <a href="/video/samehere-demo.mp4" className="link">{t("Download the samehere demo video")}</a>
+        </video>
+      </div>
+    </section>
+  );
+}
+
 // ---------------------------------------------------------------- statement
 
 export function Statement({ t }: { t: T }) {
