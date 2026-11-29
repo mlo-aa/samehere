@@ -79,6 +79,7 @@ async function makeHarness(): Promise<ContractHarness> {
     approve: (t, p: ProposalRef, w) => real.approve(t, p, w),
     reject: (t, p: ProposalRef, w) => real.reject(t, p, w),
     execute: (t, p: ProposalRef, w) => real.execute(t, p, w),
+    addMember: async (t, i, w) => { await topUp(w.address, 0.01, 0.012); return real.addMember(t, i, w); },
   };
   return {
     reader: new SolanaReader(connection, "devnet"),

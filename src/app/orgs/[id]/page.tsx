@@ -9,6 +9,8 @@ import { getLocale, getT } from "@/i18n/server";
 import { formatUtc } from "@/lib/format";
 import { fetchAllRows } from "@/lib/paginate";
 import OverviewView from "./OverviewView";
+import TeamStatus from "@/components/TeamStatus";
+import { declaredTeamOf } from "@/server/context";
 import { getOrgContext, treasuryOf } from "@/server/context";
 import { HttpError, solanaReader } from "@/server/http";
 
@@ -72,6 +74,7 @@ async function OrgContent({ params }: { params: PageProps<"/orgs/[id]">["params"
   return (
     <OverviewView
       t={t}
+      banner={<TeamStatus t={t} orgId={id} isAdmin={isAdmin} declared={declaredTeamOf(org)} chain={chain ? { members: chain.members.length, threshold: chain.threshold } : null} />}
       view={{
         id, orgName: org.name, assetCode: org.asset.code, role: member.role, isAdmin, seesAll, canRequest: isAdmin || member.role === "solicitante",
         multisigUrl: reader2.explorerUrl("address", org.multisig_ref), vaultUrl: reader2.explorerUrl("address", org.treasury_address), vaultAddress: org.treasury_address,

@@ -139,6 +139,8 @@ Solo se listan los nombres: los valores se piden a cada servicio y nunca se escr
 | `DEMO_ADMIN_EMAIL` | solo para `seed:demo`: el correo con el que iniciás sesión | scripts |
 | `NEXT_PUBLIC_APP_URL` | opcional: la URL base que imprime el seed (por defecto <https://samehereapp.vercel.app>) | scripts |
 | `ANTHROPIC_API_KEY`, `AI_MODEL` | lectura de recibos con IA. Sin clave el formulario se llena a mano; `AI_MODEL` por defecto `claude-sonnet-5-5`. El resumen con IA del reporte sigue desactivado | solo servidor, nunca `NEXT_PUBLIC_` |
+| `NEXT_PUBLIC_POLLAR_PUBLISHABLE_KEY` | clave **publicable** de Pollar en modo Test (`pub_testnet_...`) para wallets por email. Opcional: sin ella solo funciona Phantom. Una clave `pub_mainnet_` se ignora | pública por diseño |
+| `POLLAR_SECRET_KEY` | clave **secreta** de Pollar en modo Test (`sec_testnet_...`): el servidor le pregunta a Pollar qué wallet Solana tiene un email verificado. Una clave `sec_mainnet_` se rechaza | solo servidor, nunca `NEXT_PUBLIC_` |
 
 En Supabase:
 
@@ -153,6 +155,7 @@ En el SQL Editor de Supabase, en este orden (cada una va después de la anterior
 2. `supabase/migrations/0002_demo_purge.sql`: permite borrar **solo** organizaciones cuyo nombre termina en "(demo)" (la usa el reinicio de la demo).
 3. `supabase/migrations/0003_pending_invites.sql`: invitaciones simples (tabla `pending_invites` y funciones solo para el servidor). Sin ella la pantalla "Invite people" falla.
 4. `supabase/migrations/0004_invites_server_only.sql`: las invitaciones solo se escriben desde el servidor, se quita la aprobación de cuentas sin confirmar y se reemplaza `accept_invites_for_user`. Se puede aplicar más de una vez.
+5. `supabase/migrations/0005_org_admins_later.sql`: equipo declarado (2 de 3) por organización, invitaciones de admin por email y su activación (solo servidor). Idempotente; hay que aplicarla antes de usar "Just me for now".
 
 `supabase/dev-reset.sql` borra todo lo de samehere para reaplicar desde cero (**destructivo, solo desarrollo**).
 

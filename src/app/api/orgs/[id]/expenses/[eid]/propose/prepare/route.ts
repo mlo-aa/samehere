@@ -1,5 +1,5 @@
 import { NextResponse } from "next/server";
-import { getAdminContext, loadExpense, loadLedger, treasuryOf } from "@/server/context";
+import { declaredTeamOf, getAdminContext, loadExpense, loadLedger, treasuryOf } from "@/server/context";
 import { errorResponse, solanaReader } from "@/server/http";
 import { prepareProposal } from "@/server/proposals";
 
@@ -10,7 +10,7 @@ export async function POST(_req: Request, ctx: RouteContext<"/api/orgs/[id]/expe
     const { id, eid } = await ctx.params;
     const c = await getAdminContext(id);
     const { expense, proposal } = await loadExpense(c, eid);
-    const request = await prepareProposal(solanaReader(), { treasury: treasuryOf(c.org), expense, ledger: await loadLedger(c), hasProposal: !!proposal });
+    const request = await prepareProposal(solanaReader(), { treasury: treasuryOf(c.org), expense, ledger: await loadLedger(c), hasProposal: !!proposal, declared: declaredTeamOf(c.org) });
     return NextResponse.json({ request });
   } catch (e) {
     return errorResponse(e);

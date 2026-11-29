@@ -60,6 +60,12 @@ export interface WalletPort {
   signTransaction(tx: unknown): Promise<unknown>;
   /** Signs arbitrary bytes (used to prove control of the wallet). Throws if the wallet cannot sign messages. */
   signMessage(message: Uint8Array): Promise<Uint8Array>;
+  /**
+   * Optional. Embedded wallets (Pollar) never hand out a raw signature: they send a program call through their own service,
+   * under rules configured there. When present, the adapter uses it instead of signTransaction and gets the transaction
+   * signature back once the transaction was submitted. Solana: `instructions` are web3.js TransactionInstruction objects.
+   */
+  sendInstructions?(instructions: unknown[]): Promise<string>;
 }
 export interface ChainSigner {
   readonly chain: ChainName;
@@ -68,4 +74,11 @@ export interface ChainSigner {
   approve(t: TreasuryRef, p: ProposalRef, wallet: WalletPort): Promise<void>;
   reject(t: TreasuryRef, p: ProposalRef, wallet: WalletPort): Promise<void>;
   execute(t: TreasuryRef, p: ProposalRef, wallet: WalletPort): Promise<{ signature: string }>;
+  /**
+   * Team bootstrap: adds ONE member and, optionally, sets a new threshold, as one atomic change signed by `wallet`.
+   * Only allowed while the chain threshold is 1 (a lone member can decide alone); once the account asks for more approvals,
+   * changing the team needs those approvals and this method refuses. The signer must be a current member.
+   * Returns what the chain says afterwards.
+   */
+  addMember(t: TreasuryRef, input: { member: string; newThreshold?: number }, wallet: WalletPort): Promise<{ members: string[]; threshold: number }>;
 }

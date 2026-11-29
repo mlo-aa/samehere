@@ -8,7 +8,9 @@ export class OrgVerificationError extends Error {
   }
 }
 
-export interface NewOrgInput { name: string; displayName: string; multisigRef: string; wallet: string; asset: AssetRef }
+/** "full": the multisig already has the whole team. "later": only the creator for now; admins 2 and 3 join by email afterwards. */
+export type TeamMode = "full" | "later";
+export interface NewOrgInput { name: string; displayName: string; multisigRef: string; wallet: string; asset: AssetRef; team?: TeamMode }
 export interface VerifiedOrg { treasuryAddress: string; members: string[]; threshold: number }
 
 /**
@@ -30,7 +32,12 @@ export async function verifyNewOrganization(reader: ChainReader, input: NewOrgIn
   } catch {
     throw new OrgVerificationError("That multisig does not exist on-chain (yet). Wait a few seconds and try again.", "not_found");
   }
-  if (cfg.members.length < 2 || cfg.threshold < 1 || cfg.threshold > cfg.members.length) {
+  if (input.team === "later") {
+    // The creator alone, threshold 1: exactly the state the team-building flow starts from. Anything else is not that flow.
+    if (cfg.members.length !== 1 || cfg.threshold !== 1) {
+      throw new OrgVerificationError("To add admins later, the shared account must start with only your wallet and one approval", "bad_config");
+    }
+  } else if (cfg.members.length < 2 || cfg.threshold < 1 || cfg.threshold > cfg.members.length) {
     throw new OrgVerificationError("The multisig must have at least 2 members and a valid threshold", "bad_config");
   }
   if (!cfg.members.includes(input.wallet)) {

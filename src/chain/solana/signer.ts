@@ -82,6 +82,34 @@ export class SolanaSigner implements ChainSigner {
     return { chainRef: index.toString(), payload: { memo: req.memo } };
   }
 
+  async addMember(t: TreasuryRef, input: { member: string; newThreshold?: number }, wallet: WalletPort): Promise<{ members: string[]; threshold: number }> {
+    const multisigPda = pk(t.multisigRef, "multisig");
+    const signer = pk(wallet.address, "wallet");
+    const newKey = pk(input.member, "member address");
+    const ms = await multisig.accounts.Multisig.fromAccountAddress(this.connection, multisigPda);
+    // Squads asks the team to approve any change to it. A single member can do it alone ONLY while the threshold is 1: that is the
+    // bootstrap state this method exists for. Above 1 it must go through the team's approvals, so it is refused here.
+    if (ms.threshold !== 1) throw new Error("The shared account already asks for more than one approval: changing the team needs the team's approvals");
+    if (!ms.members.some((m) => m.key.equals(signer))) throw new Error("Your wallet is not a member of this shared account");
+    if (ms.members.some((m) => m.key.equals(newKey))) throw new Error("That wallet is already a member");
+    const after = ms.members.length + 1;
+    const threshold = input.newThreshold ?? ms.threshold;
+    if (!Number.isInteger(threshold) || threshold < 1 || threshold > after) throw new Error(`Threshold must be an integer between 1 and ${after}`);
+
+    const index = multisig.utils.toBigInt(ms.transactionIndex) + 1n;
+    const actions: multisig.types.ConfigAction[] = [{ __kind: "AddMember", newMember: { key: newKey, permissions: Permissions.all() } }];
+    if (threshold !== ms.threshold) actions.push({ __kind: "ChangeThreshold", newThreshold: threshold });
+    // One transaction: create the config change, propose it, approve it (the only vote needed at threshold 1) and execute it.
+    await signAndSend(this.connection, wallet, [
+      multisig.instructions.configTransactionCreate({ multisigPda, transactionIndex: index, creator: signer, rentPayer: signer, actions }),
+      multisig.instructions.proposalCreate({ multisigPda, creator: signer, rentPayer: signer, transactionIndex: index }),
+      multisig.instructions.proposalApprove({ multisigPda, member: signer, transactionIndex: index }),
+      multisig.instructions.configTransactionExecute({ multisigPda, transactionIndex: index, member: signer, rentPayer: signer }),
+    ]);
+    const done = await multisig.accounts.Multisig.fromAccountAddress(this.connection, multisigPda);
+    return { members: done.members.map((m) => m.key.toBase58()), threshold: done.threshold };
+  }
+
   async approve(t: TreasuryRef, p: ProposalRef, wallet: WalletPort): Promise<void> {
     await signAndSend(this.connection, wallet, [
       multisig.instructions.proposalApprove({

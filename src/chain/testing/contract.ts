@@ -83,6 +83,36 @@ export function runChainContract(label: string, makeHarness: () => Promise<Contr
         await expect(make([members[0], "not an address!"], 1)).rejects.toThrow();
       }, T);
 
+      it("starts with one member and grows to 3 members at threshold 2, read back from the chain", async () => {
+        const h = await harness();
+        const [a, b, c] = [await h.newWallet(), await h.newWallet(), await h.newWallet()];
+        const t = await h.signer.createTreasury({ members: [a.address], threshold: 1, asset: h.asset }, a);
+        expect((await h.reader.getTreasuryConfig(t.multisigRef))).toMatchObject({ members: [a.address], threshold: 1 });
+        // 2nd member: the threshold stays 1 (the team is not complete yet)
+        const r2 = await h.signer.addMember(t, { member: b.address }, a);
+        expect(r2.threshold).toBe(1);
+        expect(sorted(r2.members)).toEqual(sorted([a.address, b.address]));
+        // 3rd member together with the higher threshold
+        const r3 = await h.signer.addMember(t, { member: c.address, newThreshold: 2 }, b);
+        expect(r3.threshold).toBe(2);
+        const cfg = await h.reader.getTreasuryConfig(t.multisigRef);
+        expect(sorted(cfg.members)).toEqual(sorted([a.address, b.address, c.address]));
+        expect(cfg.threshold).toBe(2);
+      }, T * 6);
+
+      it("addMember refuses non-members, duplicates, bad thresholds and any change once the threshold is above 1", async () => {
+        const h = await harness();
+        const [a, b, c, outsider] = [await h.newWallet(), await h.newWallet(), await h.newWallet(), await h.newWallet()];
+        const t = await h.signer.createTreasury({ members: [a.address], threshold: 1, asset: h.asset }, a);
+        await expect(h.signer.addMember(t, { member: b.address }, outsider)).rejects.toThrow();
+        await expect(h.signer.addMember(t, { member: a.address }, a)).rejects.toThrow();
+        await expect(h.signer.addMember(t, { member: b.address, newThreshold: 3 }, a)).rejects.toThrow();
+        await expect(h.signer.addMember(t, { member: "not an address!" }, a)).rejects.toThrow();
+        await h.signer.addMember(t, { member: b.address, newThreshold: 2 }, a);
+        await expect(h.signer.addMember(t, { member: c.address }, a)).rejects.toThrow(); // threshold is 2 now
+        expect((await h.reader.getTreasuryConfig(t.multisigRef)).members).toHaveLength(2);
+      }, T * 6);
+
       it("validates addresses and builds explorer links", async () => {
         const h = await harness();
         const a = await h.newAddress();

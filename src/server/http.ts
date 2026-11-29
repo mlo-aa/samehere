@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getChainReader } from "@/chain/registry";
 import { SOLANA_RPC_URL } from "@/lib/supabase/env";
+import { TeamError } from "./adminTeam";
 import { ChainUnavailableError, ForbiddenError } from "./auth";
 import { OrgVerificationError } from "./orgs";
 import { ProposalError } from "./proposals";
@@ -23,6 +24,7 @@ export function requestDomain(request: Request): string {
 
 export function errorResponse(e: unknown): NextResponse {
   if (e instanceof ProposalError) return NextResponse.json({ error: e.message, code: e.code, ...(e.details ? { details: e.details } : {}) }, { status: e.status });
+  if (e instanceof TeamError) return NextResponse.json({ error: e.message, code: e.code }, { status: e.status });
   if (e instanceof HttpError) return NextResponse.json({ error: e.message }, { status: e.status });
   if (e instanceof SyncTooLargeError) return NextResponse.json({ error: e.message, code: "sync_too_large" }, { status: 413 });
   if (e instanceof WalletProofError) return NextResponse.json({ error: e.message, code: e.code }, { status: e.code === "invalid_input" ? 422 : 401 });

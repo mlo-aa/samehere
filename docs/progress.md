@@ -412,3 +412,36 @@ Solo presentación y robustez de UI; sin cambios en APIs, escrituras ni reglas d
 - **Header en móvil (alto):** en <640 px todo menos el avatar va al menú del avatar (`<details>`: correo, Dashboard, Sign out); desde `sm` queda en fila. Medido a 390 px con textos en español y correo largo: sin desborde (0 px), también con el menú abierto.
 - **PageHeader (medio):** en móvil el botón de acción va debajo de la ayuda (ayuda a 350 px de ancho; botón a 254 px, la ayuda termina en 242 px); desde `sm`, en fila como antes.
 - **Selector de idioma (medio):** `aria-label` "EN, English" / "ES, Español" (el nombre accesible empieza con el texto visible).
+
+## Admins 2 y 3 después, por email, con Pollar (rama `org-admins-later`)
+Se puede crear una organización solo con la wallet de quien la crea y sumar a los admins 2 y 3 más tarde por email. Phantom sigue funcionando igual (y sigue siendo la única forma de **crear** la cuenta compartida).
+
+**Flujo**
+1. "Create your organization" → "Just me for now": la multisig de Squads nace con 1 miembro y umbral 1. La organización sigue declarando **2 de 3** (columnas `declared_threshold`/`declared_members`, por defecto 2 y 3).
+2. En *People* un admin escribe el email del admin 2 (y luego del 3). Eso solo guarda una invitación (`admin_invites`): no da ningún permiso.
+3. La persona entra a samehere con el enlace que llega a ese email, abre "Set up my wallet", inicia sesión en Pollar con **ese mismo email** (Google o código) y Pollar le crea una wallet Solana en devnet.
+4. El servidor le pregunta a Pollar (Server API, `GET /v3/users?q=<email>`, clave secreta) qué wallet Solana tiene ese email, **solo si Pollar verificó el email** (Google o código; GitHub, wallets y passkeys no cuentan). La wallet nunca viene del navegador.
+5. Un admin que ya está en la cuenta pulsa "Add to the shared account". El servidor dice qué firmar (`planAddMember`) y la wallet del admin firma **una** transacción de Squads: crear + proponer + aprobar + ejecutar un cambio de configuración (`AddMember`, y en el último asiento también `ChangeThreshold` a 2). Con umbral 1 un solo miembro puede hacerlo; por encima de 1 el cambio exige las aprobaciones del equipo y el método se niega (`not_bootstrap`).
+6. Cuando la cadena lista la wallet de Pollar de esa persona, esa persona (sesión por enlace de email) la activa como admin (`activate_invited_admin`, solo servicio). Admin sigue significando "miembro de la multisig **en la cadena**".
+
+**Sin pagos hasta que el equipo esté completo (lo importante)**
+- `paymentReadiness(declarado, cadena)` (`src/domain/readiness.ts`): hay pagos solo si la cadena tiene al menos los miembros y el umbral declarados. Falla cerrado (números raros, cadena ilegible = sin pagos).
+- Servidor: `prepareProposal` y `registerProposal` lo comprueban leyendo la cadena (`team_incomplete` / `chain_unavailable`); `syncProposal` no pasa nada a `aprobado` ni `pagado` si las aprobaciones son menos que las declaradas, aunque la cadena diga "aprobada" con umbral 1 (`hasEnoughApprovals`).
+- Interfaz: banner "Team status" en el resumen y en la solicitud; Proponer, Aprobar, Rechazar y Ejecutar quedan deshabilitados con la razón.
+- **Límite real:** mientras el umbral on-chain es 1, quien tenga esa clave puede mover fondos de la bóveda directamente en la cadena, sin pasar por samehere. La app no lo puede impedir; solo se niega a registrarlo, a aprobarlo y a marcarlo "Paid". Recomendación: no recibir fondos de patrocinadores hasta completar el equipo.
+
+**Migración `0005_org_admins_later.sql` (NO aplicada, idempotente)**: `declared_threshold`/`declared_members` en `organizations` (y en el guard de inmutabilidad), tabla `admin_invites` (RLS: solo admins leen; escribe solo el servidor), `activate_invited_admin()` y `has_pending_admin_invite()`. Aplicarla antes de usar el flujo; sin ella, el código usa 2 de 3 por defecto y las organizaciones existentes siguen igual.
+
+**Variables a cargar en Vercel** (solo nombres; nunca en Git): `NEXT_PUBLIC_POLLAR_PUBLISHABLE_KEY` (`pub_testnet_...`, pública por diseño) y `POLLAR_SECRET_KEY` (`sec_testnet_...`, sensible, solo servidor). Una clave de Live (`pub_mainnet_`/`sec_mainnet_`) se ignora o se rechaza: la app es solo devnet. Sin las claves todo lo demás funciona; solo no se puede invitar por email.
+
+**Configuración en el panel de Pollar (Test mode), imprescindible para que una wallet de Pollar firme:**
+1. Wallets > Settings > Enabled chains: **Solana**.
+2. Wallets > Signing rules > Solana programs: permitir el programa de Squads `SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf` con las instrucciones `config_transaction_create`, `config_transaction_execute`, `proposal_create`, `proposal_approve`, `proposal_reject`, `vault_transaction_create`, `vault_transaction_execute` (Squads no publica IDL a Pollar: si no las lista por nombre, usar los discriminadores en hex), y un límite de gasto en **SOL** (el alquiler de las cuentas nuevas sale de la wallet del usuario).
+3. Wallets > Starting balance: algo de SOL de devnet para wallets nuevas (o patrocinio de comisiones), porque una wallet nueva no tiene SOL para comisiones ni alquiler.
+
+**Qué se probó y qué no**
+- Probado (sin red): dominio `readiness`, `adminTeam` (flujo 1 → 2 → 3 sobre la cadena falsa), activación del invitado (la wallet sale de Pollar, no del navegador; otra wallet no toma el asiento), búsqueda en Pollar con respuesta falsa (email exacto, proveedor verificado, devnet, ambigüedad, claves), `verifyNewOrganization` en modo "later", `proposals` (sin pago con equipo incompleto, aunque la cadena diga "aprobada" con 1 voto), contrato de cadena (`addMember` en ambas falsas), `addMember` de Solana con RPC simulado (4 instrucciones Squads, un solo firmante), RLS de la migración (aislamiento, solo servicio, idempotencia).
+- **No probado:** nada contra Pollar real (no hay claves en esta sesión), ni `addMember` contra devnet real (el test de integración existente se salta sin red; se agregó el caso al contrato), ni los flujos con sesión de navegador.
+- **Suposiciones sin verificar con Pollar real:** (a) que `GET /v3/users?q=` devuelva `providers` con los valores `google`/`email` y `wallets[].network` que contenga "solana"; si no coinciden, nadie queda "found" y el flujo se detiene de forma segura; (b) que `client.solana.callProgram` firme las instrucciones de Squads con la política anterior.
+- **SDK en pre-release:** `solana.callProgram` no existe en `@pollar/core` 0.12.0 estable (la documentación va por delante); por eso `@pollar/core` y `@pollar/react` están fijados a `0.12.1-rc.32`. Con el 0.12.0 estable, una wallet de Pollar puede iniciar sesión pero no firmar acciones de Squads (el botón muestra un mensaje claro). Volver al estable cuando salga 0.12.1.
+- Pollar no ofrece firmar mensajes en Solana para wallets administradas, por eso el admin de Pollar no pasa por la prueba de firma de `claim-admin`: se reconoce por email verificado (Pollar) + sesión por enlace de email (Supabase) + membresía en la cadena.

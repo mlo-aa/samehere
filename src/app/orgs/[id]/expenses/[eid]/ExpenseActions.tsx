@@ -6,6 +6,7 @@ import { getChainSigner } from "@/chain/registry";
 import type { TreasuryRef } from "@/chain/port";
 import { ApprovalStepper, Shape } from "@/components/BrandShapes";
 import { ConnectWalletButton, SolanaWalletProvider, useWalletPort } from "@/chain/solana/wallet";
+import { PollarWalletProvider, pollarConfigured, usePollarWallet } from "@/chain/solana/pollarWallet";
 import type { ExpenseStatus } from "@/domain/expense";
 import { formatUnits } from "@/domain/money";
 import { SOLANA_RPC_URL } from "@/lib/supabase/env";
@@ -18,6 +19,8 @@ export interface ChainView { status: "activa" | "aprobada" | "ejecutada" | "rech
 interface Props {
   orgId: string; expenseId: string; status: ExpenseStatus; isAdmin: boolean; hasReceipt: boolean; decimals: number; assetCode: string;
   treasury: TreasuryRef; chainRef: string | null; chain: ChainView | null; chainMembers: string[] | null; names: Record<string, string>;
+  /** Why payments are off (the team is not complete), already translated, or null when they are on. The server enforces it too. */
+  paymentsOff: string | null;
   paid: { signature: string; verifiedAt: string; url: string } | null;
 }
 
@@ -26,7 +29,10 @@ const CONFIG = { solana: { rpcUrl: SOLANA_RPC_URL, cluster: "devnet" as const } 
 
 function Panel(p: Props) {
   const router = useRouter();
-  const wallet = useWalletPort();
+  const phantom = useWalletPort();
+  const pollar = usePollarWallet();
+  // Phantom when connected; otherwise the email wallet (Pollar), if this person signed in with it.
+  const wallet = phantom ?? pollar.port;
   const signer = useMemo(() => getChainSigner("solana", CONFIG), []);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -66,8 +72,8 @@ function Panel(p: Props) {
 
   const isMember = !!(wallet && p.chainMembers?.includes(wallet.address));
   const voted = !!(wallet && p.chain && (p.chain.approvals.includes(wallet.address) || p.chain.rejections.includes(wallet.address)));
-  const canVote = isMember && !voted && p.chain?.status === "activa";
-  const canExecute = isMember && p.chain?.status === "aprobada";
+  const canVote = !p.paymentsOff && isMember && !voted && p.chain?.status === "activa";
+  const canExecute = !p.paymentsOff && isMember && p.chain?.status === "aprobada";
   const ref = p.chainRef ? { chainRef: p.chainRef } : null;
 
   const propose = () => run("propose", async () => {
@@ -130,9 +136,10 @@ function Panel(p: Props) {
           {!p.hasReceipt && <p className="notice notice-warn">{t("The receipt is not attached yet, so a payment cannot be proposed.")}</p>}
           {p.isAdmin ? (
             <>
+              {p.paymentsOff && <p role="status" className="notice notice-warn">{p.paymentsOff}</p>}
               <p className="hint !text-sm">{t("An administrator proposes the payment. Then the admins approve it on the chain.")}</p>
               <div className="flex flex-wrap gap-3">
-                <button onClick={propose} disabled={!wallet || !p.hasReceipt || !!busy} className="btn btn-primary" aria-busy={busy === "propose"}>{busy === "propose" ? t("Working...") : t("Propose the payment")}</button>
+                <button onClick={propose} disabled={!wallet || !p.hasReceipt || !!busy || !!p.paymentsOff} className="btn btn-primary" aria-busy={busy === "propose"}>{busy === "propose" ? t("Working...") : t("Propose the payment")}</button>
                 <button onClick={decline} disabled={!!busy} className="btn btn-outline">{t("Decline")}</button>
               </div>
             </>
@@ -169,6 +176,10 @@ function Panel(p: Props) {
       {(p.status === "propuesto" || p.status === "aprobado") && (
         <div className="flex flex-col gap-2">
           <ConnectWalletButton />
+          {p.paymentsOff && <p role="status" className="notice notice-warn">{p.paymentsOff}</p>}
+          {pollarConfigured && !phantom && (pollar.address
+            ? <p className="hint !text-sm">{t("Signed in with your email wallet:")} <span className="font-mono">{short(pollar.address)}</span></p>
+            : <button onClick={pollar.openLogin} className="btn btn-outline btn-sm self-start">{t("Sign in with email instead")}</button>)}
           {wallet && p.chainMembers && !isMember && <p className="hint !text-sm">{t("This wallet is not a member of the multisig, so it cannot vote.")}</p>}
           <div className="flex flex-wrap gap-3">
             {p.chain?.status === "activa" && (
@@ -195,7 +206,7 @@ function Panel(p: Props) {
 export default function ExpenseActions(props: Props) {
   return (
     <SolanaWalletProvider rpcUrl={SOLANA_RPC_URL}>
-      <Panel {...props} />
+      <PollarWalletProvider><Panel {...props} /></PollarWalletProvider>
     </SolanaWalletProvider>
   );
 }

@@ -7,6 +7,7 @@ import type { ExpenseStatus } from "@/domain/expense";
 import { MemoryProposalStore } from "./memoryStores";
 import { ProposalError, prepareProposal, registerProposal, syncProposal, verifyAndMarkPaid, type ExpenseRec, type Ledger } from "./proposals";
 
+const TEAM = { threshold: 2, members: 3 };
 const asset = { code: "USDC", id: "FakeMint1111", decimals: 6 };
 const FUND = "fund-1", EXP = "exp-1";
 const HASH = "a".repeat(64);
@@ -35,33 +36,33 @@ describe("prepareProposal: blocked when free money would be negative (-1 blocks,
   it("fund free = +1, 0 allow; -1 blocks", async () => {
     for (const [amount, ok] of [["999999", true], ["1000000", true], ["1000001", false]] as const) {
       const s = await setup(undefined, { budget: "1000000", amount, balance: "9000000" });
-      const r = code(prepareProposal(s.chain, { treasury: s.treasury, expense: s.expense, ledger: s.ledger(), hasProposal: false }));
+      const r = code(prepareProposal(s.chain, { treasury: s.treasury, expense: s.expense, ledger: s.ledger(), hasProposal: false, declared: TEAM }));
       expect(await r, `amount ${amount}`).toBe(ok ? "ok" : "liquidity");
     }
   });
   it("treasury free = +1, 0 allow; -1 blocks", async () => {
     for (const [balance, ok] of [["1000001", true], ["1000000", true], ["999999", false]] as const) {
       const s = await setup(undefined, { balance, budget: "9000000" });
-      expect(await code(prepareProposal(s.chain, { treasury: s.treasury, expense: s.expense, ledger: s.ledger(), hasProposal: false })), `balance ${balance}`).toBe(ok ? "ok" : "liquidity");
+      expect(await code(prepareProposal(s.chain, { treasury: s.treasury, expense: s.expense, ledger: s.ledger(), hasProposal: false, declared: TEAM })), `balance ${balance}`).toBe(ok ? "ok" : "liquidity");
     }
   });
   it("the reserve counts: balance 1000000 with a reserve of 1 blocks", async () => {
     const s = await setup(undefined, { balance: "1000000", reserve: "1", budget: "9000000" });
-    expect(await code(prepareProposal(s.chain, { treasury: s.treasury, expense: s.expense, ledger: s.ledger(), hasProposal: false }))).toBe("liquidity");
+    expect(await code(prepareProposal(s.chain, { treasury: s.treasury, expense: s.expense, ledger: s.ledger(), hasProposal: false, declared: TEAM }))).toBe("liquidity");
   });
   it("other open requests of the organization reduce the treasury's free money", async () => {
     const s = await setup(undefined, { balance: "1500000", budget: "9000000" });
     const ledger = s.ledger({ expenses: [{ fundId: FUND, status: "solicitado", amountUnits: "1000000" }, { fundId: "other-fund", status: "aprobado", amountUnits: "500001" }] });
-    try { await prepareProposal(s.chain, { treasury: s.treasury, expense: s.expense, ledger, hasProposal: false }); expect.unreachable(); }
+    try { await prepareProposal(s.chain, { treasury: s.treasury, expense: s.expense, ledger, hasProposal: false, declared: TEAM }); expect.unreachable(); }
     catch (e) { expect((e as ProposalError).details).toMatchObject({ reasons: ["treasury"], treasuryFreeUnits: "-1", fundFreeUnits: "8000000" }); }
   });
   it("returns exactly what must be paid: the expense's recipient, amount and receipt hash", async () => {
     const s = await setup();
-    expect(await prepareProposal(s.chain, { treasury: s.treasury, expense: s.expense, ledger: s.ledger(), hasProposal: false })).toEqual(s.want);
+    expect(await prepareProposal(s.chain, { treasury: s.treasury, expense: s.expense, ledger: s.ledger(), hasProposal: false, declared: TEAM })).toEqual(s.want);
   });
   it("refuses a request without receipt, not pending, or that already has a proposal", async () => {
     const s = await setup();
-    const run = (expense: ExpenseRec, hasProposal = false) => code(prepareProposal(s.chain, { treasury: s.treasury, expense, ledger: s.ledger({}, expense), hasProposal }));
+    const run = (expense: ExpenseRec, hasProposal = false) => code(prepareProposal(s.chain, { treasury: s.treasury, expense, ledger: s.ledger({}, expense), hasProposal, declared: TEAM }));
     expect(await run({ ...s.expense, receiptSha256: null })).toBe("no_receipt");
     expect(await run({ ...s.expense, status: "propuesto" })).toBe("not_pending");
     expect(await run(s.expense, true)).toBe("has_proposal");
@@ -73,7 +74,7 @@ describe("registerProposal: the chain must say the proposal pays exactly what th
     return s.chain.createPaymentProposal(s.treasury, req, s.w[0]);
   }
   const register = (s: Awaited<ReturnType<typeof setup>>, ref: ProposalRef) =>
-    registerProposal({ reader: s.chain, store: s.store }, { treasury: s.treasury, expense: s.expense, ledger: s.ledger(), hasProposal: false, chainRef: ref.chainRef, createdBy: "member-1" });
+    registerProposal({ reader: s.chain, store: s.store }, { treasury: s.treasury, expense: s.expense, ledger: s.ledger(), hasProposal: false, declared: TEAM, chainRef: ref.chainRef, createdBy: "member-1" });
 
   it("registers a matching proposal and moves the request to 'propuesto'", async () => {
     const s = await setup();
@@ -106,7 +107,7 @@ describe("registerProposal: the chain must say the proposal pays exactly what th
     const ref = await proposeOnChain(s);
     const hostile = Object.create(s.chain) as ChainReader;
     hostile.getProposalDetails = async () => { throw new Error("This proposal is not a plain payment: it calls another program"); };
-    expect(await code(registerProposal({ reader: hostile, store: s.store }, { treasury: s.treasury, expense: s.expense, ledger: s.ledger(), hasProposal: false, chainRef: ref.chainRef, createdBy: "m" }))).toBe("not_on_chain");
+    expect(await code(registerProposal({ reader: hostile, store: s.store }, { treasury: s.treasury, expense: s.expense, ledger: s.ledger(), hasProposal: false, declared: TEAM, chainRef: ref.chainRef, createdBy: "m" }))).toBe("not_on_chain");
     expect(s.store.status.get(EXP)).toBe("solicitado");
   });
   it("blocks again at registration if the liquidity vanished meanwhile", async () => {
@@ -119,7 +120,7 @@ describe("registerProposal: the chain must say the proposal pays exactly what th
     await register(s, ref);
     s.store.seed("exp-2", "solicitado");
     const second: ExpenseRec = { ...s.expense, id: "exp-2" };
-    const r = registerProposal({ reader: s.chain, store: s.store }, { treasury: s.treasury, expense: second, ledger: s.ledger({}, second), hasProposal: false, chainRef: ref.chainRef, createdBy: "m" });
+    const r = registerProposal({ reader: s.chain, store: s.store }, { treasury: s.treasury, expense: second, ledger: s.ledger({}, second), hasProposal: false, declared: TEAM, chainRef: ref.chainRef, createdBy: "m" });
     expect(await code(r)).toBe("duplicate");
   });
 });
@@ -131,9 +132,9 @@ describe.each([
   async function proposed() {
     const s = await setup(make);
     const ref = await s.chain.createPaymentProposal(s.treasury, s.want, s.w[0]);
-    await registerProposal({ reader: s.chain, store: s.store }, { treasury: s.treasury, expense: s.expense, ledger: s.ledger(), hasProposal: false, chainRef: ref.chainRef, createdBy: "m" });
+    await registerProposal({ reader: s.chain, store: s.store }, { treasury: s.treasury, expense: s.expense, ledger: s.ledger(), hasProposal: false, declared: TEAM, chainRef: ref.chainRef, createdBy: "m" });
     const exp = (status: ExpenseStatus = s.store.status.get(EXP)!): ExpenseRec => ({ ...s.expense, status });
-    const sync = (clientSignature?: string, e: ExpenseRec = exp()) => syncProposal({ reader: s.chain, store: s.store }, { treasury: s.treasury, expense: e, proposal: ref, clientSignature });
+    const sync = (clientSignature?: string, e: ExpenseRec = exp()) => syncProposal({ reader: s.chain, store: s.store }, { treasury: s.treasury, expense: e, proposal: ref, declared: TEAM, clientSignature });
     return { ...s, ref, exp, sync };
   }
 
@@ -188,7 +189,7 @@ describe.each([
     const { signature } = await p.chain.execute(p.treasury, p.ref, p.w[0]);
     const failing = Object.create(p.chain) as ChainReader;
     failing.verifyPayment = async (_t, _r, sig) => ({ ok: false, reason: "transaction failed on-chain", signature: sig });
-    const r = await syncProposal({ reader: failing, store: p.store }, { treasury: p.treasury, expense: p.exp(), proposal: p.ref });
+    const r = await syncProposal({ reader: failing, store: p.store }, { treasury: p.treasury, expense: p.exp(), proposal: p.ref, declared: TEAM });
     expect(r.paid).toEqual({ paid: false, reason: "transaction failed on-chain" });
     expect(p.store.status.get(EXP)).toBe("aprobado"); // still an open obligation
     expect(p.store.failures).toEqual([{ expenseId: EXP, reason: "transaction failed on-chain", signature }]);
@@ -202,7 +203,7 @@ describe.each([
     await p.sync();
     await p.chain.execute(p.treasury, p.ref, p.w[0]); // really paid 1000000
     const tampered: ExpenseRec = { ...p.exp(), amountUnits: "1000001" }; // but the books say 1000001
-    const r = await syncProposal({ reader: p.chain, store: p.store }, { treasury: p.treasury, expense: tampered, proposal: p.ref });
+    const r = await syncProposal({ reader: p.chain, store: p.store }, { treasury: p.treasury, expense: tampered, proposal: p.ref, declared: TEAM });
     expect(r.paid).toMatchObject({ paid: false });
     expect((r.paid as { reason: string }).reason).toMatch(/amount/);
     expect(p.store.status.get(EXP)).toBe("aprobado");
@@ -215,7 +216,7 @@ describe.each([
       await p.chain.approve(p.treasury, p.ref, p.w[1]);
       await p.sync();
       await p.chain.execute(p.treasury, p.ref, p.w[0]);
-      const r = await syncProposal({ reader: p.chain, store: p.store }, { treasury: p.treasury, expense: { ...p.exp(), ...change }, proposal: p.ref });
+      const r = await syncProposal({ reader: p.chain, store: p.store }, { treasury: p.treasury, expense: { ...p.exp(), ...change }, proposal: p.ref, declared: TEAM });
       expect(r.paid).toMatchObject({ paid: false });
       expect(p.store.status.get(EXP)).toBe("aprobado");
     }
@@ -254,7 +255,7 @@ describe.each([
     await p.chain.execute(p.treasury, p.ref, p.w[0]);
     const broken = Object.create(p.chain) as ChainReader;
     broken.verifyPayment = async () => { throw new Error("rpc down"); };
-    const r = await syncProposal({ reader: broken, store: p.store }, { treasury: p.treasury, expense: p.exp(), proposal: p.ref });
+    const r = await syncProposal({ reader: broken, store: p.store }, { treasury: p.treasury, expense: p.exp(), proposal: p.ref, declared: TEAM });
     expect(r.paid).toMatchObject({ paid: false });
     expect(p.store.status.get(EXP)).toBe("aprobado");
   });
@@ -300,5 +301,73 @@ describe("a signature of another treasury's payment is never accepted", () => {
     const { signature } = await a.chain.execute(a.treasury, refA, a.w[0]);
     const foreign = await a.chain.verifyPayment(b.treasury as TreasuryRef, b.want, signature);
     expect(foreign.ok).toBe(false);
+  });
+});
+
+describe("no payment without the declared team: an organization that declares 2 of 3 but is not there yet", () => {
+  async function lone(members = 1, threshold = 1) {
+    const chain = new FakeOnchainAdapter();
+    const w = [new FakeWallet("Admin0Wallet1"), new FakeWallet("Admin1Wallet1"), new FakeWallet("Admin2Wallet1")];
+    const t = await chain.createTreasury({ members: w.slice(0, members).map((x) => x.address), threshold, asset }, w[0]);
+    chain.deposit(t, "5000000");
+    const expense: ExpenseRec = { id: EXP, fundId: FUND, status: "solicitado", amountUnits: "1000000", payoutAddress: RECIPIENT, receiptSha256: HASH };
+    const ledger: Ledger = { incomes: [{ fundId: FUND, amountUnits: "3000000" }], expenses: [{ fundId: FUND, status: "solicitado", amountUnits: "1000000" }], reserveUnits: "0" };
+    const store = new MemoryProposalStore();
+    store.seed(EXP, "solicitado");
+    return { chain, w, t, expense, ledger, store };
+  }
+
+  it("a lone creator at threshold 1 cannot get a proposal prepared or registered", async () => {
+    const s = await lone();
+    expect(await code(prepareProposal(s.chain, { treasury: s.t, expense: s.expense, ledger: s.ledger, hasProposal: false, declared: TEAM }))).toBe("team_incomplete");
+    // even if the admin creates the proposal straight on the chain, the app refuses to record it
+    const ref = await s.chain.createPaymentProposal(s.t, { to: RECIPIENT, amountUnits: "1000000", memo: HASH }, s.w[0]);
+    expect(await code(registerProposal({ reader: s.chain, store: s.store }, { treasury: s.t, expense: s.expense, ledger: s.ledger, hasProposal: false, declared: TEAM, chainRef: ref.chainRef, createdBy: "m" }))).toBe("team_incomplete");
+    expect(s.store.status.get(EXP)).toBe("solicitado");
+  });
+
+  it("2 members at threshold 1, and 3 members at threshold 1, are still not ready", async () => {
+    for (const members of [2, 3]) {
+      const s = await lone(members, 1);
+      const err = await prepareProposal(s.chain, { treasury: s.t, expense: s.expense, ledger: s.ledger, hasProposal: false, declared: TEAM }).catch((e) => e as ProposalError);
+      expect(err).toBeInstanceOf(ProposalError);
+      expect((err as ProposalError).code).toBe("team_incomplete");
+    }
+  });
+
+  it("with 3 members and threshold 2 the same request is prepared", async () => {
+    const s = await lone(3, 2);
+    expect(await code(prepareProposal(s.chain, { treasury: s.t, expense: s.expense, ledger: s.ledger, hasProposal: false, declared: TEAM }))).toBe("ok");
+  });
+
+  it("fails closed when the chain cannot be read", async () => {
+    const s = await lone(3, 2);
+    const broken = { ...s.chain, getTreasuryConfig: async () => { throw new Error("rpc down"); }, getTreasuryBalance: (t: TreasuryRef) => s.chain.getTreasuryBalance(t) } as unknown as ChainReader;
+    expect(await code(prepareProposal(broken, { treasury: s.t, expense: s.expense, ledger: s.ledger, hasProposal: false, declared: TEAM }))).toBe("chain_unavailable");
+  });
+
+  it("a proposal approved and executed by ONE vote on a threshold-1 account is never 'aprobado' nor 'pagado' in the app", async () => {
+    const s = await lone(2, 1);
+    const ref = await s.chain.createPaymentProposal(s.t, { to: RECIPIENT, amountUnits: "1000000", memo: HASH }, s.w[0]);
+    s.store.seed(EXP, "propuesto");
+    await s.chain.approve(s.t, ref, s.w[0]);
+    const sync = (status: ExpenseStatus, clientSignature?: string) => syncProposal({ reader: s.chain, store: s.store }, { treasury: s.t, expense: { ...s.expense, status }, proposal: ref, declared: TEAM, clientSignature });
+    // the chain says "approved" (1 vote is enough there), the organization says it needs 2
+    expect(await sync("propuesto")).toMatchObject({ expense: "propuesto", chain: "aprobada", held: "team_incomplete" });
+    const { signature } = await s.chain.execute(s.t, ref, s.w[0]);
+    expect(await sync("propuesto", signature)).toMatchObject({ expense: "propuesto", chain: "ejecutada", held: "team_incomplete" });
+    expect(s.store.status.get(EXP)).toBe("propuesto");
+    expect(s.store.paidSignatures.size).toBe(0);
+  });
+
+  it("with the declared team, one approval is not enough and two are", async () => {
+    const s = await lone(3, 2);
+    const ref = await s.chain.createPaymentProposal(s.t, { to: RECIPIENT, amountUnits: "1000000", memo: HASH }, s.w[0]);
+    s.store.seed(EXP, "propuesto");
+    const sync = () => syncProposal({ reader: s.chain, store: s.store }, { treasury: s.t, expense: { ...s.expense, status: s.store.status.get(EXP)! }, proposal: ref, declared: TEAM });
+    await s.chain.approve(s.t, ref, s.w[0]);
+    expect((await sync()).expense).toBe("propuesto");
+    await s.chain.approve(s.t, ref, s.w[1]);
+    expect(await sync()).toMatchObject({ expense: "aprobado" });
   });
 });

@@ -3,9 +3,10 @@
 import type { ChainReader, PaymentRequest, ProposalRef, ProposalState, TreasuryRef } from "@/chain/port";
 import { transitionExpense, type ExpenseStatus } from "@/domain/expense";
 import { checkLiquidity, type ExpenseRow, type IncomeRow } from "@/domain/liquidity";
+import { hasEnoughApprovals, paymentReadiness, type DeclaredTeam } from "@/domain/readiness";
 
 export class ProposalError extends Error {
-  constructor(message: string, readonly status: number, readonly code: "not_pending" | "no_receipt" | "liquidity" | "mismatch" | "duplicate" | "not_on_chain" | "bad_state" | "has_proposal",
+  constructor(message: string, readonly status: number, readonly code: "not_pending" | "no_receipt" | "liquidity" | "mismatch" | "duplicate" | "not_on_chain" | "bad_state" | "has_proposal" | "team_incomplete" | "chain_unavailable",
     readonly details?: Record<string, unknown>) {
     super(message);
     this.name = "ProposalError";
@@ -27,11 +28,27 @@ export interface ProposalStore {
 /** What the proposal MUST pay, derived from the expense in the database, never from the client. */
 export const expectedPayment = (e: ExpenseRec): PaymentRequest => ({ to: e.payoutAddress, amountUnits: e.amountUnits, ...(e.receiptSha256 ? { memo: e.receiptSha256 } : {}) });
 
+/**
+ * No payment is proposed unless the multisig ON THE CHAIN has the team the organization declares (for example 2 of 3).
+ * Fails closed: if the chain cannot be read, nothing is proposed.
+ */
+export async function assertTeamComplete(reader: ChainReader, treasury: TreasuryRef, declared: DeclaredTeam): Promise<void> {
+  let cfg;
+  try {
+    cfg = await reader.getTreasuryConfig(treasury.multisigRef);
+  } catch {
+    throw new ProposalError("Could not read the shared account from the chain. Try again in a moment.", 502, "chain_unavailable");
+  }
+  const r = paymentReadiness(declared, { threshold: cfg.threshold, members: cfg.members.length });
+  if (!r.ready) throw new ProposalError(r.message, 409, "team_incomplete", { reason: r.reason, missingMembers: r.missingMembers });
+}
+
 /** Step 1: may a proposal be created for this expense? Blocks when either free amount would be negative. */
 export async function prepareProposal(
-  reader: ChainReader, i: { treasury: TreasuryRef; expense: ExpenseRec; ledger: Ledger; hasProposal: boolean },
+  reader: ChainReader, i: { treasury: TreasuryRef; expense: ExpenseRec; ledger: Ledger; hasProposal: boolean; declared: DeclaredTeam },
 ): Promise<PaymentRequest> {
   const { expense } = i;
+  await assertTeamComplete(reader, i.treasury, i.declared);
   if (i.hasProposal) throw new ProposalError("This request already has a proposal", 409, "has_proposal");
   if (expense.status !== "solicitado") throw new ProposalError("Only a pending request can get a proposal", 409, "not_pending");
   if (!expense.receiptSha256) throw new ProposalError("Attach the receipt before proposing the payment", 409, "no_receipt");
@@ -52,7 +69,7 @@ export async function prepareProposal(
 /** Step 2: an admin created the proposal on the chain. Record it only if the chain says it pays exactly what the expense says. */
 export async function registerProposal(
   deps: { reader: ChainReader; store: ProposalStore },
-  i: { treasury: TreasuryRef; expense: ExpenseRec; ledger: Ledger; hasProposal: boolean; chainRef: string; createdBy: string },
+  i: { treasury: TreasuryRef; expense: ExpenseRec; ledger: Ledger; hasProposal: boolean; chainRef: string; createdBy: string; declared: DeclaredTeam },
 ): Promise<void> {
   const want = await prepareProposal(deps.reader, i); // conditions and liquidity are checked again: things may have changed
   const ref: ProposalRef = { chainRef: i.chainRef };
@@ -114,12 +131,12 @@ export async function verifyAndMarkPaid(
   return { paid: true, signature };
 }
 
-export interface SyncResult { expense: ExpenseStatus; chain: ProposalState["status"]; paid?: PaymentVerdict; awaitingSignature?: boolean }
+export interface SyncResult { expense: ExpenseStatus; chain: ProposalState["status"]; paid?: PaymentVerdict; awaitingSignature?: boolean; held?: "team_incomplete" }
 
 /** Reads the proposal from the chain and brings the expense in line with it. Safe to call any time, by anyone. */
 export async function syncProposal(
   deps: { reader: ChainReader; store: ProposalStore; now?: () => Date },
-  i: { treasury: TreasuryRef; expense: ExpenseRec; proposal: ProposalRef; clientSignature?: string },
+  i: { treasury: TreasuryRef; expense: ExpenseRec; proposal: ProposalRef; clientSignature?: string; declared: DeclaredTeam },
 ): Promise<SyncResult> {
   let status = i.expense.status;
   if (status === "pagado" || status === "rechazado" || status === "solicitado") return { expense: status, chain: "activa" };
@@ -133,6 +150,11 @@ export async function syncProposal(
   if (state.status === "rechazada") {
     await advance("rechazado");
     return { expense: status, chain: state.status };
+  }
+  // "Approved" needs the approvals the ORGANIZATION declares, not just the threshold the chain happens to have: a multisig that is
+  // still at threshold 1 can say "approved" with one vote, and that must never move the request toward payment.
+  if ((state.status === "aprobada" || state.status === "ejecutada") && !hasEnoughApprovals(i.declared, { approvals: state.approvals.length, threshold: state.threshold })) {
+    return { expense: status, chain: state.status, held: "team_incomplete" };
   }
   if ((state.status === "aprobada" || state.status === "ejecutada") && status === "propuesto") await advance("aprobado");
   if (state.status === "ejecutada" && status === "aprobado") {

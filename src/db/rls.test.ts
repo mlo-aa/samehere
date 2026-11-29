@@ -64,7 +64,7 @@ beforeAll(async () => {
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
     alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
   `);
-  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
+  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
   await db.query(`select set_config('request.jwt.claim.role', 'service_role', false)`);
   await db.exec(`
     insert into auth.users (id, email) values
@@ -655,8 +655,8 @@ describe("receipts bucket (private, org_id/expense_id/file)", () => {
 });
 
 describe("pending_invites (migrations 0003 + 0004)", () => {
-  const FRANK = "00000000-0000-4000-8000-00000000f001"; // confirmed email, invited as lector
-  const GINA = "00000000-0000-4000-8000-00000000f002";  // email NOT confirmed, invited as solicitante
+  const FRANK = "00000000-0000-4000-8000-0000005a0001"; // confirmed email, invited as lector
+  const GINA = "00000000-0000-4000-8000-0000005a0002";  // email NOT confirmed, invited as solicitante
   const server = { role: "service_role" as const };
   // Only the server writes invitations.
   const serverInvite = (org: string, email: string, role: string, by: string) =>
@@ -753,5 +753,51 @@ describe("pending_invites (migrations 0003 + 0004)", () => {
   });
   it("0004 can be applied twice (idempotent)", async () => {
     await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations/0004_invites_server_only.sql"), "utf8"));
+  });
+});
+
+describe("admins added later by email (0005)", () => {
+  const server = { role: "service_role" as const };
+  const ZED = "00000000-0000-4000-8000-0000007e0001";
+  const insertInvite = (org: string, email: string, by: string) =>
+    db.query(`insert into admin_invites (org_id, email, invited_by) values ('${org}', '${email}', '${by}')`);
+
+  it("organizations declare 2 of 3 by default and only the service role can change it", async () => {
+    const row = (await db.query<{ declared_threshold: number; declared_members: number }>(`select declared_threshold, declared_members from organizations where id = '${ORG_A}'`)).rows[0];
+    expect(row).toEqual({ declared_threshold: 2, declared_members: 3 });
+    await as(as_(U.alice), () => expectDenied(db.query(`update organizations set declared_threshold = 1, declared_members = 1 where id = '${ORG_A}'`)));
+    await as(server, () => db.query(`update organizations set declared_threshold = 2, declared_members = 3 where id = '${ORG_A}'`));
+    await as(server, () => expectDenied(db.query(`update organizations set declared_threshold = 3, declared_members = 2 where id = '${ORG_A}'`)));
+  });
+  it("admin_invites: admins of the org read them, nobody writes from the client, other orgs see nothing", async () => {
+    await as(server, () => insertInvite(ORG_A, "later@x.test", U.alice));
+    expect(await as(as_(U.alice), async () => (await db.query(`select 1 from admin_invites`)).rows.length)).toBe(1);
+    expect(await as(as_(U.dave), async () => (await db.query(`select 1 from admin_invites`)).rows.length)).toBe(0);
+    expect(await as(as_(U.bob), async () => (await db.query(`select 1 from admin_invites`)).rows.length)).toBe(0);
+    await as(as_(U.alice), () => expectDenied(insertInvite(ORG_A, "mine@x.test", U.alice)));
+    await as(as_(U.alice), () => expectDenied(db.query(`delete from admin_invites`)));
+    await as(as_(U.alice), () => expectDenied(db.query(`update admin_invites set wallet = 'w'`)));
+  });
+  it("activate_invited_admin is service-only and needs both a confirmed email and an invitation", async () => {
+    await db.query(`insert into auth.users (id, email) values ('${ZED}', 'later@x.test')`);
+    await as(as_(ZED), () => expectDenied(db.query(`select activate_invited_admin('${ZED}', '${ORG_A}', 'walletZ', 'Zed')`)));
+    // another email, no invitation
+    await as(server, () => expectDenied(db.query(`select activate_invited_admin('${U.eve}', '${ORG_A}', 'walletE', 'Eve')`)));
+    await as(server, () => db.query(`select activate_invited_admin('${ZED}', '${ORG_A}', 'walletZ', 'Zed')`));
+    const m = (await db.query<{ role: string; wallet: string }>(`select role, wallet from members where user_id = '${ZED}' and org_id = '${ORG_A}'`)).rows[0];
+    expect(m).toEqual({ role: "admin", wallet: "walletZ" });
+    // an invitation of org A does not make anyone an admin of org B
+    await as(server, () => expectDenied(db.query(`select activate_invited_admin('${ZED}', '${ORG_B}', 'walletZ', 'Zed')`)));
+  });
+  it("an unconfirmed email cannot be activated", async () => {
+    const U2 = "00000000-0000-4000-8000-0000007e0002";
+    await db.query(`insert into auth.users (id, email, email_confirmed_at) values ('${U2}', 'unc@x.test', null)`);
+    await as(server, () => insertInvite(ORG_A, "unc@x.test", U.alice));
+    await as(server, () => expectDenied(db.query(`select activate_invited_admin('${U2}', '${ORG_A}', 'walletU', 'U')`)));
+  });
+  it("0005 can be applied twice (idempotent)", async () => {
+    const sql = fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations/0005_org_admins_later.sql"), "utf8");
+    await db.exec(sql);
+    await db.exec(sql);
   });
 });

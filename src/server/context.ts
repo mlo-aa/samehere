@@ -1,5 +1,6 @@
 import type { SupabaseClient, User } from "@supabase/supabase-js";
 import type { TreasuryRef } from "@/chain/port";
+import { DEFAULT_TEAM, type DeclaredTeam } from "@/domain/readiness";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { assertOnChainAdmin, type MemberRow } from "./auth";
 import { HttpError, solanaReader } from "./http";
@@ -8,7 +9,12 @@ import type { ExpenseRec, Ledger } from "./proposals";
 export interface OrgRow {
   id: string; name: string; chain: "solana" | "stellar"; multisig_ref: string; treasury_address: string;
   asset: { code: string; id: string; decimals: number }; threshold: number; reserve_units: string;
+  /** The team the organization promises (migration 0005). Absent before that migration: organizations were always 2 of 3. */
+  declared_threshold?: number | null; declared_members?: number | null;
 }
+
+export const declaredTeamOf = (org: Pick<OrgRow, "declared_threshold" | "declared_members">): DeclaredTeam =>
+  ({ threshold: org.declared_threshold ?? DEFAULT_TEAM.threshold, members: org.declared_members ?? DEFAULT_TEAM.members });
 export interface OrgContext { supabase: SupabaseClient; user: User; org: OrgRow; member: MemberRow & { id: string } }
 
 export const treasuryOf = (org: OrgRow): TreasuryRef => ({
