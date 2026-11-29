@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { decide, hasAuthCookie } from "./routing";
+import { decide, movedTo, hasAuthCookie } from "./routing";
 
 describe("proxy routing", () => {
   it("signed-out visitors get the static landing in their language, with no redirect", () => {
@@ -27,5 +27,12 @@ describe("proxy routing", () => {
       expect(decide({ pathname: "/l/es", signedIn, locale: "en" })).toEqual({ kind: "next" });
       expect(decide({ pathname: "/l/en", signedIn, locale: "es" })).toEqual({ kind: "next" });
     }
+  });
+  it("the old /orgs/admin-invite URL is redirected to /app/admin-invite (it must not fall through to /orgs/[id])", () => {
+    expect(movedTo("/orgs/admin-invite")).toBe("/app/admin-invite");
+    expect(movedTo("/orgs/admin-invite/")).toBe("/app/admin-invite");
+    expect(movedTo("/orgs/admin-invite-x")).toBeNull();
+    expect(movedTo("/orgs/123")).toBeNull();
+    expect(movedTo("/app/admin-invite")).toBeNull();
   });
 });

@@ -50,7 +50,7 @@ export const es: Record<string, string> = {
   "Remove": "Quitar",
   "Add to the shared account": "Agregar a la cuenta compartida",
   "The wallet service is not answering right now. Wallets will show up when it is back.": "El servicio de wallets no responde en este momento. Las wallets aparecerán cuando vuelva.",
-  "Email wallets are not set up on this server, so people cannot join by email yet. Phantom still works: use “Join as admin”.": "Las wallets por correo no están configuradas en este servidor, así que todavía no se puede sumar gente por correo. Phantom sigue funcionando: usar “Unirse como admin”.",
+  "Email wallets are not set up on this server, so people cannot join by email yet. Phantom still works: use “Join as admin”.": "Las wallets por correo no están configuradas en este servidor, así que todavía no se puede sumar gente por correo. Phantom sigue funcionando: usar “Unirse como administrador”.",
   "Set approvals to {n}": "Fijar las aprobaciones en {n}",
   "Every admin is on the shared account, but it still asks for {have} approvals. One signature sets it to {need}.": "Todos los admins están en la cuenta compartida, pero todavía pide {have} aprobaciones. Con una firma pasa a {need}.",
   "The team is complete. Payments are on.": "El equipo está completo. Los pagos están activos.",
