@@ -18,38 +18,42 @@ const v = (o: Record<string, string | number>) => o as unknown as React.CSSPrope
 // ---------------------------------------------------------------- hero
 
 function HeroCards() {
+  // Mobile: narrower cards, and the side cards keep their text away from the edge the centre card overlaps, so every visible
+  // line is complete (the 3D overlap stays). Labels are small and short; "2 of 3" never splits.
   const card = "rounded-2xl bg-off p-3 text-ink shadow-[0_30px_60px_-20px_rgb(10_47_92/0.55)] md:rounded-3xl md:p-4";
+  const label = "label !text-[10px] !leading-3 md:!text-xs md:!leading-4";
   return (
     <div className="stage-wrap" aria-hidden="true">
       <div className="stage">
         <div className="hcard hidden md:block" style={v({ "--x": -2, "--ax": 2, "--y": "46px" })}>
           <div className={`${card} floaty`} style={v({ animationDelay: "-2s" })}>
-            <div className="label">Public report</div>
+            <div className={label}>Public report</div>
             <div className="mt-2 flex h-14 items-end gap-1.5">{[40, 65, 30, 80, 55].map((h, i) => <span key={i} className="flex-1 rounded-t bg-ocean-400/80" style={{ height: `${h}%` }} />)}</div>
             <div className="mt-2 text-xs text-ink-500">Totals and hashes. No names.</div>
           </div>
         </div>
         <div className="hcard" style={v({ "--x": -1, "--ax": 1, "--y": "18px" })}>
-          <div className={`${card} floaty`} style={v({ animationDelay: "-4s" })}>
-            <div className="label">Receipt</div>
-            <div className="mt-1 text-[13px] font-semibold leading-tight tracking-tight md:text-base">Venue for the community event</div>
-            <div className="tabular mt-1 text-lg font-semibold tracking-tight md:text-2xl">1,000 USDC</div>
-            <div className="mt-1 break-all font-mono text-[10px] text-ink-500">SHA-256 a4f1…9c2e</div>
+          <div className={`${card} floaty pr-11 md:pr-4`} style={v({ animationDelay: "-4s" })}>
+            <div className={label}>Receipt</div>
+            <div className="mt-1 text-xs font-semibold leading-tight tracking-tight md:text-base">Venue for the community event</div>
+            <div className="tabular mt-1 whitespace-nowrap text-sm font-semibold tracking-tight md:text-2xl">1,000 USDC</div>
+            <div className="mt-1 whitespace-nowrap font-mono text-[9px] text-ink-500 md:text-[10px]">SHA-256 a4f1…9c2e</div>
           </div>
         </div>
         <div className="hcard" style={v({ "--x": 0, "--ax": 0, "--y": "0px" })}>
           <div className="floaty rounded-2xl bg-off p-3 text-ink shadow-[0_40px_80px_-20px_rgb(10_47_92/0.7)] md:rounded-3xl md:p-5">
-            <div className="label">Proposal · 2 of 3</div>
-            <div className="my-2 flex gap-1.5 md:my-3"><Shape width={34} fill="var(--color-ink)" /><Shape width={34} fill="var(--color-ink)" /><Shape width={34} stroke="var(--color-ink)" /></div>
+            <div className={label}>Proposal</div>
+            <div className="tabular mt-0.5 whitespace-nowrap text-sm font-semibold md:text-lg">2&nbsp;of&nbsp;3</div>
+            <div className="my-2 flex gap-1 md:my-3 md:gap-1.5"><Shape width={26} fill="var(--color-ink)" /><Shape width={26} fill="var(--color-ink)" /><Shape width={26} stroke="var(--color-ink)" /></div>
             <div className="rounded-full bg-ink px-3 py-1.5 text-center text-xs font-medium text-white md:text-sm">Execute</div>
           </div>
         </div>
         <div className="hcard" style={v({ "--x": 1, "--ax": 1, "--y": "22px" })}>
-          <div className={`${card} floaty`} style={v({ animationDelay: "-1s" })}>
-            <div className="label">Fund · Community event</div>
-            <div className="tabular mt-1 text-lg font-semibold tracking-tight md:text-2xl">2,000 free</div>
+          <div className={`${card} floaty pl-11 md:pl-4`} style={v({ animationDelay: "-1s" })}>
+            <div className={label}>Fund</div>
+            <div className="tabular mt-1 whitespace-nowrap text-sm font-semibold tracking-tight md:text-2xl">2,000 free</div>
             <div className="mt-2 h-2 overflow-hidden rounded-full bg-sky-100"><div className="h-full w-2/3 rounded-full bg-ocean" /></div>
-            <div className="mt-2 text-xs text-ink-500">of 3,000 USDC</div>
+            <div className="mt-2 whitespace-nowrap text-[11px] text-ink-500 md:text-xs">of 3,000 USDC</div>
           </div>
         </div>
         <div className="hcard hidden md:block" style={v({ "--x": 2, "--ax": 2, "--y": "50px" })}>

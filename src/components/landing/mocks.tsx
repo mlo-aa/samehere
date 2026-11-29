@@ -25,8 +25,8 @@ export function ReceiptMock() {
   );
   return (
     <div className={`${card} flex flex-col gap-3`}>
-      <div className="flex items-center justify-between"><div className="label">New spending request</div><span className="pop rounded-full bg-lime px-3 py-1 text-xs font-medium" style={{ "--d": "1900ms" } as React.CSSProperties}>Suggested by AI · 96%</span></div>
-      <div className="flex items-center gap-3 rounded-2xl border border-dashed border-stone bg-sky-100 px-4 py-3 text-sm"><Shape width={28} fill="var(--color-ocean)" /><span>venue-receipt.pdf</span><span className="ml-auto font-mono text-xs text-ink-500">SHA-256 a4f1…9c2e</span></div>
+      <div className="flex flex-col items-start gap-2 sm:flex-row sm:items-center sm:justify-between"><div className="label">New spending request</div><span className="pop whitespace-nowrap rounded-full bg-lime px-3 py-1 text-xs font-medium" style={{ "--d": "1900ms" } as React.CSSProperties}>Suggested by AI · 96%</span></div>
+      <div className="flex flex-wrap items-center gap-x-3 gap-y-1 rounded-2xl border border-dashed border-stone bg-sky-100 px-4 py-3 text-sm"><Shape width={28} fill="var(--color-ocean)" /><span className="whitespace-nowrap">venue-receipt.pdf</span><span className="whitespace-nowrap font-mono text-xs text-ink-500 sm:ml-auto">SHA-256 a4f1…9c2e</span></div>
       <div>
         {row("Provider", "Venue Demo SA", 300)}
         {row("Amount", "1,000 USDC", 700)}
@@ -42,7 +42,7 @@ export function PayMock() {
   const d = (ms: number) => ({ "--d": `${ms}ms` }) as React.CSSProperties;
   return (
     <div className={`${card} flex flex-col gap-3`}>
-      <div className="flex items-center justify-between"><div className="label">Proposal · 2 of 3</div><span className="tabular font-semibold">1,000 USDC (devnet)</span></div>
+      <div className="flex flex-col items-start gap-1 sm:flex-row sm:items-center sm:justify-between"><div className="label whitespace-nowrap">Proposal · 2&nbsp;of&nbsp;3</div><span className="tabular font-semibold">1,000 USDC (devnet)</span></div>
       <div className="flex gap-2" role="img" aria-label="2 of 3 approvals, executed">
         {[0, 1, 2].map((i) => <span key={i} className="shape-fill" style={d(200 + i * 450)}><Shape width={44} fill={i === 2 ? "var(--color-lime)" : "var(--color-ink)"} /></span>)}
       </div>
@@ -50,8 +50,8 @@ export function PayMock() {
         <span className="pop rounded-full bg-sky-100 px-3 py-1" style={d(300)}>Admin A approved</span>
         <span className="pop rounded-full bg-sky-100 px-3 py-1" style={d(750)}>Admin B approved</span>
       </div>
-      <div className="pop flex items-center justify-between rounded-2xl bg-ink px-4 py-3 text-white" style={d(1500)}>
-        <span className="inline-flex items-center gap-2 text-sm font-medium"><Shape width={18} fill="#fff" />Paid · verified on-chain</span>
+      <div className="pop flex flex-col items-start gap-1 rounded-2xl bg-ink px-4 py-3 text-white sm:flex-row sm:items-center sm:justify-between" style={d(1500)}>
+        <span className="inline-flex items-center gap-2 whitespace-nowrap text-sm font-medium"><Shape width={18} fill="#fff" />Paid · verified on-chain</span>
         <span className="font-mono text-xs text-white/70">Tx 5Ax1…7xsz</span>
       </div>
       <div className="sr-only"><ApprovalStepper total={3} approved={2} executed /></div>

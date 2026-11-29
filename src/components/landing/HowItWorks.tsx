@@ -28,7 +28,7 @@ export default function HowItWorks() {
 
   const Active = STEPS[active].Mock;
   return (
-    <section id="how" aria-labelledby="how-title" className="relative isolate mx-3 overflow-clip rounded-[2rem] text-white sm:mx-6">
+    <section id="how" aria-labelledby="how-title" className="relative isolate mx-3 overflow-clip rounded-[2rem] text-white [clip-path:inset(0_round_2rem)] sm:mx-6">
       <Image src="/images/sky-2.jpg" alt="" fill sizes="100vw" quality={60} className="-z-20 object-cover" />
       <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-b from-ocean-900/90 via-ocean-900/80 to-ocean-900/90" />
       <div className="mx-auto w-full max-w-5xl px-6 py-20 sm:py-28">
@@ -36,8 +36,8 @@ export default function HowItWorks() {
         <Reveal delay={80}><h2 id="how-title" className="mt-3 max-w-xl text-4xl sm:text-5xl">From a receipt to a verified payment in three steps.</h2></Reveal>
         <div className="mt-14 grid gap-10 lg:grid-cols-[1fr_1fr] lg:gap-16">
           <div>
-          <div className="sticky top-3 z-20 mb-8 rounded-2xl border border-white/15 bg-ocean-900 px-3 py-3 text-white lg:hidden"><FlowDiagram active={active} /></div>
-          <ol className="flex flex-col gap-10 lg:gap-0">
+          <div className="sticky top-2 z-20 mb-6 rounded-2xl border border-white/15 bg-ocean-900 px-4 py-2.5 text-white lg:hidden"><FlowDiagram active={active} compact /></div>
+          <ol className="flex flex-col gap-10 pb-16 lg:gap-0 lg:pb-0">
             {STEPS.map((s, i) => (
               <li key={s.n} ref={(el) => { refs.current[i] = el; }} data-step={i} className="flex flex-col gap-5 lg:min-h-[70vh] lg:justify-center">
                 <div>

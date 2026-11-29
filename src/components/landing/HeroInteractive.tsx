@@ -42,7 +42,7 @@ export default function HeroInteractive({ children, className = "" }: { children
       const tx = clamp(t.ptr.x + t.drag.x + t.gyro.x, -1, 1), ty = clamp(t.ptr.y + t.drag.y + t.gyro.y, -1, 1);
       t.cx += (tx - t.cx) * 0.085; t.cy += (ty - t.cy) * 0.085;
       t.clx += (t.lx - t.clx) * 0.22; t.cly += (t.ly - t.cly) * 0.22; t.clo += (t.lo - t.clo) * 0.1;
-      el.style.setProperty("--ry", `${(t.cx * 12).toFixed(2)}deg`);
+      el.style.setProperty("--ry", `${(t.cx * (window.innerWidth < 768 ? 8 : 12)).toFixed(2)}deg`); // narrower swing on phones so the overlapped cards stay readable
       el.style.setProperty("--rx", `${(5 - t.cy * 7 + t.scroll * 9).toFixed(2)}deg`);
       el.style.setProperty("--sy", `${(-t.scroll * 70).toFixed(1)}px`);
       el.style.setProperty("--lx", `${t.clx.toFixed(1)}%`);
