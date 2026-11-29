@@ -19,20 +19,20 @@ const GLYPH: Record<ExpenseStatus, string> = {
 };
 
 /** A request's state, with the shape as its glyph. "Paid" is only ever shown for a request the server verified on-chain. */
-export function StatusChip({ status }: { status: ExpenseStatus }) {
+export function StatusChip({ status, label }: { status: ExpenseStatus; label?: string }) {
   return (
     <span className={`inline-flex items-center gap-2 rounded-full px-3 py-1 text-xs font-medium ${STATUS_STYLE[status]}`}>
       <Shape fill={GLYPH[status]} width={16} />
-      {STATUS_LABEL[status]}
+      {label ?? STATUS_LABEL[status]}
     </span>
   );
 }
 
 /** Approvals as shapes: filled = approved, outline = pending, lime = executed. */
-export function ApprovalStepper({ total, approved, executed = false }: { total: number; approved: number; executed?: boolean }) {
+export function ApprovalStepper({ total, approved, executed = false, label }: { total: number; approved: number; executed?: boolean; label?: string }) {
   const n = Math.max(1, Math.min(total, 9));
   return (
-    <div className="flex items-center gap-2" role="img" aria-label={`${approved} of ${total} approvals${executed ? ", executed" : ""}`}>
+    <div className="flex items-center gap-2" role="img" aria-label={label ?? `${approved} of ${total} approvals${executed ? ", executed" : ""}`}>
       {Array.from({ length: n }, (_, i) => {
         const done = i < approved;
         return done ? <Shape key={i} width={36} fill={executed ? "var(--color-lime)" : "var(--color-ink)"} /> : <Shape key={i} width={36} stroke="var(--color-ink)" />;

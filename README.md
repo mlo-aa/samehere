@@ -44,6 +44,7 @@ Las capturas son de la landing. Las pantallas de la app (organización, fondos, 
 - **Pagos en USDC (devnet)**: propuesta, aprobaciones y ejecución firmadas en Phantom, y verificación en la cadena antes de marcar "Paid".
 - **Reporte del fondo** interno y **página pública de solo lectura** (`/r/<fondo>`), con totales, categorías, enlaces a las transacciones y huellas de recibos. Nunca muestra archivos, nombres, conceptos ni wallets de personas.
 - **Landing** y **UI** responsive, accesible, con `prefers-reduced-motion` respetado.
+- **Panel y idiomas:** `/app` lista las organizaciones y dentro de cada una hay un resumen a pantalla completa; recorrido inicial opcional; interfaz y landing en inglés y español (selector EN/ES, cookie `samehere-lang`).
 
 ## Arquitectura
 

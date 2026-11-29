@@ -13,9 +13,12 @@ const report: PublicReport = {
 const html = (ai: boolean) => renderToStaticMarkup(<ReportView report={report} summary={{ text: "The fund received 50 USDC and paid 5 USDC.", ai }} />);
 
 describe("ReportView", () => {
-  it("shows 'Resumen generado con IA' only when the summary really came from an AI", () => {
-    expect(html(true)).toContain("Resumen generado con IA");
-    expect(html(false)).not.toContain("Resumen generado con IA");
+  it("shows the AI label only when the summary really came from an AI (in English and in Spanish)", () => {
+    expect(html(true)).toContain("AI-generated summary");
+    expect(html(false)).not.toContain("AI-generated summary");
+    const es = (ai: boolean) => renderToStaticMarkup(<ReportView report={report} summary={{ text: "x", ai }} locale="es" />);
+    expect(es(true)).toContain("Resumen generado con IA");
+    expect(es(false)).not.toContain("Resumen generado con IA");
   });
   it("shows the figures with the asset as 'USDC (devnet)', the explorer links and the receipt hash", () => {
     const h = html(false);

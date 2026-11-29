@@ -1,5 +1,6 @@
 "use client";
 
+import { useT } from "@/i18n/client";
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react";
 
 // The hero reacts to the pointer: mouse position, finger drag, the phone's tilt (DeviceOrientation, with permission on iOS) and the
@@ -12,6 +13,7 @@ type OrientationCtor = typeof DeviceOrientationEvent & { requestPermission?: () 
 const clamp = (v: number, a: number, b: number) => Math.min(b, Math.max(a, v));
 
 export default function HeroInteractive({ children, className = "" }: { children: ReactNode; className?: string }) {
+  const t = useT();
   const root = useRef<HTMLElement>(null);
   const [ripples, setRipples] = useState<Ripple[]>([]);
   const s = useRef({
@@ -114,7 +116,7 @@ export default function HeroInteractive({ children, className = "" }: { children
         {ripples.map((r) => <span key={r.id} className="ripple" style={{ left: r.x, top: r.y }} onAnimationEnd={() => setRipples((all) => all.filter((x) => x.id !== r.id))} />)}
       </div>
       <button type="button" onClick={enableMotion} className="motion-btn absolute bottom-3 left-1/2 z-10 -translate-x-1/2 rounded-full px-3 py-1.5 text-xs text-white/85 underline underline-offset-4">
-        Tilt with your phone
+        {t("Tilt with your phone")}
       </button>
     </section>
   );

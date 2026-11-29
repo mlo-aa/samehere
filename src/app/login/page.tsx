@@ -3,10 +3,11 @@
 import { Suspense, useState } from "react";
 import Image from "next/image";
 import { useToast } from "@/components/ui/Toaster";
+import { useT } from "@/i18n/client";
 import { Shape } from "@/components/BrandShapes";
 import { useSearchParams } from "next/navigation";
 import { BRAND } from "@/config/brand";
-import { AUTH_LINK_ERROR, friendlyAuthError, MIN_PASSWORD, safeNext, validateCredentials } from "@/lib/authForm";
+import { authLinkError, friendlyAuthError, MIN_PASSWORD, safeNext, validateCredentials } from "@/lib/authForm";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 
@@ -27,14 +28,15 @@ function LoginForm() {
   const configured = getSupabaseEnv() !== null;
   const [showPw, setShowPw] = useState(false);
   const toast = useToast();
-  const nextPath = () => safeNext(new URLSearchParams(window.location.search).get("next"), window.location.origin);
+  const t = useT();
+  const nextPath = () => safeNext(new URLSearchParams(window.location.search).get("next") ?? "/app", window.location.origin);
   // /auth/callback sends people back here with ?error=auth when the link is expired, used already or opened in another browser.
-  const linkError = useSearchParams().get("error") === "auth" ? AUTH_LINK_ERROR : "";
+  const linkError = useSearchParams().get("error") === "auth" ? authLinkError(t) : "";
 
   async function submitPassword(e: React.FormEvent) {
     e.preventDefault();
     setError(""); setNotice("");
-    const invalid = validateCredentials(email, password);
+    const invalid = validateCredentials(email, password, t);
     if (invalid) { setError(invalid); return; }
     setBusy(true);
     try {
@@ -42,7 +44,7 @@ function LoginForm() {
       if (mode === "signup") {
         const { data, error: err } = await auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: `${window.location.origin}/auth/callback` } });
         if (err) throw err;
-        if (!data.session) { setNotice("Account created. Check your inbox to confirm your email, then sign in."); return; }
+        if (!data.session) { setNotice(t("Account created. Check your inbox to confirm your email, then sign in.")); return; }
       } else {
         const { error: err } = await auth.signInWithPassword({ email: email.trim(), password });
         if (err) throw err;
@@ -50,7 +52,7 @@ function LoginForm() {
       window.location.assign(nextPath()); // full load so the server sees the new session cookie
     } catch (err) {
       const a = err as { message?: string; code?: string };
-      setError(friendlyAuthError(a.message ?? "", a.code));
+      setError(friendlyAuthError(a.message ?? "", a.code, t));
     } finally {
       setBusy(false);
     }
@@ -59,7 +61,7 @@ function LoginForm() {
   async function sendLink(e: React.FormEvent) {
     e.preventDefault();
     setError("");
-    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError("Enter a valid email address."); return; }
+    if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError(t("Enter a valid email address.")); return; }
     setBusy(true);
     try {
       const { error: err } = await createSupabaseBrowser().auth.signInWithOtp({
@@ -68,10 +70,10 @@ function LoginForm() {
       });
       if (err) throw err;
       setLink("sent");
-      toast.success("Sign-in link sent. Check your inbox.");
+      toast.success(t("Sign-in link sent. Check your inbox."));
     } catch (err) {
       const a = err as { message?: string; code?: string };
-      setError(friendlyAuthError(a.message ?? "", a.code));
+      setError(friendlyAuthError(a.message ?? "", a.code, t));
     } finally {
       setBusy(false);
     }
@@ -82,39 +84,39 @@ function LoginForm() {
       <div className="flex flex-col justify-center gap-5">
         <div className="card card-pad flex flex-col gap-5 shadow-[var(--shadow-lift)]">
           <div>
-            <div className="label">{mode === "signin" ? "Welcome back" : "Get started"}</div>
-            <h1 className="mt-2 text-[clamp(1.9rem,5vw,2.5rem)]">{mode === "signin" ? `Sign in to ${BRAND.name}` : `Create your ${BRAND.name} account`}</h1>
+            <div className="label">{mode === "signin" ? t("Welcome back") : t("Get started")}</div>
+            <h1 className="mt-2 text-[clamp(1.9rem,5vw,2.5rem)]">{mode === "signin" ? t("Sign in to {name}", { name: BRAND.name }) : t("Create your {name} account", { name: BRAND.name })}</h1>
           </div>
-          {!configured && <p className="notice notice-warn">Supabase is not configured in this environment.</p>}
+          {!configured && <p className="notice notice-warn">{t("Supabase is not configured in this environment.")}</p>}
 
-          <div role="group" aria-label="Sign in or create an account" className="grid grid-cols-2 gap-1 rounded-full border border-stone bg-off p-1 text-sm font-medium">
+          <div role="group" aria-label={t("Sign in or create an account")} className="grid grid-cols-2 gap-1 rounded-full border border-stone bg-off p-1 text-sm font-medium">
             {(["signin", "signup"] as const).map((m) => (
               <button key={m} type="button" aria-pressed={mode === m} onClick={() => { setMode(m); setError(""); setNotice(""); }}
                 className={`rounded-full px-4 py-2 transition-all duration-200 ${mode === m ? "bg-ink text-white shadow" : "text-ink-500 hover:text-ink"}`}>
-                {m === "signin" ? "Sign in" : "Create account"}
+                {m === "signin" ? t("Sign in") : t("Create account")}
               </button>
             ))}
           </div>
 
           <form onSubmit={submitPassword} className="flex flex-col gap-3" noValidate>
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="login-email" className="label">Email</label>
-              <input id="login-email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder="you@community.org" className="input" />
+              <label htmlFor="login-email" className="label">{t("Email")}</label>
+              <input id="login-email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t("you@community.org")} className="input" />
             </div>
             <div className="flex flex-col gap-1.5">
-              <label htmlFor="login-password" className="label">Password</label>
+              <label htmlFor="login-password" className="label">{t("Password")}</label>
               <div className="relative">
                 <input
                   id="login-password" type={showPw ? "text" : "password"} required minLength={MIN_PASSWORD} value={password} onChange={(e) => setPassword(e.target.value)}
-                  autoComplete={mode === "signin" ? "current-password" : "new-password"} placeholder={mode === "signup" ? `At least ${MIN_PASSWORD} characters` : "Your password"} className="input pr-20"
+                  autoComplete={mode === "signin" ? "current-password" : "new-password"} placeholder={mode === "signup" ? t("At least {n} characters", { n: MIN_PASSWORD }) : t("Your password")} className="input pr-20"
                 />
                 {/* Outside the <label>, with a fixed accessible name; the state is announced through aria-pressed. */}
-                <button type="button" onClick={() => setShowPw((v) => !v)} aria-label="Show password" aria-pressed={showPw}
-                  className={`absolute right-2 top-1/2 -translate-y-1/2 rounded-full px-3 py-1 text-xs font-medium transition-colors ${showPw ? "bg-ink text-white" : "text-ink-500 hover:text-ink"}`}>Show</button>
+                <button type="button" onClick={() => setShowPw((v) => !v)} aria-label={t("Show password")} aria-pressed={showPw}
+                  className={`absolute right-2 top-1/2 -translate-y-1/2 rounded-full px-3 py-1 text-xs font-medium transition-colors ${showPw ? "bg-ink text-white" : "text-ink-500 hover:text-ink"}`}>{t("Show")}</button>
               </div>
             </div>
             <button disabled={!configured || busy} aria-busy={busy} className="btn btn-primary mt-1">
-              {busy ? "Working..." : mode === "signin" ? "Sign in" : "Create account"}
+              {busy ? t("Working...") : mode === "signin" ? t("Sign in") : t("Create account")}
             </button>
             {(error || linkError) && <p role="alert" className="notice notice-danger">{error || linkError}</p>}
             {notice && <p role="status" className="notice">{notice}</p>}
@@ -122,13 +124,13 @@ function LoginForm() {
 
           <div className="border-t border-stone pt-4">
             {link === "sent" ? (
-              <p className="notice">Check your inbox. The link signs you in on this device.</p>
+              <p className="notice">{t("Check your inbox. The link signs you in on this device.")}</p>
             ) : link === "closed" ? (
-              <button type="button" className="link text-sm" onClick={() => setLink("open")}>Prefer no password? Email me a sign-in link</button>
+              <button type="button" className="link text-sm" onClick={() => setLink("open")}>{t("Prefer no password? Email me a sign-in link")}</button>
             ) : (
               <form onSubmit={sendLink} className="flex flex-col gap-2">
-                <p className="hint">We email a link to the address above. No password needed.</p>
-                <button disabled={!configured || busy} aria-busy={busy} className="btn btn-outline">{busy ? "Sending..." : "Email me a link"}</button>
+                <p className="hint">{t("We email a link to the address above. No password needed.")}</p>
+                <button disabled={!configured || busy} aria-busy={busy} className="btn btn-outline">{busy ? t("Sending...") : t("Email me a link")}</button>
               </form>
             )}
           </div>
@@ -139,12 +141,12 @@ function LoginForm() {
         <Image src="/images/sky-3.jpg" alt="" fill sizes="(min-width: 1024px) 45vw, 0px" quality={65} className="object-cover" />
         <div className="absolute inset-0 bg-gradient-to-b from-ocean-900/70 via-ocean-700/30 to-ocean-900/60" />
         <div className="relative flex h-full flex-col justify-between p-8">
-          <p className="text-[clamp(1.8rem,3vw,2.6rem)] font-semibold leading-[1.05] tracking-[-0.04em] [font-family:var(--font-inter-tight)]">Shared money.<br />Shared decisions.</p>
+          <p className="text-[clamp(1.8rem,3vw,2.6rem)] font-semibold leading-[1.05] tracking-[-0.04em] [font-family:var(--font-inter-tight)]">{t("Shared money.")}<br />{t("Shared decisions.")}</p>
           <div className="flex flex-col gap-3">
             <div className="rounded-3xl bg-off p-4 text-ink shadow-2xl">
-              <div className="label">Proposal · 2&nbsp;of&nbsp;3</div>
+              <div className="label">{t("Proposal · 2 of 3")}</div>
               <div className="my-3 flex gap-1.5"><Shape width={34} fill="var(--color-ink)" /><Shape width={34} fill="var(--color-ink)" /><Shape width={34} stroke="var(--color-ink)" /></div>
-              <div className="text-sm text-ink-500">Two admins approve. The payment is checked on-chain.</div>
+              <div className="text-sm text-ink-500">{t("Two admins approve. The payment is checked on-chain.")}</div>
             </div>
           </div>
         </div>

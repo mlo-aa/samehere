@@ -1,88 +1,83 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
-import Link from "next/link";
-import { FaintShape } from "@/components/BrandShapes";
+import type { ProposalState } from "@/chain/port";
 import { PageSkeleton } from "@/components/ui/Skeleton";
-import { getChainReader } from "@/chain/registry";
-import { createSupabaseServer } from "@/lib/supabase/server";
-import { SOLANA_RPC_URL } from "@/lib/supabase/env";
+import { OPEN_STATUSES, type ExpenseStatus } from "@/domain/expense";
+import { formatUnits } from "@/domain/money";
+import { countByStatus, EVENT_LABEL, orgTotals } from "@/domain/overview";
+import { getLocale, getT } from "@/i18n/server";
+import { formatUtc } from "@/lib/format";
+import OverviewView from "./OverviewView";
+import { getOrgContext, treasuryOf } from "@/server/context";
+import { HttpError, solanaReader } from "@/server/http";
 
 export default function OrgPage(props: PageProps<"/orgs/[id]">) {
-  return (
-    <Suspense fallback={<PageSkeleton />}>
-      <OrgContent params={props.params} />
-    </Suspense>
-  );
+  return <Suspense fallback={<PageSkeleton />}><OrgContent params={props.params} /></Suspense>;
 }
 
 async function OrgContent({ params }: { params: PageProps<"/orgs/[id]">["params"] }) {
   const { id } = await params;
-  const supabase = await createSupabaseServer();
-  if (!supabase) notFound();
-  const user = (await supabase.auth.getUser()).data.user;
-  if (!user) notFound();
+  const t = await getT();
+  const locale = await getLocale();
+  let ctx;
+  try { ctx = await getOrgContext(id); } catch (e) { if (e instanceof HttpError) notFound(); throw e; }
+  const { supabase, org, member } = ctx;
+  const isAdmin = member.role === "admin";
+  const seesAll = isAdmin || member.role === "lector"; // a requester only sees their own requests (RLS), so no balances for them
 
-  // RLS: this returns nothing unless the signed-in user is a member of the organization.
-  const { data: org } = await supabase.from("organizations").select("*").eq("id", id).maybeSingle();
-  if (!org) notFound();
-  const { data: members } = await supabase.from("members").select("id, user_id, display_name, role, wallet").eq("org_id", id);
+  const [{ data: members }, { data: funds }, { data: incomes }, { data: expenses }, { data: events }] = await Promise.all([
+    supabase.from("members").select("user_id, display_name, wallet").eq("org_id", id),
+    supabase.from("funds").select("id").eq("org_id", id),
+    supabase.from("incomes").select("fund_id, amount_units").eq("org_id", id),
+    supabase.from("expenses").select("id, fund_id, concept, amount_units, status, created_at").eq("org_id", id).order("created_at", { ascending: false }).limit(500),
+    supabase.from("events").select("id, type, created_at").eq("org_id", id).order("created_at", { ascending: false }).limit(8),
+  ]);
 
-  const reader = getChainReader("solana", { solana: { rpcUrl: SOLANA_RPC_URL, cluster: "devnet" } });
+  const money = (u: bigint | string) => `${formatUnits(u, org.asset.decimals)} ${org.asset.code} (devnet)`;
+  const rows = (expenses ?? []).map((e) => ({ ...e, status: e.status as ExpenseStatus }));
+  const totals = orgTotals((incomes ?? []).map((i) => ({ fundId: i.fund_id, amountUnits: i.amount_units })), rows.map((e) => ({ fundId: e.fund_id, status: e.status, amountUnits: e.amount_units })), (funds ?? []).map((f) => f.id));
+  const counts = countByStatus(rows);
+
+  // Read from the chain (read only): who the signers are and which open proposals still wait for THIS admin's vote.
+  const reader = solanaReader();
   let chain: Awaited<ReturnType<typeof reader.getTreasuryConfig>> | null = null;
-  try {
-    chain = await reader.getTreasuryConfig(org.multisig_ref);
-  } catch {
-    chain = null;
-  }
-  const me = (members ?? []).find((m) => m.user_id === user.id);
-  const verifiedAdmin = !!(chain && me?.role === "admin" && me.wallet && chain.members.includes(me.wallet));
-  const known = new Map((members ?? []).filter((m) => m.wallet).map((m) => [m.wallet as string, m.display_name]));
+  try { chain = await reader.getTreasuryConfig(org.multisig_ref); } catch { chain = null; }
+  const mine = (members ?? []).find((m) => m.user_id === ctx.user.id);
+  const verifiedAdmin = !!(chain && isAdmin && mine?.wallet && chain.members.includes(mine.wallet));
+  const proposed = rows.filter((e) => e.status === "propuesto").slice(0, 8);
+  let waitingOnMe: string[] | null = null; // expense ids; null = could not be checked
+  if (verifiedAdmin && proposed.length > 0) {
+    const { data: props } = await supabase.from("proposals").select("expense_id, chain_ref").in("expense_id", proposed.map((e) => e.id));
+    const treasury = treasuryOf(org);
+    const states = await Promise.allSettled((props ?? []).map(async (p) => ({ expense: p.expense_id as string, state: await reader.getProposalState(treasury, { chainRef: p.chain_ref }) as ProposalState })));
+    waitingOnMe = states.flatMap((r) => (r.status === "fulfilled" && r.value.state.status === "activa" && !r.value.state.approvals.includes(mine!.wallet!) && !r.value.state.rejections.includes(mine!.wallet!) ? [r.value.expense] : []));
+    if (states.some((r) => r.status === "rejected")) waitingOnMe = waitingOnMe.length > 0 ? waitingOnMe : null;
+  } else if (verifiedAdmin) waitingOnMe = [];
 
+  const toReview = rows.filter((e) => e.status === "solicitado");
+  const ready = rows.filter((e) => e.status === "aprobado");
+  const byId = new Map(rows.map((e) => [e.id, e]));
+  const attention: { key: string; to: string; title: string; meta: string; cta: string; status: ExpenseStatus }[] = [
+    ...(waitingOnMe ?? []).flatMap((eid) => { const e = byId.get(eid); return e ? [{ key: `v${eid}`, to: `/orgs/${id}/expenses/${eid}`, title: e.concept, meta: money(e.amount_units), cta: t("Approve"), status: e.status }] : []; }),
+    ...(isAdmin ? ready.map((e) => ({ key: `x${e.id}`, to: `/orgs/${id}/expenses/${e.id}`, title: e.concept, meta: money(e.amount_units), cta: t("Execute"), status: e.status })) : []),
+    ...(isAdmin ? toReview.slice(0, 6).map((e) => ({ key: `r${e.id}`, to: `/orgs/${id}/expenses/${e.id}`, title: e.concept, meta: money(e.amount_units), cta: t("Review"), status: e.status })) : []),
+    ...(!seesAll ? rows.filter((e) => (OPEN_STATUSES as readonly string[]).includes(e.status)).slice(0, 6).map((e) => ({ key: `m${e.id}`, to: `/orgs/${id}/expenses/${e.id}`, title: e.concept, meta: money(e.amount_units), cta: t("Open"), status: e.status })) : []),
+  ];
+  const statusLabel: Record<ExpenseStatus, string> = { solicitado: t("Requested"), propuesto: t("Awaiting approvals"), aprobado: t("Approved · ready to pay"), pagado: t("Paid · verified on-chain"), rechazado: t("Rejected") };
+  const reader2 = solanaReader();
   return (
-    <div className="page stagger">
-      <Link href="/" className="back-link">Dashboard</Link>
-      <div className="card card-hero relative overflow-hidden p-6 sm:p-8">
-        <FaintShape className="-right-20 -top-8 !opacity-[0.12]" />
-        <div className="relative flex flex-col gap-2">
-          <div className="label">Solana devnet · {org.asset.code} (devnet)</div>
-          <h1 className="page-title">{org.name}</h1>
-          <div className="mt-2 flex flex-wrap gap-2 text-sm">
-            <span className="chip">Approvals needed: <b className="tabular">{chain ? `${chain.threshold} of ${chain.members.length}` : "unavailable"}</b></span>
-            <span className="chip">Your role: {me?.role ?? "none"}</span>
-          </div>
-        </div>
-      </div>
-
-      <div className="grid gap-3 sm:grid-cols-2">
-        <Link href={`/orgs/${id}/incomes`} className="card card-link card-pad"><div className="label">Money in</div><div className="mt-1 text-xl font-semibold tracking-tight">Incomes and funds</div><p className="hint mt-1">Assign deposits to funds and see what is free.</p></Link>
-        <Link href={`/orgs/${id}/expenses`} className="card card-link card-pad"><div className="label">Money out</div><div className="mt-1 text-xl font-semibold tracking-tight">Spending requests</div><p className="hint mt-1">Ask, review and approve with a receipt.</p></Link>
-        {me?.role === "admin" && <Link href={`/orgs/${id}/invite`} className="card card-link card-pad sm:col-span-2"><div className="label">People</div><div className="mt-1 text-xl font-semibold tracking-tight">Invite people</div><p className="hint mt-1">Let requesters and readers join this organization.</p></Link>}
-      </div>
-
-      <section className="card card-pad flex flex-col gap-3 text-sm">
-        <div className="label">Shared account</div>
-        <a className="link break-all" href={reader.explorerUrl("address", org.multisig_ref)} target="_blank" rel="noreferrer">Multisig on the explorer</a>
-        <a className="link break-all" href={reader.explorerUrl("address", org.treasury_address)} target="_blank" rel="noreferrer">Deposit address (vault) on the explorer</a>
-        <div className="break-all rounded-2xl bg-off p-3 font-mono text-xs text-ink-500">{org.treasury_address}</div>
-      </section>
-
-      <section className="card card-pad flex flex-col gap-3 text-sm">
-        <div className="label">Members read from the chain</div>
-        {chain ? (
-          <ul className="flex flex-col gap-2">
-            {chain.members.map((w) => (
-              <li key={w} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl bg-off px-3 py-2">
-                <span className="break-all font-mono text-xs">{w}</span>
-                {known.get(w) && <span className="chip">{known.get(w)}</span>}
-              </li>
-            ))}
-          </ul>
-        ) : <p className="notice notice-warn">Could not read the multisig right now.</p>}
-      </section>
-
-      <p className={`notice ${verifiedAdmin ? "!bg-ink !text-white" : ""}`}>
-        {verifiedAdmin ? "Admin verified: your wallet is one of the multisig's on-chain members." : `Your role: ${me?.role ?? "none"}. Admin status is checked against the multisig on-chain.`}
-      </p>
-    </div>
+    <OverviewView
+      t={t}
+      view={{
+        id, orgName: org.name, assetCode: org.asset.code, role: member.role, isAdmin, seesAll, canRequest: isAdmin || member.role === "solicitante",
+        multisigUrl: reader2.explorerUrl("address", org.multisig_ref), vaultUrl: reader2.explorerUrl("address", org.treasury_address), vaultAddress: org.treasury_address,
+        chain: chain ? { threshold: chain.threshold, members: chain.members.map((w) => ({ wallet: w, name: (members ?? []).find((m) => m.wallet === w)?.display_name })) } : null,
+        verifiedAdmin, waitingOnMe: waitingOnMe === null ? null : waitingOnMe.length,
+        money: { free: money(totals.free), reserved: money(totals.reserved), paid: money(totals.paid), received: money(totals.received), unassigned: money(totals.unassigned), hasUnassigned: totals.unassigned > 0n },
+        counts, fresh: (incomes ?? []).length === 0 || (funds ?? []).length === 0,
+        attention: attention.map((a) => ({ ...a, statusLabel: statusLabel[a.status] })),
+        events: (events ?? []).map((e) => ({ id: e.id as string, label: EVENT_LABEL[e.type] ? t(EVENT_LABEL[e.type]) : e.type, when: formatUtc(e.created_at, locale) })),
+      }}
+    />
   );
 }

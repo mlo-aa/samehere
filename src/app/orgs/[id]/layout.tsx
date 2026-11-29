@@ -1,13 +1,29 @@
+import { Suspense } from "react";
+import Tour from "@/components/Tour";
+import { createSupabaseServer } from "@/lib/supabase/server";
 import OrgFade from "./OrgFade";
-import OrgNav from "./OrgNav";
+import OrgSidebar from "./OrgSidebar";
 
-// Tabs shared by every screen of an organization. Presentation only: no data is read here.
+// App layout of an organization: sidebar (tabs on phones) + content. The only data read here is the organization's name and the
+// viewer's role, to label the sidebar and show "Invitations" to admins.
 export default async function OrgLayout({ children, params }: LayoutProps<"/orgs/[id]">) {
   const { id } = await params;
   return (
-    <>
-      <OrgNav orgId={id} />
-      <OrgFade>{children}</OrgFade>
-    </>
+    <div className="app-shell">
+      <Suspense fallback={<div aria-hidden="true" className="app-side"><div className="skeleton h-10 w-full" /></div>}><Sidebar id={id} /></Suspense>
+      <div className="app-main"><OrgFade>{children}</OrgFade></div>
+      <Tour />
+    </div>
   );
+}
+
+async function Sidebar({ id }: { id: string }) {
+  const supabase = await createSupabaseServer();
+  const user = supabase ? (await supabase.auth.getUser()).data.user : null;
+  if (!supabase || !user) return <div className="app-side" />;
+  const [{ data: org }, { data: me }] = await Promise.all([
+    supabase.from("organizations").select("name").eq("id", id).maybeSingle(),
+    supabase.from("members").select("role").eq("org_id", id).eq("user_id", user.id).maybeSingle(),
+  ]);
+  return <OrgSidebar orgId={id} orgName={org?.name ?? ""} isAdmin={me?.role === "admin"} />;
 }

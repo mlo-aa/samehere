@@ -3,6 +3,8 @@
 import { useEffect, useRef, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui/Toaster";
+import { useLocale, useT } from "@/i18n/client";
+import { formatClock } from "@/lib/format";
 
 const INTERVAL_MS = 10_000;
 
@@ -15,6 +17,8 @@ export default function LiveSync({ orgId }: { orgId: string }) {
   const [busy, setBusy] = useState(false);
   const inFlight = useRef(false);
   const toast = useToast();
+  const t = useT();
+  const locale = useLocale();
 
   async function sync(): Promise<Result> {
     try {
@@ -35,7 +39,7 @@ export default function LiveSync({ orgId }: { orgId: string }) {
       inFlight.current = false;
       if (stopped) return;
       setLast(r);
-      if ("inserted" in r && r.inserted > 0) { toast.success(`${r.inserted} new income${r.inserted > 1 ? "s" : ""} found`); router.refresh(); }
+      if ("inserted" in r && r.inserted > 0) { toast.success(r.inserted > 1 ? t("{n} new incomes found", { n: r.inserted }) : t("1 new income found")); router.refresh(); }
     };
     void tick();
     const id = setInterval(tick, INTERVAL_MS);
@@ -57,12 +61,12 @@ export default function LiveSync({ orgId }: { orgId: string }) {
   return (
     <div className="flex flex-wrap items-center gap-3 text-sm">
       <button onClick={manual} disabled={busy} aria-busy={busy} className="btn btn-outline btn-sm">
-        {busy ? "Syncing..." : "Sync now"}
+        {busy ? t("Syncing...") : t("Sync now")}
       </button>
       <span className="inline-flex items-center gap-2 text-ink-500"><span aria-hidden="true" className={`h-2 w-2 rounded-full ${last && "error" in last ? "bg-danger" : "bg-ocean-400"}`} />
-        {!last ? "Checking the chain..." : "error" in last ? last.error
-          : last.inserted > 0 ? `${last.inserted} new income${last.inserted > 1 ? "s" : ""} found` : "Up to date"}
-        {last && "at" in last ? ` · ${new Date(last.at).toLocaleTimeString()}` : ""}
+        {!last ? t("Checking the chain...") : "error" in last ? t(last.error)
+          : last.inserted > 1 ? t("{n} new incomes found", { n: last.inserted }) : last.inserted === 1 ? t("1 new income found") : t("Up to date")}
+        {last && "at" in last ? ` · ${formatClock(last.at, locale)}` : ""}
       </span>
     </div>
   );

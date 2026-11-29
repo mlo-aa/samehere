@@ -25,14 +25,19 @@ export function summaryFigures(r: FundReport, asset: { code: string; decimals: n
 /** The same figures as text, formatted the way a person reads them. */
 export const fmt = (units: string, f: Pick<SummaryFigures, "decimals" | "assetCode">) => `${formatUnits(units, f.decimals)} ${f.assetCode} (devnet)`;
 
-/** Deterministic plain-language summary. It is NOT written by an AI and must never be labelled as if it were. */
-export function describeReport(f: SummaryFigures): string {
+type Tr = (key: string, vars?: Record<string, string | number>) => string;
+const plain: Tr = (k, v) => (v ? k.replace(/\{(\w+)\}/g, (m, n: string) => String(v[n] ?? m)) : k);
+
+/** Deterministic plain-language summary. It is NOT written by an AI and must never be labelled as if it were. `t` translates it (English by default). */
+export function describeReport(f: SummaryFigures, t: Tr = plain): string {
   const parts = [
-    `This fund received ${fmt(f.incomeUnits, f)} and has paid ${fmt(f.paidUnits, f)} in ${f.paymentCount} verified payment${f.paymentCount === 1 ? "" : "s"}.`,
-    BigInt(f.pendingUnits) > 0n ? `${fmt(f.pendingUnits, f)} is reserved by open requests.` : "No money is reserved by open requests.",
-    `${fmt(f.freeUnits, f)} is still free.`,
+    f.paymentCount === 1
+      ? t("This fund received {income} and has paid {paid} in 1 verified payment.", { income: fmt(f.incomeUnits, f), paid: fmt(f.paidUnits, f) })
+      : t("This fund received {income} and has paid {paid} in {n} verified payments.", { income: fmt(f.incomeUnits, f), paid: fmt(f.paidUnits, f), n: f.paymentCount }),
+    BigInt(f.pendingUnits) > 0n ? t("{amount} is reserved by open requests.", { amount: fmt(f.pendingUnits, f) }) : t("No money is reserved by open requests."),
+    t("{amount} is still free.", { amount: fmt(f.freeUnits, f) }),
   ];
   const top = [...f.categories].filter((c) => BigInt(c.paidUnits) > 0n).sort((a, b) => (BigInt(b.paidUnits) > BigInt(a.paidUnits) ? 1 : -1))[0];
-  if (top) parts.push(`The largest spending category is ${top.category} (${fmt(top.paidUnits, f)}).`);
+  if (top) parts.push(t("The largest spending category is {category} ({amount}).", { category: t(top.category), amount: fmt(top.paidUnits, f) }));
   return parts.join(" ");
 }
