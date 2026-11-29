@@ -48,3 +48,46 @@ h2 { font-size: 1.5rem; line-height: 1.2; }
 @media (prefers-reduced-motion: reduce) { .tilt-a, .tilt-b { transform: none; } }
 
 :focus-visible { outline: 3px solid var(--color-ocean); outline-offset: 2px; border-radius: 12px; }
+
+/* ---------------------------------------------------------------- landing: buttons, reveal, glows, scrollytelling */
+.btn { position: relative; isolation: isolate; display: inline-flex; align-items: center; justify-content: center; gap: 0.5rem; overflow: hidden; border-radius: 9999px; padding: 0.8rem 1.5rem; font-weight: 500; line-height: 1.2; white-space: nowrap; transition: transform 0.2s ease, box-shadow 0.25s ease, background-color 0.2s ease, border-color 0.2s ease; }
+.btn:active { transform: translateY(0) scale(0.98); }
+.btn-primary { background: var(--color-lime); color: var(--color-ink); box-shadow: 0 1px 0 rgb(255 255 255 / 0.5) inset, 0 8px 24px -8px rgb(203 234 78 / 0.55); }
+.btn-primary::after { content: ""; position: absolute; inset: 0; z-index: -1; background: linear-gradient(110deg, transparent 30%, rgb(255 255 255 / 0.65) 50%, transparent 70%); transform: translateX(-120%); transition: transform 0.7s ease; }
+.btn-primary:hover { transform: translateY(-2px); box-shadow: 0 1px 0 rgb(255 255 255 / 0.5) inset, 0 14px 34px -8px rgb(203 234 78 / 0.8); }
+.btn-primary:hover::after { transform: translateX(120%); }
+.btn-ghost { border: 1px solid rgb(255 255 255 / 0.45); color: #fff; background: rgb(255 255 255 / 0.08); backdrop-filter: blur(8px); }
+.btn-ghost:hover { background: rgb(255 255 255 / 0.18); border-color: rgb(255 255 255 / 0.75); transform: translateY(-2px); }
+.btn-dark { background: var(--color-ink); color: #fff; }
+.btn-dark:hover { transform: translateY(-2px); box-shadow: 0 14px 30px -12px rgb(16 17 22 / 0.6); }
+.btn:focus-visible { outline: 3px solid #fff; outline-offset: 3px; box-shadow: 0 0 0 6px var(--color-ocean); }
+
+.reveal { opacity: 0; transform: translateY(22px); transition: opacity 0.7s cubic-bezier(0.22, 1, 0.36, 1), transform 0.7s cubic-bezier(0.22, 1, 0.36, 1); transition-delay: var(--d, 0ms); }
+.reveal[data-in="true"] { opacity: 1; transform: none; }
+
+.glass { background: rgb(255 255 255 / 0.1); border: 1px solid rgb(255 255 255 / 0.22); backdrop-filter: blur(14px); -webkit-backdrop-filter: blur(14px); }
+.glow-lime { box-shadow: 0 0 0 1px rgb(203 234 78 / 0.35), 0 0 60px -10px rgb(203 234 78 / 0.55); }
+.card-lift { transition: transform 0.3s ease, box-shadow 0.3s ease, border-color 0.3s ease; }
+.card-lift:hover { transform: translateY(-4px); box-shadow: 0 24px 50px -24px rgb(18 87 166 / 0.35); border-color: var(--color-sky); }
+
+@keyframes drift { from { transform: scale(1.02) translate3d(0, 0, 0); } to { transform: scale(1.08) translate3d(-1.2%, -0.8%, 0); } }
+.drift { animation: drift 28s ease-in-out infinite alternate; will-change: transform; }
+@keyframes floaty { 0%, 100% { transform: translateY(0); } 50% { transform: translateY(-8px); } }
+.floaty { animation: floaty 7s ease-in-out infinite; }
+@keyframes pop { 0% { opacity: 0; transform: scale(0.85); } 60% { transform: scale(1.04); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes slide-in { from { opacity: 0; transform: translateY(14px); } to { opacity: 1; transform: none; } }
+@keyframes typein { from { clip-path: inset(0 100% 0 0); } to { clip-path: inset(0 0 0 0); } }
+@keyframes fill { from { opacity: 0.15; transform: scale(0.7); } to { opacity: 1; transform: scale(1); } }
+.mock-in > * { opacity: 0; animation: slide-in 0.6s cubic-bezier(0.22, 1, 0.36, 1) forwards; animation-delay: calc(var(--i, 0) * 120ms); }
+.rise { animation: slide-in 0.7s cubic-bezier(0.22, 1, 0.36, 1) both; animation-delay: var(--d, 0ms); }
+.type { display: inline-block; animation: typein 0.9s steps(18, end) both; animation-delay: var(--d, 0ms); }
+.shape-fill { opacity: 0; animation: fill 0.5s cubic-bezier(0.22, 1, 0.36, 1) forwards; animation-delay: var(--d, 0ms); }
+.pop { opacity: 0; animation: pop 0.55s cubic-bezier(0.22, 1, 0.36, 1) forwards; animation-delay: var(--d, 0ms); }
+
+@media (prefers-reduced-motion: reduce) {
+  .reveal, .rise, .mock-in > *, .shape-fill, .pop { opacity: 1; transform: none; animation: none; transition: none; }
+  .type { animation: none; }
+  .drift, .floaty { animation: none; }
+  .btn, .btn-primary::after, .card-lift { transition: none; }
+  .btn:hover, .card-lift:hover { transform: none; }
+}
