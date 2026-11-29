@@ -19,11 +19,11 @@ Historia guía: un patrocinador paga 3000 USDC a la organización para un evento
 No es: custodia, asesoría contable/fiscal, ni producto para mainnet.
 
 ## 3. Stack
-Next.js (App Router), TypeScript estricto, Tailwind, pnpm. `@solana/web3.js`, `@solana/spl-token`, `@sqds/multisig` (Squads v4, program `SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf`), `@solana/wallet-adapter-*` (Phantom). Supabase (Postgres, Auth por enlace mágico, Storage privado `receipts`, RLS). GitHub `mlo-aa/samehere` (privado) + Vercel con despliegue desde `main`. Vitest, ESLint, `zod`. Token de prueba SPL de 6 decimales mostrado como "USDC (devnet)"; el activo se configura por organización. RPC de devnet por variable de entorno.
+Next.js (App Router), TypeScript estricto, Tailwind, pnpm. `@solana/web3.js`, `@solana/spl-token`, `@sqds/multisig` (Squads v4, program `SQDS4ep65T869zMMBKyuUq6aD6EgTu8psMjkvj52pCf`), `@solana/wallet-adapter-*` (Phantom). Supabase (Postgres, Auth por contraseña y enlace mágico, Storage privado `receipts`, RLS). GitHub `mlo-aa/samehere` (privado) + Vercel con despliegue desde `main`. Vitest, ESLint, `zod`. Token de prueba SPL de 6 decimales mostrado como "USDC (devnet)"; el activo se configura por organización. RPC de devnet por variable de entorno.
 
 ## 4. Estructura y regla de cadena
 ```
-src/config/brand.ts   # BRAND = { name: "samehere", tagline: "Shared money. Shared decisions." }; único lugar del nombre, tagline y tokens visuales
+src/config/brand.ts   # BRAND = { name: "samehere", tagline: "Shared money. Shared decisions." } y SITE_URL (https://samehereapp.vercel.app, dominio oficial); único lugar del nombre, tagline y tokens visuales
 src/domain/           # TS puro, SIN imports de cadena
 src/chain/{port.ts,registry.ts,solana/,stellar/(NotImplemented),testing/}
 src/ai/  src/server/  src/app/

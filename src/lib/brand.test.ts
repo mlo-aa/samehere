@@ -21,3 +21,22 @@ describe("brand name", () => {
     for (const f of [...walk("src"), "README.md"].filter((f) => /\.(tsx?|md|css)$/.test(f) && !EXEMPT.has(f.split(path.sep).join("/")))) expect(fs.readFileSync(f, "utf8"), f).not.toContain(FIGMA_FILE);
   });
 });
+
+describe("production domain", () => {
+  const DOMAIN = "https://samehereapp.vercel.app";
+  const OLD = "samehere-iota.vercel.app";
+  it("SITE_URL is the official domain and drives the metadata", async () => {
+    const { SITE_URL } = await import("@/config/brand");
+    expect(SITE_URL).toBe(DOMAIN);
+    expect(fs.readFileSync("src/app/layout.tsx", "utf8")).toContain("metadataBase: new URL(SITE_URL)");
+    const home = fs.readFileSync("src/app/page.tsx", "utf8");
+    expect(home).toContain('canonical: "/"');
+    expect(home).toContain('url: "/"');
+  });
+  it("the old domain appears nowhere, and the README and progress log name the new one", () => {
+    const files = [...walk("src"), ...walk("scripts"), ...walk("docs").filter((f) => f.endsWith(".md")), "README.md", "CLAUDE.md", ".env.example"];
+    expect(files.filter((f) => f !== "src/lib/brand.test.ts" && fs.readFileSync(f, "utf8").includes(OLD))).toEqual([]);
+    expect(fs.readFileSync("README.md", "utf8")).toContain(DOMAIN);
+    expect(fs.readFileSync("docs/progress.md", "utf8")).toContain(DOMAIN);
+  });
+});

@@ -1,60 +1,168 @@
 # samehere
 
-**Shared money. Shared decisions.** Tesorería compartida para comunidades, startups, agencias y asociaciones web3, sobre Solana (devnet).
-Una organización crea una multisig 2 de 3 (Squads v4), recibe fondos, la app los asigna a fondos, recibe solicitudes de gasto con recibo, los administradores aprueban 2 de 3, el pago se ejecuta y **un servidor lo verifica en la cadena** antes de mostrarlo como pagado, y el reporte del fondo se arma solo.
+**Shared money. Shared decisions.**
+
+> **TL;DR (EN):** samehere is a shared treasury for communities and small teams, built on Solana devnet. A group creates a 2-of-3 Squads multisig, deposits arrive on-chain, members file spending requests with a receipt (an AI model pre-fills the fields, a person confirms), admins approve on-chain, and the server only marks a request **Paid** after it verifies the transaction on the blockchain. Live demo: <https://samehereapp.vercel.app>. Devnet only, test keys only, not custody.
+
+## Qué es y qué problema resuelve
+
+Las comunidades, asociaciones, startups y DAOs manejan dinero en común con herramientas que no encajan: una hoja de cálculo que cualquiera edita, un chat donde "alguien aprobó", fotos de recibos que se pierden y una persona que tiene la llave de todo. El resultado: nadie sabe cuánto dinero está libre, cuánto está comprometido ni quién autorizó qué, y rendir cuentas a quien aportó el dinero es un trabajo manual.
+
+**samehere** pone las reglas en el sistema:
+
+1. El dinero vive en una **multisig 2 de 3** (Squads v4): ninguna persona lo mueve sola.
+2. Cada ingreso se detecta **en la cadena** y se asigna a un **fondo**; una solicitud no puede gastar más de lo que el fondo tiene libre.
+3. Cada gasto lleva un **recibo** con huella SHA-256; la IA solo **sugiere** los datos, una persona los confirma.
+4. Los administradores **aprueban en la cadena** y el pago se ejecuta con USDC.
+5. Un **servidor verifica la transacción** (token, monto, destinatario, memo) antes de mostrar "Paid · verified on-chain". Ni el navegador ni un administrador pueden marcarlo a mano.
+6. El **reporte del fondo** se arma solo y puede publicarse como página de solo lectura, sin nombres ni archivos.
 
 > Solo devnet y claves de prueba. No es custodia, ni asesoría contable o fiscal, ni un producto para mainnet.
 
-## Reglas que el código hace cumplir
+## Demo en vivo
+
+- **App:** <https://samehereapp.vercel.app>
+- **Video de la demo:** _pendiente_. Se agregará aquí el enlace cuando esté grabado: `[VIDEO_URL]`.
+- **Repositorio:** <https://github.com/mlo-aa/samehere>
+
+## Capturas
+
+| | |
+| --- | --- |
+| ![Landing: hero con tarjetas flotantes](docs/screenshots/landing-hero.jpg) | ![Landing en el teléfono](docs/screenshots/landing-mobile.jpg) |
+| ![Cómo funciona: solicitud con recibo leído por IA](docs/screenshots/landing-how-it-works.jpg) | ![Reglas y cifras verificables](docs/screenshots/landing-bento.jpg) |
+
+Las capturas son de la landing. Las pantallas de la app (organización, fondos, solicitud con aprobaciones, reporte público) requieren sesión y datos reales: se agregan en `docs/screenshots/` cuando se grabe el video.
+
+## Funcionalidades
+
+- **Acceso con correo y contraseña** (mínimo 8 caracteres) con registro en la misma pantalla, y enlace mágico como opción secundaria. Con "Confirm email" desactivado en Supabase, el registro entra de inmediato.
+- **Organizaciones con multisig 2 de 3 (Squads v4)**: se crea desde la app con Phantom o se une quien ya es miembro de una multisig existente, probando el control de su wallet con una firma de un solo uso. Los miembros se leen de la cadena y se vuelven a comprobar en cada acción de administración.
+- **Ingresos y fondos**: el servidor detecta los depósitos a la bóveda, un administrador los asigna a un fondo y la app muestra Asignado, Pagado, Reservado y Libre. Una propuesta que superaría lo libre se bloquea.
+- **Invitaciones**: un administrador invita un correo como solicitante o lector. La invitación se reclama solo cuando esa persona abre un enlace enviado a su correo (no basta con haberse registrado). Sin correos automáticos ni tokens propios.
+- **Solicitudes con recibo leído por IA**: se sube un JPG, PNG o PDF (hasta 5 MB), un modelo de Anthropic **sugiere** proveedor, monto, moneda, fecha y categoría, y la persona confirma o corrige. Si el monto leído difiere del pedido, hay una alerta. Si la IA falla, el formulario manual sigue igual.
+- **Pagos en USDC (devnet)**: propuesta, aprobaciones y ejecución firmadas en Phantom, y verificación en la cadena antes de marcar "Paid".
+- **Reporte del fondo** interno y **página pública de solo lectura** (`/r/<fondo>`), con totales, categorías, enlaces a las transacciones y huellas de recibos. Nunca muestra archivos, nombres, conceptos ni wallets de personas.
+- **Landing** y **UI** responsive, accesible, con `prefers-reduced-motion` respetado.
+
+## Arquitectura
+
+```mermaid
+flowchart LR
+  U["Persona (navegador)"] -->|"HTTPS"| N["Next.js 16 en Vercel<br/>pantallas + route handlers"]
+  U -->|"firma con Phantom"| P["Phantom"]
+  P -->|"transacciones"| S[("Solana devnet<br/>Squads v4 multisig + USDC")]
+  N -->|"Auth, Postgres con RLS, Storage privado"| DB[("Supabase")]
+  N -->|"lee ingresos, verifica pagos"| S
+  N -->|"lectura de recibos (solo servidor)"| A["Anthropic API"]
+  U -->|"sube el recibo con su sesión"| DB
+```
+
+El camino de un pago, con quién confía en qué:
+
+```mermaid
+sequenceDiagram
+  participant R as Solicitante
+  participant W as App (Next.js)
+  participant D as Supabase (RLS)
+  participant C as Solana (Squads)
+  participant A as Anthropic
+  R->>W: sube el recibo
+  W->>A: lee el archivo (solo servidor)
+  A-->>W: sugerencia (validada con zod)
+  W-->>R: campos prellenados y editables
+  R->>D: solicitud + recibo (hash SHA-256)
+  Note over W,C: Admin 1 propone, Admin 2 aprueba, alguien ejecuta
+  W->>C: lee la propuesta y comprueba que paga lo pedido
+  C-->>W: transacción ejecutada
+  W->>C: verifica token, monto, destinatario y memo
+  W->>D: marca "pagado" (solo el verificador del servidor)
+```
+
+Decisiones de diseño que el código hace cumplir (con prueba):
 
 - **Dinero en enteros**: unidades mínimas guardadas como texto y calculadas con `BigInt`; nunca `number`.
-- **"Pagado" solo lo marca el verificador del servidor**, tras comprobar en la cadena que la transacción fue exitosa y que el token, el monto, el destinatario y el memo del recibo son los de la solicitud. Ni el navegador ni un administrador pueden marcarlo (también lo impide un trigger de la base).
-- **La IA sugiere, nunca actúa**: `src/ai` no puede importar código de cadena, de servidor ni de base de datos (regla de ESLint con prueba).
-- **Solo `src/chain/<nombre>/**` importa SDKs de cadena** (`@solana/*`, `@sqds/*`, `@stellar/*`), también por regla de ESLint con prueba. El resto habla con el puerto `src/chain/port.ts`.
-- **Seguridad de acceso**: Supabase con RLS en todas las tablas; nadie se vuelve administrador sin firmar un desafío de un solo uso con su wallet y sin ser miembro de la multisig **en la cadena**, que se vuelve a comprobar en cada acción de administración.
+- **"Pagado" solo lo marca el verificador del servidor**, y también lo impide un trigger de la base.
+- **La IA sugiere, nunca actúa**: `src/ai` no puede importar código de cadena, de servidor ni de base de datos (regla de ESLint). El texto de un recibo se trata como dato, no como instrucción.
+- **Solo `src/chain/<nombre>/**` importa SDKs de cadena** (`@solana/*`, `@sqds/*`, `@stellar/*`), también por regla de ESLint. El resto habla con el puerto `src/chain/port.ts` (por eso se puede cambiar de cadena).
+- **Nadie se vuelve administrador sin firmar** un desafío de un solo uso con su wallet y sin ser miembro de la multisig en la cadena.
 
-## Requisitos
+## Stack
 
-Node 22+, pnpm 10, una cuenta de Supabase, Phantom (para firmar en devnet) y claves de prueba de Solana. El SOL de devnet se pide a mano en <https://faucet.solana.com> (el faucet del RPC público está cerrado).
+Next.js 16 (App Router, TypeScript estricto) y Tailwind v4 en Vercel · Supabase (Auth, Postgres con RLS, Storage privado) · Solana devnet con `@solana/web3.js` 1.x, `@solana/spl-token`, Squads v4 (`@sqds/multisig`) y wallet-adapter (Phantom) · Anthropic SDK para la lectura de recibos · `zod`, Vitest, ESLint, pnpm · tipografías Inter Tight, DM Sans y DM Mono.
 
-## Instalar y correr
+## Cómo probarlo como juez
+
+### Ruta rápida (3 minutos, sin instalar nada, sin wallet)
+
+1. Abrí <https://samehereapp.vercel.app>. Recorré la landing: el hero, "How it works" (el flujo se anima con el scroll) y la sección de seguridad.
+2. **Create an account** → correo y contraseña de al menos 8 caracteres → entrás directo (sin confirmar el correo).
+3. Verás "No organization yet" con las opciones de crear una organización o unirte como admin.
+4. Abrí **Create your organization**: pide conectar Phantom en devnet. Sin wallet podés ver el formulario y sus validaciones, pero no crear la multisig.
+5. Pedinos el enlace de un **reporte público** de ejemplo (`/r/<fondo>`) para ver el resultado final sin cuenta: `[LINK_REPORTE_PUBLICO]` _(pendiente)_.
+
+### Ruta completa (con Phantom en devnet)
+
+Necesitás Phantom en **Solana Devnet**, unos centavos de SOL de devnet (<https://faucet.solana.com>) y el token de prueba de la organización (6 decimales, se muestra como "USDC (devnet)").
+
+1. **Create your organization**: conectá Phantom (admin 1), pegá las direcciones de otros dos admins, el mint del token de prueba y firmá la creación de la multisig 2 de 3.
+2. Depositá tokens de prueba a la dirección de la bóveda que muestra la organización. En **Incomes and funds** aparecen en segundos como ingreso sin asignar.
+3. Creá un fondo y asigná el ingreso.
+4. En **Spending requests** creá una solicitud: subí un recibo (la IA pre-llena los campos si está configurada; si no, se llenan a mano) y enviala.
+5. Abrí la solicitud → **Propose the payment** (firma 1) → otro admin **Approve** (firma 2) → **Execute the payment** (firma 3). Después de ejecutar, la app verifica en la cadena y muestra **Paid · verified on-chain**.
+6. En el fondo abrí **Report** → **Make public** y abrí el enlace en una ventana privada.
+
+Para verlo todo sin preparar wallets, corré la **demo guiada** (abajo): un solo comando deja la organización lista.
+
+## Instalar y correr en local
+
+Requisitos: Node 22+, pnpm 10, un proyecto de Supabase, Phantom (para firmar en devnet) y claves de prueba de Solana. El SOL de devnet se pide a mano en <https://faucet.solana.com> (el faucet del RPC público está cerrado).
 
 ```bash
 pnpm install
-cp .env.example .env.local      # completá los valores (ver tabla abajo)
+cp .env.example .env.local      # completá los valores (nombres en la tabla de abajo)
 pnpm dev                        # http://localhost:3000
 ```
 
-```bash
-pnpm lint && pnpm typecheck && pnpm test   # todo en verde antes de subir
-pnpm build
-```
-
 ### Variables de entorno (`.env.local`, no se commitea)
+
+Solo se listan los nombres: los valores se piden a cada servicio y nunca se escriben en el repositorio, en issues ni en el chat.
 
 | Variable | Para qué | Dónde |
 | --- | --- | --- |
 | `NEXT_PUBLIC_SOLANA_RPC_URL` | RPC de devnet. Si falta usa el público, que limita (429) | cliente y servidor |
 | `NEXT_PUBLIC_SUPABASE_URL` | URL del proyecto de Supabase | cliente y servidor |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | clave pública (anon) | cliente y servidor |
-| `SUPABASE_SERVICE_ROLE_KEY` | clave de servicio. **Solo servidor**: registra organizaciones, sincroniza ingresos, verifica pagos, páginas públicas | servidor |
+| `SUPABASE_SERVICE_ROLE_KEY` | clave de servicio. **Solo servidor**: registra organizaciones, sincroniza ingresos, verifica pagos, reclama invitaciones, páginas públicas | servidor |
 | `NEXT_PUBLIC_DEFAULT_ASSET_MINT` | mint del token de prueba que se muestra como "USDC (devnet)" | cliente |
 | `DEMO_ADMIN_EMAIL` | solo para `seed:demo`: el correo con el que iniciás sesión | scripts |
-| `NEXT_PUBLIC_APP_URL` | opcional: la URL base que imprime el seed | scripts |
-| `ANTHROPIC_API_KEY`, `AI_MODEL` | lectura de recibos con IA (C4b; sin clave se llena a mano; `AI_MODEL` por defecto `claude-sonnet-5-5`). El resumen con IA sigue desactivado | solo servidor, nunca `NEXT_PUBLIC_` |
+| `NEXT_PUBLIC_APP_URL` | opcional: la URL base que imprime el seed (por defecto <https://samehereapp.vercel.app>) | scripts |
+| `ANTHROPIC_API_KEY`, `AI_MODEL` | lectura de recibos con IA. Sin clave el formulario se llena a mano; `AI_MODEL` por defecto `claude-sonnet-5-5`. El resumen con IA del reporte sigue desactivado | solo servidor, nunca `NEXT_PUBLIC_` |
 
-En Supabase → Authentication → URL Configuration: poné la URL del sitio y agregá `<tu-url>/auth/callback` a las URLs de redirección (el inicio de sesión es por enlace mágico).
+En Supabase:
+
+- **Authentication → URL Configuration**: poné la URL del sitio y agregá `<tu-url>/auth/callback` a las URLs de redirección.
+- **Authentication → Providers → Email**: dejá "Confirm email" desactivado para que el registro con contraseña entre de inmediato. Por eso las invitaciones **no** se reclaman con la contraseña, sino con un enlace por correo.
 
 ### Migraciones
 
-En el SQL Editor de Supabase, en este orden:
+En el SQL Editor de Supabase, en este orden (cada una va después de la anterior):
 
 1. `supabase/migrations/0001_init.sql`: esquema, RLS, bucket privado `receipts`, funciones del servidor.
 2. `supabase/migrations/0002_demo_purge.sql`: permite borrar **solo** organizaciones cuyo nombre termina en "(demo)" (la usa el reinicio de la demo).
 3. `supabase/migrations/0003_pending_invites.sql`: invitaciones simples (tabla `pending_invites` y funciones solo para el servidor). Sin ella la pantalla "Invite people" falla.
-4. `supabase/migrations/0004_invites_server_only.sql`: las invitaciones solo se escriben desde el servidor, se quita la aprobación de cuentas sin confirmar y se reemplaza `accept_invites_for_user`. Va después de la 0003 y se puede aplicar más de una vez.
+4. `supabase/migrations/0004_invites_server_only.sql`: las invitaciones solo se escriben desde el servidor, se quita la aprobación de cuentas sin confirmar y se reemplaza `accept_invites_for_user`. Se puede aplicar más de una vez.
 
 `supabase/dev-reset.sql` borra todo lo de samehere para reaplicar desde cero (**destructivo, solo desarrollo**).
+
+### Pruebas y calidad
+
+```bash
+pnpm lint && pnpm typecheck && pnpm test   # todo en verde antes de subir
+pnpm build
+```
+
+La suite incluye dominio y dinero, el contrato de los adaptadores de cadena, las políticas de RLS sobre una base Postgres real en memoria (PGlite) con las cuatro migraciones, el lector de recibos con un cliente falso (incluida una prueba de inyección), las invitaciones y el reclamo, y que el README cite las cifras exactas de la demo. Las pruebas contra devnet y contra la API real de Anthropic son opcionales y se saltan si no hay configuración: `RUN_DEVNET_INTEGRATION=1 pnpm vitest run src/chain/solana` gasta SOL de prueba.
 
 ## Scripts de devnet (`scripts/`)
 
@@ -112,20 +220,57 @@ La bóveda termina con **2000 USDC (devnet)**. Se necesitan 3 firmas de Phantom 
 
 Si la demo se corta: `pnpm reset:demo && pnpm seed:demo` y se vuelve a empezar (cada vez se crea una multisig nueva).
 
+## Seguridad y límites
+
+**Qué protege hoy**
+
+- **RLS en todas las tablas** de Supabase. Cada miembro solo lee su organización; un solicitante solo ve sus solicitudes; las invitaciones solo las leen los administradores y solo las escribe el servidor. Las políticas se prueban contra la migración real.
+- **Bucket de recibos privado**: la subida y la lectura pasan por políticas de Storage; el servidor lee los bytes reales, valida el tipo y el tamaño (5 MB) y calcula el SHA-256 él mismo. Los enlaces al archivo son de 2 minutos.
+- **Administradores**: firma de un desafío de un solo uso y pertenencia a la multisig comprobada en la cadena, repetida en cada acción de administración.
+- **IA acotada**: el modelo no tiene herramientas, su salida se valida con `zod` (claves de más se descartan), el monto se convierte con `BigInt` en el servidor y todo lo leído es una sugerencia editable. Hay un tope de 20 lecturas por usuario y hora.
+- **Pagos**: un pago solo cuenta tras verificar en la cadena token, monto, destinatario y memo; el sincronizador de ingresos tiene un solo vuelo a la vez y un límite de tamaño.
+- **Páginas públicas** con lista de campos permitidos: sin nombres, conceptos, proveedores, wallets de personas ni archivos.
+- **Secretos**: la clave de servicio y la de Anthropic son solo del servidor; las claves de prueba de Solana viven en `.keys/`, ignorada por Git.
+
+**Riesgos y límites conocidos**
+
+- Es **devnet** con claves de prueba: no hay auditoría ni revisión de seguridad independiente, y no debe usarse con dinero real.
+- Con "Confirm email" desactivado, tener un correo confirmado no prueba nada: por eso las invitaciones exigen un enlace por correo. Un miembro entrado por invitación no tiene wallet; ser administrador sigue exigiendo la firma de wallet.
+- El tope de lecturas de IA vive en memoria de cada instancia de Vercel: es un freno de costo, no un límite estricto.
+- Si la verificación de un pago falla, la solicitud queda "aprobado" y el motivo se registra, pero no hay pantalla para resolverlo. Una propuesta registrada y rechazada queda huérfana en la cadena.
+- El RPC público de devnet limita con frecuencia (conviene uno propio en `NEXT_PUBLIC_SOLANA_RPC_URL`).
+- La lectura de recibos solo corre con archivos de hasta 4 MB (límite de cuerpo de Vercel); uno más grande se escribe a mano.
+- El detalle y la evidencia de cada checkpoint están en [`docs/progress.md`](docs/progress.md).
+
 ## Estructura
 
 ```
-src/config/brand.ts      nombre y tagline (un solo lugar)
-src/domain/              TS puro: dinero, liquidez, estados, hash, reporte (sin imports de cadena)
+src/config/              nombre y tagline (brand.ts) y metadatos (seo.ts): un solo lugar
+src/domain/              TS puro: dinero, liquidez, estados, hash, reporte, invitaciones (sin imports de cadena)
 src/chain/               puerto + adaptadores (solana real, stellar esqueleto, dos falsos y la suite de contrato)
-src/server/              sincronizador de ingresos, propuestas, verificador, reporte público, semilla de la demo
-src/ai/                  lectura de recibos y resumen (interfaces; sin proveedor todavía)
+src/server/              sincronizador de ingresos, propuestas, verificador, reporte público, invitaciones, semilla de la demo
+src/ai/                  lectura de recibos con Anthropic y resumen (interfaces; el resumen sin proveedor)
 src/app/                 pantallas y rutas de Next.js (App Router)
+src/components/          UI compartida (logo, formas, toasts, esqueletos, landing)
 supabase/migrations/     esquema, RLS y funciones
 scripts/                 scripts de devnet y de la demo
 docs/progress.md         bitácora por checkpoint, con evidencia y lo que quedó sin verificar
+docs/screenshots/        capturas usadas por este README
 ```
 
-## Límites conocidos
+## Roadmap
 
-Están en `docs/progress.md` con su contexto. Los principales: el resumen y la lectura de recibos con IA no están conectados; si la verificación de un pago falla, la solicitud queda "aprobado" y el motivo se registra pero no hay pantalla para resolverlo; una propuesta registrada y rechazada queda huérfana en la cadena; el RPC público de devnet limita con frecuencia (conviene uno propio).
+- Resumen con IA del reporte (hoy el reporte usa un resumen determinista).
+- Pantalla para resolver una verificación de pago fallida y limpiar propuestas huérfanas.
+- Envío de correos de invitación y gestión de miembros (cambiar rol, quitar).
+- Adaptador de Stellar (el puerto ya está; el adaptador es un esqueleto) y más activos que USDC.
+- Presupuestos por categoría y exportaciones (CSV, contabilidad).
+- Límite de lecturas de IA compartido entre instancias y observabilidad.
+- Revisión de seguridad independiente antes de pensar en mainnet.
+
+## Equipo
+
+- **Emilio**: producto y desarrollo.
+- _Completar con el resto del equipo (nombre, rol, contacto público)._
+
+Construido para el hackathon **dev3pack** sobre Solana. Fotos de cielo: Kaiya Inouye (Pexels License), CHUTTERSNAP (Unsplash License) y Dinkum (CC0, Wikimedia Commons).
