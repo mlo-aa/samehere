@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { createProblem, defaultChain, humanError, type CreateInputs } from "./createOrgFlow";
+import { createProblem, defaultChain, humanError, isFundingError, type CreateInputs } from "./createOrgFlow";
 
 const ok: CreateInputs = { name: "Orbit", displayName: "Ana", hasWallet: true, chain: "stellar", mint: "", mintValid: false, team: "later", memberAddresses: ["G1"], addressValid: () => true };
 const t = (k: string) => k;
@@ -26,6 +26,14 @@ describe("create community: what blocks the button", () => {
     expect(createProblem({ ...full, memberAddresses: ["A", "B", "C"] })).toBeNull();
     expect(createProblem({ ...full, memberAddresses: ["A", "B", "bad"], addressValid: (a) => a !== "bad" })?.kind).toBe("advanced");
     expect(createProblem({ ...full, memberAddresses: ["A", "B", "A"] })?.kind).toBe("advanced");
+  });
+});
+
+describe("funding errors (Stellar)", () => {
+  it("recognises fee, balance and trustline failures, and nothing else", () => {
+    for (const m of ["tx_insufficient_fee", "op_underfunded", "Account not found", "op_no_trust", "trustline missing", "tx_insufficient_balance", "op_low_reserve"]) expect(isFundingError(new Error(m)), m).toBe(true);
+    for (const m of ["User rejected the request.", "That name is already taken.", "Network timeout"]) expect(isFundingError(new Error(m)), m).toBe(false);
+    expect(isFundingError(undefined)).toBe(false);
   });
 });
 

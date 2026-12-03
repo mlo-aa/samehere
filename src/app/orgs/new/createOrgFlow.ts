@@ -24,6 +24,13 @@ export function createProblem(i: CreateInputs): { kind: "name" | "wallet" | "adv
   return null;
 }
 
+/** Failures that usually mean the Stellar account has no test XLM for fees, or no USDC trustline yet. */
+export const isFundingError = (e: unknown): boolean =>
+  /fee|insufficient|underfunded|low_reserve|trustline|no_trust|not.{0,10}funded|account.{0,12}(not found|does not exist)|op_no_destination|resource limit/i.test(e instanceof Error ? e.message : typeof e === "string" ? e : "");
+
+/** The hint under the advanced Stellar options, and added to the error when creation fails for funding reasons. */
+export const STELLAR_FUNDING_HINT = "A Stellar account needs test XLM for fees and a USDC trustline. Get both at faucet.circle.com.";
+
 /** One short, human sentence. Server messages that are already short and readable pass through; anything technical becomes a generic one. */
 export function humanError(e: unknown, t: Tr): string {
   const msg = e instanceof Error ? e.message.trim() : "";

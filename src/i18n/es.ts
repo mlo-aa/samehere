@@ -1,6 +1,8 @@
 // Spanish dictionary. The English text is the key (see ./index.ts). Neutral Spanish: infinitives and impersonal forms, nothing regional.
 // Placeholders such as {n} must appear in both languages (a test checks it). Do not translate the brand: it is always "samehere".
 export const es: Record<string, string> = {
+  "We could not create it. The account may be short on funds.": "No pudimos crearla. Puede que la cuenta no tenga fondos suficientes.",
+  "A Stellar account needs test XLM for fees and a USDC trustline. Get both at faucet.circle.com.": "Una cuenta Stellar necesita XLM de prueba para las comisiones y una trustline de USDC. Conseguí ambos en faucet.circle.com.",
   "You cancelled the approval. Try again when you are ready.": "Cancelaste la aprobación. Probá de nuevo cuando quieras.",
   "We could not create it right now. Try again in a moment.": "No pudimos crearla ahora. Probá de nuevo en un momento.",
   "Invite 1 admin to turn on payments": "Invitá a 1 admin para activar los pagos",

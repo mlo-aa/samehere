@@ -11,7 +11,7 @@ import { ConnectWalletButton, SolanaWalletProvider, useWalletPort } from "@/chai
 import { useToast } from "@/components/ui/Toaster";
 import { useT } from "@/i18n/client";
 import NewOrgView from "./NewOrgView";
-import { createProblem, defaultChain, humanError } from "./createOrgFlow";
+import { STELLAR_FUNDING_HINT, createProblem, defaultChain, humanError, isFundingError } from "./createOrgFlow";
 import { SOLANA_RPC_URL } from "@/lib/supabase/env";
 import { proveWallet } from "@/lib/walletProof.client";
 
@@ -77,7 +77,7 @@ function Form({ defaultMint }: { defaultMint: string }) {
       await register(ref);
     } catch (e) {
       console.error("create community failed", e);
-      setError(humanError(e, t));
+      setError(chain === "stellar" && isFundingError(e) ? `${t("We could not create it. The account may be short on funds.")} ${t(STELLAR_FUNDING_HINT)}` : humanError(e, t));
     } finally {
       setBusy(false); setStep("");
     }
