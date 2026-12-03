@@ -41,10 +41,13 @@ export function humanError(e: unknown, t: Tr): string {
 }
 
 /** What step 2 shows for Stellar: the sign-in button, the same button while Pollar loads, "creating", or a clear error. */
-export type Activation = "idle" | "loading" | "creating" | "failed" | "unavailable";
+export type Activation = "idle" | "loading" | "config_error" | "creating" | "timeout" | "failed" | "unavailable";
 
-export function activationOf(p: { ready: boolean; stellarStatus: StellarStatus }): Activation {
+export function activationOf(p: { ready: boolean; stellarStatus: StellarStatus; configError?: boolean }): Activation {
   if (!p.ready) return "loading"; // a click now would be lost: the SDK is not ready
+  // Pollar's config failed to load: signing in or creating a wallet cannot work until a retry succeeds.
+  if (p.configError && (p.stellarStatus === "signed_out" || p.stellarStatus === "missing")) return "config_error";
+  if (p.stellarStatus === "timeout") return "timeout";
   if (p.stellarStatus === "creating") return "creating";
   if (p.stellarStatus === "failed") return "failed";
   if (p.stellarStatus === "unavailable") return "unavailable";

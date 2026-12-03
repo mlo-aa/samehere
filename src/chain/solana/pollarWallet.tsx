@@ -39,9 +39,14 @@ export interface PollarWalletState {
   stellarStatus: StellarStatus;
   /** For a signed-in user without a Stellar wallet: asks Pollar to create it. Progress shows in `stellarStatus`. */
   createStellarWallet: () => void;
+  /** Pollar's own words for why the Stellar account cannot act yet (null when nothing is wrong). */
+  stellarReason: string | null;
+  /** Pollar's remote app config failed to load: nothing works until `retryConfig` succeeds. */
+  configError: boolean;
+  retryConfig: () => void;
 }
 
-const OFF: PollarWalletState = { configured: false, ready: true, signedIn: false, address: null, email: null, openLogin: () => undefined, logout: () => undefined, port: null, stellarAddress: null, stellarPort: null, stellarStatus: "signed_out", createStellarWallet: () => undefined };
+const OFF: PollarWalletState = { configured: false, ready: true, signedIn: false, address: null, email: null, openLogin: () => undefined, logout: () => undefined, port: null, stellarAddress: null, stellarPort: null, stellarStatus: "signed_out", createStellarWallet: () => undefined, stellarReason: null, configError: false, retryConfig: () => undefined };
 const LOADING: PollarWalletState = { ...OFF, configured: true, ready: false };
 const Ctx = createContext<PollarWalletState>(OFF);
 export const usePollarWallet = (): PollarWalletState => useContext(Ctx);

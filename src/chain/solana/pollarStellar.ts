@@ -6,10 +6,11 @@
  * - missing: signed in, but the session has no STELLAR wallet (for example an account that only has a Solana wallet).
  * - creating: the wallet is being created or its on-chain account is still being set up.
  * - ready: usable.
+ * - timeout: it has been "creating" for longer than STELLAR_CREATE_TIMEOUT_MS: stop spinning and offer a retry.
  * - failed: Pollar could not set the account up (provisioning FAILED, or creating it threw).
  * - unavailable: this app does not provision Stellar wallets (disabled in the Pollar dashboard), or this kind of login cannot get one.
  */
-export type StellarStatus = "signed_out" | "missing" | "creating" | "ready" | "failed" | "unavailable";
+export type StellarStatus = "signed_out" | "missing" | "creating" | "timeout" | "ready" | "failed" | "unavailable";
 
 export interface StellarStatusInput {
   authenticated: boolean;
@@ -20,15 +21,17 @@ export interface StellarStatusInput {
   creating: boolean;
   unavailable: boolean;
   createFailed: boolean;
+  /** The "creating" state has lasted longer than STELLAR_CREATE_TIMEOUT_MS. */
+  timedOut?: boolean;
 }
 
 export function stellarStatusOf(i: StellarStatusInput): StellarStatus {
   if (!i.authenticated) return "signed_out";
   if (i.wallet) {
     if (i.wallet.provisioning === "FAILED") return "failed";
-    return i.notReady ? "creating" : "ready";
+    return i.notReady ? (i.timedOut ? "timeout" : "creating") : "ready";
   }
-  if (i.creating) return "creating";
+  if (i.creating) return i.timedOut ? "timeout" : "creating";
   if (i.unavailable) return "unavailable";
   if (i.createFailed) return "failed";
   return "missing";
@@ -38,4 +41,22 @@ export function stellarStatusOf(i: StellarStatusInput): StellarStatus {
 export function classifyCreateError(e: unknown): "unavailable" | "failed" {
   const code = typeof e === "object" && e !== null && "code" in e ? String((e as { code: unknown }).code) : "";
   return code.startsWith("SDK_WALLET_PROVISIONING_") ? "unavailable" : "failed";
+}
+
+/** How long "Creating your account…" may spin before we say it is taking too long and offer a retry. */
+export const STELLAR_CREATE_TIMEOUT_MS = 45_000;
+/** After createWallet() resolves, the wallet list can lag behind: look a few times before deciding the app has no Stellar. */
+export const WALLET_POLL_ATTEMPTS = 4;
+export const WALLET_POLL_DELAY_MS = 1_000;
+
+/** True as soon as `getWallets()` shows a STELLAR wallet; checks `attempts` times, `delayMs` apart, so the first look is immediate. */
+export async function waitForStellarWallet(
+  getWallets: () => { chain?: string }[],
+  { attempts = WALLET_POLL_ATTEMPTS, delayMs = WALLET_POLL_DELAY_MS, sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)) } = {},
+): Promise<boolean> {
+  for (let i = 0; i < attempts; i++) {
+    if (getWallets().some((w) => w.chain === "STELLAR")) return true;
+    if (i < attempts - 1) await sleep(delayMs);
+  }
+  return false;
 }
