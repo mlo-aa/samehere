@@ -85,7 +85,7 @@ function Panel(p: Props) {
     const prep = await post("propose/prepare");
     if (!prep.ok) {
       const d = prep.json.details;
-      const fmt = (u?: string) => (u ? ` (${t("free after this request: {amount}", { amount: `${formatUnits(u, p.decimals)} ${p.assetCode} (devnet)` })})` : "");
+      const fmt = (u?: string) => (u ? ` (${t("free after this request: {amount}", { amount: `${formatUnits(u, p.decimals)} ${p.assetCode}` })})` : "");
       throw new Error(`${t(String(prep.json.error))}${d?.reasons?.includes("fund") ? fmt(d.fundFreeUnits) : fmt(d?.treasuryFreeUnits)}`);
     }
     setNote(t("Approve in Phantom: creating the payment proposal..."));

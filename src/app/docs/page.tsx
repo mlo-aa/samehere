@@ -43,7 +43,7 @@ async function Content() {
       <section aria-labelledby="what" className="flex flex-col gap-4">
         <h2 id="what" style={{ fontSize: "clamp(1.6rem, 4vw, 2.2rem)" }}>{t("What samehere is")}</h2>
         <div className="grid gap-3 md:grid-cols-2">
-          <div className="card card-pad"><h3 className="text-xl">{t("A shared 2-of-3 account")}</h3><p className="mt-2 text-ink-500">{t("The money lives in a multisig on Solana devnet. No single person can move it alone.")}</p></div>
+          <div className="card card-pad"><h3 className="text-xl">{t("A shared 2-of-3 account")}</h3><p className="mt-2 text-ink-500">{t("The money lives in a shared multisig account. No single person can move it alone.")}</p></div>
           <div className="card card-pad"><h3 className="text-xl">{t("Receipts, with AI only suggesting")}</h3><p className="mt-2 text-ink-500">{t("Every request carries a receipt. The AI pre-fills the fields; a person decides. The AI never approves, signs or moves money.")}</p></div>
           <div className="card card-pad"><h3 className="text-xl">{t("Approvals on the blockchain")}</h3><p className="mt-2 text-ink-500">{t("Admins approve with their wallets, and the votes are read from the chain, not from a database flag.")}</p></div>
           <div className="card card-pad"><h3 className="text-xl">{t("Paid only after verification")}</h3><p className="mt-2 text-ink-500">{t("Only the server marks a request Paid, after it verifies the transaction on the blockchain.")}</p></div>
@@ -77,7 +77,7 @@ async function Content() {
             <div className="rounded-3xl bg-off p-5 text-ink">
               <h3 className="text-xl">{t("Test and Live: who holds the keys")}</h3>
               <ul className="mt-3 flex list-disc flex-col gap-3 pl-5 text-sm">
-                <li>{t("samehere is devnet only. It accepts only Pollar Test keys (pub_testnet_…, sec_testnet_…). A Live (mainnet) key is ignored or refused.")}</li>
+                <li>{t("samehere runs in test mode only. It accepts only Pollar Test mode keys. A Live key is ignored or refused.")}</li>
                 <li>{t("With an embedded wallet, Pollar holds the keys. In Test mode, Pollar's docs say they are stored encrypted in Pollar's wallet services; in Live, Pollar uses Turnkey wallets, which samehere does not use. It is easier onboarding, not self-custody.")}</li>
                 <li>{t("Admin 1 and anyone who joins as an admin with Phantom keep their own keys.")}</li>
               </ul>
@@ -90,15 +90,15 @@ async function Content() {
       </section>
 
       <section aria-labelledby="stellar" className="flex flex-col gap-4">
-        <h2 id="stellar" style={{ fontSize: "clamp(1.6rem, 4vw, 2.2rem)" }}>{t("Stellar testnet")}</h2>
+        <h2 id="stellar" style={{ fontSize: "clamp(1.6rem, 4vw, 2.2rem)" }}>{t("Stellar")}</h2>
         <div className="grid gap-3 md:grid-cols-2">
           <div className="card card-pad">
             <h3 className="text-xl">{t("A treasury contract of our own")}</h3>
             <p className="mt-2 text-ink-500">{t("On Stellar, the shared account is a Soroban contract written for samehere. Admins propose, approve and reject; the contract itself refuses to pay until the declared 2-of-3 team is in place.")}</p>
           </div>
           <div className="card card-pad">
-            <h3 className="text-xl">{t("Circle's testnet USDC")}</h3>
-            <p className="mt-2 text-ink-500">{t("The asset is Circle's USDC on Stellar testnet (issuer GBBD47IF…LFLA5, 7 decimals). The recipient needs a trustline. Test USDC comes from the Circle faucet.")}</p>
+            <h3 className="text-xl">{t("Circle's test USDC")}</h3>
+            <p className="mt-2 text-ink-500">{t("The asset is Circle's test USDC on Stellar (issuer GBBD47IF…LFLA5, 7 decimals). The recipient needs a trustline. Test USDC comes from the Circle faucet.")}</p>
             <p className="mt-2 text-sm"><a className="underline underline-offset-4" href="https://faucet.circle.com/" target="_blank" rel="noreferrer">{t("Circle faucet")}</a></p>
           </div>
           <div className="card card-pad md:col-span-2">
@@ -135,7 +135,7 @@ async function Content() {
 
       <section aria-labelledby="try" className="flex flex-col items-start gap-4">
         <h2 id="try" style={{ fontSize: "clamp(1.6rem, 4vw, 2.2rem)" }}>{t("Try it")}</h2>
-        <p className="max-w-2xl text-ink-500">{t("Create an account, open the dashboard and start an organization. Everything runs on devnet with test tokens.")}</p>
+        <p className="max-w-2xl text-ink-500">{t("Create an account, open the dashboard and start an organization. Everything runs in test mode with test tokens.")}</p>
         <Link href="/login" className="btn btn-primary">{t("Create an account")}</Link>
       </section>
 

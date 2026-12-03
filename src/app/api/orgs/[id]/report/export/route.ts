@@ -16,7 +16,7 @@ async function logoBytes(c: OrgContext): Promise<Uint8Array | null> {
   } catch { return null; }
 }
 
-const NETWORK = { solana: "Solana devnet", stellar: "Stellar testnet" } as const;
+const NETWORK = { solana: "Solana", stellar: "Stellar" } as const;
 const SELECT = "id, concept, amount_units, status, category, created_at, receipt_path, requester:members!requester_id(display_name), proposals(execute_signature, verified_at)";
 
 // CSV or PDF of the organization's requests in a date range. Administrators only (re-checked against the chain by getAdminContext).

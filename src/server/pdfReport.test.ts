@@ -10,7 +10,7 @@ const L: ExportLabels = {
   date: "Date", requester: "Requester", category: "Category", description: "Description", amount: "Amount", status: "Status", receipt: "Receipt", transaction: "Transaction",
   statuses: { solicitado: "Requested", propuesto: "Awaiting approvals", aprobado: "Approved", pagado: "Paid", rechazado: "Rejected" },
 };
-const H: ExportHeader = { orgName: "Orbit Comunidad", network: "Stellar testnet", treasuryAddress: "CCVDMQDB", assetCode: "USDC", decimals: 7, from: "2026-12-01", to: "2026-12-31", generatedAt: "2026-12-15T10:00:00Z", depositsUnits: "30000000000" };
+const H: ExportHeader = { orgName: "Orbit Comunidad", network: "Stellar", treasuryAddress: "CCVDMQDB", assetCode: "USDC", decimals: 7, from: "2026-12-01", to: "2026-12-31", generatedAt: "2026-12-15T10:00:00Z", depositsUnits: "30000000000" };
 const row = (i: number): ExportRow => ({ date: "2026-12-02", requester: "Ana", category: "venue", description: `Alquiler del salón ${i} 😀 日本`, amountUnits: "10000000000", status: "pagado", receiptUrl: `https://x.test/orgs/o/expenses/${i}`, txUrl: `https://stellar.expert/explorer/testnet/tx/${i}` });
 
 describe("buildPdf", () => {

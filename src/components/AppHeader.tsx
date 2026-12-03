@@ -10,6 +10,7 @@ import { I18nProvider } from "@/i18n/client";
 import { getLocale } from "@/i18n/server";
 import LangToggle from "./LangToggle";
 import Logo from "./Logo";
+import TestModeBadge from "./TestModeBadge";
 
 export default function AppHeader() {
   return (
@@ -40,6 +41,7 @@ async function HeaderRight() {
   const user = supabase ? (await supabase.auth.getUser()).data.user : null;
   return (
     <div className="flex items-center gap-2 text-sm sm:gap-3">
+      <TestModeBadge label={t("Test mode")} title={t("No real money moves. Amounts are test USDC.")} />
       <I18nProvider locale={locale}><LangToggle /></I18nProvider>
       {supabase && !user && <Link href="/login" className="btn btn-outline btn-sm">{t("Sign in")}</Link>}
       {user && <AccountControls email={user.email ?? ""} t={t} />}

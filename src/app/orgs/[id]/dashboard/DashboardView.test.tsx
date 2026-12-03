@@ -26,9 +26,9 @@ const render = (locale: "en" | "es", data = base) => renderToStaticMarkup(<Dashb
 describe("DashboardView", () => {
   const en = render("en");
   it("shows the balance with the network, this and last month, the average and the runway", () => {
-    expect(en).toContain("2200 USDC (testnet)");
+    expect(en).toContain("2200 USDC");
     expect(en).toContain("Runway");
-    expect(en).toContain("Average monthly spend: 600 USDC (testnet)"); // Nov is the only complete month with payments: 600
+    expect(en).toContain("Average monthly spend: 600 USDC"); // Nov is the only complete month with payments: 600
     expect(en).toContain("3.6 months");                                // 2200 / 600
   });
   it("lists the queue oldest first with days, the slow badge, who still has to sign and direct links", () => {

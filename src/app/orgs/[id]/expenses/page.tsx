@@ -36,7 +36,7 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/expenses">["p
     supabase.from("expenses").select("id, fund_id, concept, amount_units, status, category, receipt_sha256, ai_extraction, created_at").eq("org_id", id).order("created_at", { ascending: false }),
   ]);
   const fundName = new Map((funds ?? []).map((f) => [f.id, f.name]));
-  const money = (u: string) => `${formatUnits(u, org.asset.decimals)} ${org.asset.code} (devnet)`;
+  const money = (u: string) => `${formatUnits(u, org.asset.decimals)} ${org.asset.code}`;
   const statusLabel: Record<ExpenseStatus, string> = { solicitado: t("Requested"), propuesto: t("Awaiting approvals"), aprobado: t("Approved · ready to pay"), pagado: t("Paid · verified on-chain"), rechazado: t("Rejected") };
   const canRequest = member.role === "admin" || member.role === "solicitante";
 
@@ -49,7 +49,7 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/expenses">["p
       />
 
       {canRequest && ((funds ?? []).length > 0
-        ? <div id="new-request"><NewExpenseForm orgId={id} funds={(funds ?? []).map((f) => ({ id: f.id, name: f.name }))} decimals={org.asset.decimals} assetCode={org.asset.code} /></div>
+        ? <div id="new-request"><NewExpenseForm orgId={id} funds={(funds ?? []).map((f) => ({ id: f.id, name: f.name }))} decimals={org.asset.decimals} assetCode={org.asset.code} chain={org.chain} /></div>
         : <EmptyState title={t("No funds yet")} action={<Link href={`/orgs/${id}/incomes`} className="btn btn-primary">{t("Go to funds")}</Link>}>{t("A request needs a fund to be paid from. An administrator creates one in Incomes and funds.")}</EmptyState>)}
 
       <section className="section-gap">

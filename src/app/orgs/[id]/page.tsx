@@ -40,7 +40,7 @@ async function OrgContent({ params }: { params: PageProps<"/orgs/[id]">["params"
     supabase.from("events").select("id, type, created_at").eq("org_id", id).order("created_at", { ascending: false }).limit(8),
   ]);
 
-  const money = (u: bigint | string) => `${formatUnits(u, org.asset.decimals)} ${org.asset.code} (devnet)`;
+  const money = (u: bigint | string) => `${formatUnits(u, org.asset.decimals)} ${org.asset.code}`;
   const rows = (openRows ?? []).map((e) => ({ ...e, status: e.status as ExpenseStatus })); // the attention list: open requests only, newest first
   const ledger = allExpenses.map((e) => ({ fundId: e.fund_id as string, status: e.status as ExpenseStatus, amountUnits: e.amount_units as string }));
   const totals = orgTotals(allIncomes.map((i) => ({ fundId: i.fund_id as string | null, amountUnits: i.amount_units as string })), ledger, (funds ?? []).map((f) => f.id));

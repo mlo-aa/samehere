@@ -22,8 +22,9 @@ export default function OverviewView({ view: v, t, banner }: { view: OverviewDat
   // Balance cards: glass with a different wash each, a big number and the asset as a chip.
   const stat = (label: string, value: string, tone = "", hint = "") => (
     <div className={`card card-pad tex flex flex-col gap-2 ${tone}`}>
-      <div className="flex items-center justify-between gap-2"><div className="label">{label}</div><span className="chip !px-2 !py-0.5 !text-[11px]">{v.assetCode}</span></div>
-      <div className="tabular font-heading text-4xl font-semibold tracking-[-0.04em] sm:text-5xl">{value}</div>
+      <div className="label">{label}</div>
+      {/* One line, always: the size follows the card's width and the length of the figure ("10 USDC" is big, "1,234,567.89 USDC" shrinks). */}
+      <div className="stat-fit"><div className="tabular font-heading font-semibold tracking-[-0.04em]" style={{ fontSize: `min(3rem, calc(100cqi / ${Math.max(5, value.length) * 0.56}))` }}>{value}</div></div>
       {hint && <div className="hint">{hint}</div>}
     </div>
   );
@@ -33,7 +34,7 @@ export default function OverviewView({ view: v, t, banner }: { view: OverviewDat
       <div className="card card-hero tex relative overflow-hidden p-6 sm:p-8">
         <div className="relative flex flex-wrap items-end justify-between gap-6">
           <div className="flex min-w-0 flex-col gap-2">
-            <div className="label">{t("Solana devnet")} · {v.assetCode} (devnet)</div>
+            <div className="label">{v.assetCode}</div>
             <div className="flex items-center gap-3">
               <OrgAvatar name={v.orgName} src={v.logoUrl} size="lg" />
               <h1 className="page-title min-w-0 break-words">{v.orgName}</h1>

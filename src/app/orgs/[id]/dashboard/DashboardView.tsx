@@ -67,8 +67,7 @@ function MonthlyChart({ flows, money, locale, t }: { flows: MonthFlow[]; money: 
 }
 
 export default function DashboardView({ exportError, locale, orgId, org, data, now, t }: Props) {
-  const net = org.chain === "stellar" ? "testnet" : "devnet";
-  const money = (u: bigint | string) => `${trimDecimals(formatUnits(u, org.decimals), 2)} ${org.code} (${net})`;
+  const money = (u: bigint | string) => `${trimDecimals(formatUnits(u, org.decimals), 2)} ${org.code}`;
   const s = data.summary;
   const iso = (d: Date) => d.toISOString().slice(0, 10);
   const defaultFrom = iso(new Date(now.getTime() - 29 * 86_400_000));

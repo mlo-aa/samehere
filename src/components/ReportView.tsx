@@ -11,7 +11,7 @@ const short = (s: string) => `${s.slice(0, 6)}…${s.slice(-6)}`;
 /** Presentational only: it renders what it is given. The public page gives it the allowlisted PublicReport and nothing else. */
 export default function ReportView({ report, summary, locale = "en" }: { report: PublicReport; summary: { text: string; ai: boolean }; locale?: Locale }) {
   const t = translator(locale);
-  const money = (u: string) => `${formatUnits(u, report.asset.decimals)} ${report.asset.code} (${report.network})`;
+  const money = (u: string) => `${formatUnits(u, report.asset.decimals)} ${report.asset.code}`;
   const stat = (label: string, value: string, strong = false) => (
     <div className="flex flex-col gap-1">
       <div className="label">{label}</div>

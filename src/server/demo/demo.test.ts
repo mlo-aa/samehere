@@ -25,11 +25,11 @@ describe("the demo receipt", () => {
   it("is deterministic, so its SHA-256 is a constant the demo can quote", () => {
     expect(receiptSha256(demoReceiptPdf())).toBe(receiptSha256(demoReceiptPdf()));
     // Pinned: if the receipt content changes, the hash quoted in the README must change with it.
-    expect(DEMO_RECEIPT_SHA256()).toBe("ca5d7bf29a0dcf8365f99c70ef2625605a79dc56333d7b939fa6538aa5e23ca8");
+    expect(DEMO_RECEIPT_SHA256()).toBe("adedf02992a11efbca34f71e19dd218483ee35480d28498bef4314aad7f0583f");
     expect(receiptSha256(buildDemoReceiptPdf({ provider: "x", concept: "y", amountText: "z", date: "2026-01-01", invoiceNo: "n" }))).not.toBe(DEMO_RECEIPT_SHA256());
   });
   it("shows the venue, the amount and says it is fictional", () => {
-    for (const s of [STORY.provider, "1000 USDC \\(devnet\\)", "Fictional data", "demo, not a real invoice"]) expect(text).toContain(s); // parentheses are escaped inside a PDF string
+    for (const s of [STORY.provider, "1000 USDC", "Fictional data", "demo, not a real invoice"]) expect(text).toContain(s); // parentheses are escaped inside a PDF string
   });
   it("escapes characters that would break the PDF syntax", () => {
     const t = new TextDecoder().decode(buildDemoReceiptPdf({ provider: "A (B) \\ C", concept: "ñandú", amountText: "1", date: "d", invoiceNo: "n" }));
@@ -103,7 +103,7 @@ describe("the figures of the demo, formatted the way the screens do (as text, in
     const { fundSummary, checkLiquidity } = await import("@/domain/liquidity");
     const { formatUnits } = await import("@/domain/money");
     const sum = fundSummary([{ fundId: null, amountUnits: STORY.incomeUnits }], [{ fundId: "f", status: "solicitado", amountUnits: STORY.requestUnits }], "f");
-    expect(`${formatUnits(sum.free.toString(), 6)} USDC (devnet)`).toBe("-1000 USDC (devnet)"); // the incomes page
+    expect(`${formatUnits(sum.free.toString(), 6)} USDC`).toBe("-1000 USDC"); // the incomes page
     const c = checkLiquidity({ fundId: "f", incomes: [], expenses: [{ fundId: "f", status: "solicitado", amountUnits: STORY.requestUnits }], balanceUnits: STORY.incomeUnits, reserveUnits: "0" });
     expect(`${formatUnits(c.fundFree.toString(), 6)}`).toBe("-1000"); // the "(free after this request: ...)" hint
   });
@@ -112,21 +112,21 @@ describe("the figures of the demo, formatted the way the screens do (as text, in
 describe("the figures of the demo", () => {
   const s = demoScreens();
   it("the fund starts with no money: proposing is BLOCKED by liquidity at exactly -1000", () => {
-    expect(s.fundBeforeAssign).toEqual({ assigned: "0 USDC (devnet)", paid: "0 USDC (devnet)", reserved: "1000 USDC (devnet)", free: "-1000 USDC (devnet)" });
-    expect(s.proposeBlocked).toEqual({ allowed: false, message: "Not enough free money in this fund", hint: "(free after this request: -1000 USDC (devnet))" });
+    expect(s.fundBeforeAssign).toEqual({ assigned: "0 USDC", paid: "0 USDC", reserved: "1000 USDC", free: "-1000 USDC" });
+    expect(s.proposeBlocked).toEqual({ allowed: false, message: "Not enough free money in this fund", hint: "(free after this request: -1000 USDC)" });
   });
   it("after assigning the 3000 income, 2000 are free and the proposal is allowed", () => {
-    expect(s.incomeDetected).toBe("3000 USDC (devnet)");
-    expect(s.fundAfterAssign).toEqual({ assigned: "3000 USDC (devnet)", paid: "0 USDC (devnet)", reserved: "1000 USDC (devnet)", free: "2000 USDC (devnet)", proposeAllowed: true });
+    expect(s.incomeDetected).toBe("3000 USDC");
+    expect(s.fundAfterAssign).toEqual({ assigned: "3000 USDC", paid: "0 USDC", reserved: "1000 USDC", free: "2000 USDC", proposeAllowed: true });
   });
   it("after the verified payment: 3000 assigned, 1000 paid, nothing reserved, 2000 free, and the vault holds 2000", () => {
-    expect(s.fundAfterPaid).toEqual({ assigned: "3000 USDC (devnet)", paid: "1000 USDC (devnet)", reserved: "0 USDC (devnet)", free: "2000 USDC (devnet)" });
-    expect(s.vaultAfterPayment).toBe("2000 USDC (devnet)");
+    expect(s.fundAfterPaid).toEqual({ assigned: "3000 USDC", paid: "1000 USDC", reserved: "0 USDC", free: "2000 USDC" });
+    expect(s.vaultAfterPayment).toBe("2000 USDC");
   });
   it("the public report and its summary say exactly this", () => {
     expect(s.publicReport).toEqual({
-      received: "3000 USDC (devnet)", paid: "1000 USDC (devnet)", reserved: "0 USDC (devnet)", balance: "2000 USDC (devnet)", free: "2000 USDC (devnet)",
-      summary: "This fund received 3000 USDC (devnet) and has paid 1000 USDC (devnet) in 1 verified payment. No money is reserved by open requests. 2000 USDC (devnet) is still free. The largest spending category is venue (1000 USDC (devnet)).",
+      received: "3000 USDC", paid: "1000 USDC", reserved: "0 USDC", balance: "2000 USDC", free: "2000 USDC",
+      summary: "This fund received 3000 USDC and has paid 1000 USDC in 1 verified payment. No money is reserved by open requests. 2000 USDC is still free. The largest spending category is venue (1000 USDC).",
     });
   });
 });

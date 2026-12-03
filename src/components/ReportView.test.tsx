@@ -20,9 +20,9 @@ describe("ReportView", () => {
     expect(es(true)).toContain("Resumen generado con IA");
     expect(es(false)).not.toContain("Resumen generado con IA");
   });
-  it("shows the figures with the asset as 'USDC (devnet)', the explorer links and the receipt hash", () => {
+  it("shows the figures with the asset as 'USDC', the explorer links and the receipt hash", () => {
     const h = html(false);
-    expect(h).toContain("45 USDC (devnet)");
+    expect(h).toContain("45 USDC");
     expect(h).toContain('href="https://explorer.test/tx/paySig1"');
     expect(h).toContain("a".repeat(64));
   });
@@ -38,7 +38,7 @@ describe("ReportView with an overcommitted fund (negative figures)", () => {
   it("renders negative balance and free amounts instead of crashing", () => {
     const over: PublicReport = { ...report, totals: { incomeUnits: "1000000", paidUnits: "3000000", pendingUnits: "1000000", balanceUnits: "-2000000", freeUnits: "-3000000" } };
     const h = renderToStaticMarkup(<ReportView report={over} summary={{ text: "x", ai: false }} />);
-    expect(h).toContain("-2 USDC (devnet)");
-    expect(h).toContain("-3 USDC (devnet)");
+    expect(h).toContain("-2 USDC");
+    expect(h).toContain("-3 USDC");
   });
 });
