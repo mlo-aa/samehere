@@ -27,7 +27,7 @@ export default function AppHeader() {
 }
 
 function HomeLink({ label }: { label: string }) {
-  return <Link href="/" aria-label={label} className="rounded-full transition-opacity hover:opacity-80"><Logo size={22} /></Link>;
+  return <Link href="/" aria-label={label} className="inline-flex min-h-11 items-center rounded-full transition-opacity hover:opacity-80"><Logo size={22} /></Link>;
 }
 
 async function TranslatedHomeLink() {

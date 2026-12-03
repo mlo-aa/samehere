@@ -243,3 +243,16 @@ html { scroll-padding-top: calc(var(--header-h) + 0.75rem); }
 @media (prefers-reduced-motion: reduce) {
   .tour { animation: none; }
 }
+
+/* Phones and touch screens: inputs at 16px (iOS Safari zooms in on anything smaller) and tap targets of at least 44px. */
+@media (max-width: 767px), (pointer: coarse) {
+  .input, .input-sm, select.input, textarea.input { font-size: 16px; min-height: 44px; }
+  .btn, .btn-sm, .nav-tab { min-height: 44px; }
+  .btn-sm, .nav-tab { padding-block: 0.6rem; }
+  input:not([type="checkbox"], [type="radio"], [type="range"], [type="file"]), select, textarea { font-size: 16px; }
+  input[type="checkbox"], input[type="radio"] { min-width: 1.25rem; min-height: 1.25rem; }
+  button, [role="button"], [role="switch"], summary { min-height: 44px; }
+  .link, .back-link, header a, nav a, footer a, .timeline a { display: inline-flex; align-items: center; min-height: 44px; }
+}
+/* Nothing a person types or reads may push the page sideways. */
+html, body { max-width: 100%; overflow-x: clip; }

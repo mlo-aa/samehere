@@ -9,7 +9,9 @@ import type { ProposalState } from "@/chain/port";
 import { getOrgContext, treasuryOf } from "@/server/context";
 import { HttpError, readerFor } from "@/server/http";
 import ExpenseActions from "./ExpenseActions";
-import { getT } from "@/i18n/server";
+import { getLocale, getT } from "@/i18n/server";
+import RequestTimeline from "@/components/RequestTimeline";
+import { buildTimeline } from "@/domain/timeline";
 import { paymentReadiness } from "@/domain/readiness";
 import { readinessText } from "@/lib/readinessText";
 import { declaredTeamOf } from "@/server/context";
@@ -25,6 +27,7 @@ export default function ExpensePage(props: PageProps<"/orgs/[id]/expenses/[eid]"
 async function Content({ params }: { params: PageProps<"/orgs/[id]/expenses/[eid]">["params"] }) {
   const { id, eid } = await params;
   const t = await getT();
+  const locale = await getLocale();
   let ctx;
   try {
     ctx = await getOrgContext(id);
@@ -39,7 +42,7 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/expenses/[eid
   // A short-lived link to the private file, created with the viewer's own session (storage RLS applies).
   const signed = e.receipt_path ? (await supabase.storage.from("receipts").createSignedUrl(e.receipt_path, 120)).data?.signedUrl : undefined;
   const { data: prop } = await supabase.from("proposals").select("chain_ref, status, execute_signature, verified_at").eq("expense_id", eid).maybeSingle();
-  const { data: people } = await supabase.from("members").select("display_name, wallet").eq("org_id", id);
+  const { data: people } = await supabase.from("members").select("id, display_name, wallet").eq("org_id", id);
   const reader = readerFor(org.chain);
   const treasury = treasuryOf(org);
   // The state shown here is read from the chain, not from our database.
@@ -57,6 +60,15 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/expenses/[eid
   const names = Object.fromEntries((people ?? []).filter((m) => m.wallet).map((m) => [m.wallet as string, m.display_name]));
   const statusLabel: Record<ExpenseStatus, string> = { solicitado: t("Requested"), propuesto: t("Awaiting approvals"), aprobado: t("Approved · ready to pay"), pagado: t("Paid · verified on-chain"), rechazado: t("Rejected") };
   const money = (u: string) => `${formatUnits(u, org.asset.decimals)} ${org.asset.code}`;
+  const { data: evs } = await supabase.from("events").select("type, created_at").eq("org_id", id).contains("payload", { expense_id: eid }).in("type", ["expense.approved", "expense.rejected"]);
+  const when = (type: string) => evs?.find((x) => x.type === type)?.created_at ?? null;
+  const requester = (people ?? []).find((m) => m.display_name && e.requester_id === m.id);
+  const steps = buildTimeline({
+    status: e.status as ExpenseStatus, createdAt: e.created_at, needed: declaredTeamOf(org).threshold, approvals: chain?.approvals.length ?? 0,
+    approverNames: (chain?.approvals ?? []).map((w) => names[w] ?? ""), ...(requester ? { requesterName: requester.display_name as string } : {}),
+    approvedAt: when("expense.approved"), rejectedAt: when("expense.rejected"), verifiedAt: prop?.verified_at ?? null,
+    txUrl: prop?.execute_signature ? reader.explorerUrl("tx", prop.execute_signature) : null,
+  });
   const r = (e.ai_extraction ?? {}) as { provider?: string; amountUnits?: string; currency?: string; date?: string; category?: string; amount_matches_request?: boolean };
 
   return (
@@ -71,6 +83,11 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/expenses/[eid
           <span className="tabular text-2xl font-semibold tracking-tight">{money(e.amount_units)}</span>
         </div>
       </header>
+
+      <section className="card card-pad flex flex-col gap-3" aria-labelledby="progress-title">
+        <h2 id="progress-title" className="label">{t("Request progress")}</h2>
+        <RequestTimeline steps={steps} t={t} locale={locale} />
+      </section>
 
       <section className="card card-pad flex flex-col gap-2 text-sm">
         <div>{t("Fund")}: <b>{fund?.name}</b></div>
