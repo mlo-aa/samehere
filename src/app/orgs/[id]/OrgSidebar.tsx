@@ -30,6 +30,7 @@ export default function OrgSidebar({ orgId, orgName, isAdmin }: { orgId: string;
     { href: base, label: t("Overview"), on: path === base },
     { href: `${base}/incomes`, label: t("Incomes and funds"), on: path.startsWith(`${base}/incomes`) || path.startsWith(`${base}/funds`) },
     { href: `${base}/expenses`, label: t("Requests"), on: path.startsWith(`${base}/expenses`) },
+    ...(isAdmin ? [{ href: `${base}/dashboard`, label: t("Finance"), on: path.startsWith(`${base}/dashboard`) }] : []),
     ...(isAdmin ? [{ href: `${base}/invite`, label: t("Invitations"), on: path.startsWith(`${base}/invite`) }] : []),
   ];
   return (

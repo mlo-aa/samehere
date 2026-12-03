@@ -116,6 +116,15 @@ async function Content() {
         </div>
       </section>
 
+      <section aria-labelledby="finance" className="flex flex-col gap-4">
+        <h2 id="finance" style={{ fontSize: "clamp(1.6rem, 4vw, 2.2rem)" }}>{t("Finance dashboard")}</h2>
+        <div className="grid gap-3 md:grid-cols-3">
+          <div className="card card-pad"><h3 className="text-xl">{t("Where the money is")}</h3><p className="mt-2 text-ink-500">{t("Administrators see the balance read from the chain, what came in and went out this month and last month, the average monthly spend, and how many months the balance lasts at that pace.")}</p></div>
+          <div className="card card-pad"><h3 className="text-xl">{t("What waits for a signature")}</h3><p className="mt-2 text-ink-500">{t("The approval queue lists pending requests oldest first, marks the ones waiting more than 3 days, and shows which admins still have to sign.")}</p></div>
+          <div className="card card-pad"><h3 className="text-xl">{t("Reports you can download")}</h3><p className="mt-2 text-ink-500">{t("Choose a date range and download a CSV or a PDF with every request, its status, a link to the receipt and a link to the transaction on the explorer. Only administrators can export.")}</p></div>
+        </div>
+      </section>
+
       <section aria-labelledby="try" className="flex flex-col items-start gap-4">
         <h2 id="try" style={{ fontSize: "clamp(1.6rem, 4vw, 2.2rem)" }}>{t("Try it")}</h2>
         <p className="max-w-2xl text-ink-500">{t("Create an account, open the dashboard and start an organization. Everything runs on devnet with test tokens.")}</p>
