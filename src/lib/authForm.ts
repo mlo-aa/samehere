@@ -42,3 +42,36 @@ export function emailSendError(message: string, code: string | undefined, t: T =
     ? t("We could not send the email right now. Try again in a few minutes.")
     : friendlyAuthError(message, code, t);
 }
+
+// ---- email code (one-time password) ----
+export const OTP_LENGTH = 6;
+export const RESEND_SECONDS = 60;
+/** Supabase's default lifetime of an email code. Only used to tell "expired" from "wrong" after Supabase's single "expired or invalid" error. */
+export const OTP_TTL_MS = 3_600_000;
+
+/** Keeps only the digits (people paste "123 456" or "123-456") and at most 6. */
+export const cleanCode = (raw: string): string => raw.replace(/\D/g, "").slice(0, OTP_LENGTH);
+
+export function validateCode(code: string, t: T = id): string | null {
+  return code.length === OTP_LENGTH ? null : t("Enter the 6-digit code.");
+}
+
+/** Message for a failed verifyOtp. Supabase answers "expired or invalid" for both, so the time since the code was sent decides which one to say. */
+export function otpVerifyError(message: string, code: string | undefined, elapsedMs: number, t: T = id): string {
+  const m = `${code ?? ""} ${message}`.toLowerCase();
+  if (/rate limit|over_.*_rate_limit|too many/.test(m)) return t("Too many attempts. Wait a few minutes and try again.");
+  if (/expired|invalid|otp_expired|not found/.test(m)) {
+    return elapsedMs >= OTP_TTL_MS ? t("The code expired. Request a new one.") : t("That code is not right. Check it and try again, or request a new one.");
+  }
+  return t("Something went wrong. Try again in a moment.");
+}
+
+/** Message for a failed "email me a code" request (login: the account must already exist). */
+export function otpSendError(message: string, code: string | undefined, t: T = id): string {
+  const m = `${code ?? ""} ${message}`.toLowerCase();
+  if (/signups? not allowed|otp_disabled|user not found|user_not_found/.test(m)) return t("We did not find an account with that email. Create one first.");
+  return emailSendError(message, code, t);
+}
+
+/** Where to go after a session was made in the browser from an email code: the server claims invitations there, then continues to `next`. */
+export const claimUrl = (origin: string, next: string): string => `${origin}/auth/claim?next=${encodeURIComponent(next)}`;

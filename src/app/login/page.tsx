@@ -8,7 +8,8 @@ import { Shape } from "@/components/BrandShapes";
 import { PasskeyLoginButton } from "@/components/PasskeyButtons";
 import { useSearchParams } from "next/navigation";
 import { BRAND } from "@/config/brand";
-import { authLinkError, friendlyAuthError, MIN_PASSWORD, safeNext, validateCredentials } from "@/lib/authForm";
+import OtpCodeForm, { type AuthFailure } from "@/components/OtpCodeForm";
+import { authLinkError, claimUrl, friendlyAuthError, MIN_PASSWORD, otpSendError, safeNext, validateCredentials } from "@/lib/authForm";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 
@@ -59,25 +60,41 @@ function LoginForm() {
     }
   }
 
-  async function sendLink(e: React.FormEvent) {
+  /** Emails a 6-digit code (and, in the same email, the sign-in link). Only for people who already have an account. */
+  async function requestCode(): Promise<AuthFailure | null> {
+    const { error: err } = await createSupabaseBrowser().auth.signInWithOtp({
+      email: email.trim(),
+      options: { shouldCreateUser: false, emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath())}` },
+    });
+    return err ? { message: err.message, code: (err as { code?: string }).code } : null;
+  }
+
+  async function sendCode(e: React.FormEvent) {
     e.preventDefault();
     setError("");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError(t("Enter a valid email address.")); return; }
     setBusy(true);
     try {
-      const { error: err } = await createSupabaseBrowser().auth.signInWithOtp({
-        email: email.trim(),
-        options: { emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath())}` },
-      });
-      if (err) throw err;
+      const failure = await requestCode();
+      if (failure) { setError(otpSendError(failure.message ?? "", failure.code, t)); return; }
       setLink("sent");
-      toast.success(t("Sign-in link sent. Check your inbox."));
-    } catch (err) {
-      const a = err as { message?: string; code?: string };
-      setError(friendlyAuthError(a.message ?? "", a.code, t));
+      toast.success(t("Code sent. Check your inbox."));
     } finally {
       setBusy(false);
     }
+  }
+
+  async function verifyCode(token: string): Promise<AuthFailure | null> {
+    const { error: err } = await createSupabaseBrowser().auth.verifyOtp({ email: email.trim(), token, type: "email" });
+    if (err) return { message: err.message, code: (err as { code?: string }).code };
+    // The session cookie exists now. /auth/claim claims any invitation for this mailbox (what the email link does), then goes on.
+    window.location.assign(claimUrl(window.location.origin, nextPath()));
+    return null;
+  }
+
+  async function resendCode(): Promise<AuthFailure | null> {
+    const failure = await requestCode();
+    return failure ? { message: otpSendError(failure.message ?? "", failure.code, t) } : null;
   }
 
   return (
@@ -102,7 +119,7 @@ function LoginForm() {
           <form onSubmit={submitPassword} className="flex flex-col gap-3" noValidate>
             <div className="flex flex-col gap-1.5">
               <label htmlFor="login-email" className="label">{t("Email")}</label>
-              <input id="login-email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t("you@community.org")} className="input" />
+              <input id="login-email" type="email" required autoComplete="email" value={email} readOnly={link === "sent"} onChange={(e) => setEmail(e.target.value)} placeholder={t("you@community.org")} className="input" />
             </div>
             <div className="flex flex-col gap-1.5">
               <label htmlFor="login-password" className="label">{t("Password")}</label>
@@ -127,13 +144,16 @@ function LoginForm() {
 
           <div className="border-t border-stone pt-4">
             {link === "sent" ? (
-              <p className="notice">{t("Check your inbox. The link signs you in on this device.")}</p>
+              <div className="flex flex-col gap-2">
+                <OtpCodeForm email={email.trim()} onVerify={verifyCode} onResend={resendCode} />
+                <button type="button" className="link self-start text-sm" onClick={() => setLink("open")}>{t("Use another email")}</button>
+              </div>
             ) : link === "closed" ? (
-              <button type="button" className="link text-sm" onClick={() => setLink("open")}>{t("Prefer no password? Email me a sign-in link")}</button>
+              <button type="button" className="link text-sm" onClick={() => setLink("open")}>{t("Prefer no password? Email me a code")}</button>
             ) : (
-              <form onSubmit={sendLink} className="flex flex-col gap-2">
-                <p className="hint">{t("We email a link to the address above. No password needed.")}</p>
-                <button disabled={!configured || busy} aria-busy={busy} className="btn btn-outline">{busy ? t("Sending...") : t("Email me a link")}</button>
+              <form onSubmit={sendCode} className="flex flex-col gap-2">
+                <p className="hint">{t("We email a 6-digit code to the address above (and a link, if you prefer it). No password needed.")}</p>
+                <button disabled={!configured || busy} aria-busy={busy} className="btn btn-outline">{busy ? t("Sending...") : t("Get a code")}</button>
               </form>
             )}
           </div>
