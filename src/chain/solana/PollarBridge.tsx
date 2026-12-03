@@ -4,7 +4,7 @@
 // without keys the SDK chunk is never requested.
 import { PollarProvider, usePollar, walletNotReadyReason } from "@pollar/react";
 import type { TransactionInstruction } from "@solana/web3.js";
-import { useCallback, useEffect, useMemo, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WalletPort } from "../port";
 import { STELLAR_CREATE_TIMEOUT_MS, classifyCreateError, stellarStatusOf, waitForStellarWallet } from "./pollarStellar";
 import type { PollarWalletState } from "./pollarWallet";
@@ -35,13 +35,23 @@ function Reporter({ onState }: { onState: (s: PollarWalletState) => void }) {
     return () => { clearTimeout(id); setTimedOut(false); };
   }, [waiting, attempt]);
   const { createWallet, getClient } = p;
+  // One token per attempt: a createWallet() that finishes late (an old attempt, or after the screen is gone) must not touch the state
+  // of the attempt that is running now. Unmounting aborts the wait and invalidates the running attempt.
+  const attemptRef = useRef(0);
+  const abortRef = useRef<AbortController | null>(null);
+  useEffect(() => () => { attemptRef.current += 1; abortRef.current?.abort(); }, []);
   const createStellarWallet = useCallback(() => {
+    abortRef.current?.abort();
+    const ac = new AbortController();
+    abortRef.current = ac;
+    const mine = ++attemptRef.current;
+    const live = () => attemptRef.current === mine && !ac.signal.aborted;
     setCreating(true); setUnavailable(false); setCreateFailed(false); setTimedOut(false); setAttempt((n) => n + 1);
     createWallet()
       // Created, but the session may take a moment to list it: look a few times before deciding the app does not serve Stellar.
-      .then(async () => { if (!(await waitForStellarWallet(() => getClient().getWallets()))) setUnavailable(true); })
-      .catch((e: unknown) => { if (classifyCreateError(e) === "unavailable") setUnavailable(true); else setCreateFailed(true); })
-      .finally(() => setCreating(false));
+      .then(async () => { const found = await waitForStellarWallet(() => getClient().getWallets(), { signal: ac.signal }); if (live() && !found) setUnavailable(true); })
+      .catch((e: unknown) => { if (!live()) return; if (classifyCreateError(e) === "unavailable") setUnavailable(true); else setCreateFailed(true); })
+      .finally(() => { if (live()) setCreating(false); });
   }, [createWallet, getClient]);
   // Only a wallet Pollar says is usable gets a port: signing before its account exists would just fail.
   const stellarAddress = stellarStatus === "ready" ? stellarWallet?.address ?? null : null;

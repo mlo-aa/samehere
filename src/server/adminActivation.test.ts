@@ -24,6 +24,13 @@ const user = { email: "Ana@x.co" };
 const link = { emailLinkSession: true };
 
 describe("resolveMyInvites", () => {
+  it("tells the screen which chain each invitation is on, so it only asks for a Stellar account when it needs one", async () => {
+    const w = await world();
+    const mk = (chain: "solana" | "stellar"): ActivationStore => ({ ...w.store, invitesForEmail: async () => [{ id: "i1", orgId: "org1", chain, multisigRef: w.t.multisigRef, wallet: null, addedOnChain: false }] });
+    const nf = dir({ status: "not_found" });
+    expect(await resolveMyInvites({ directory: nf, reader: w.chain, store: mk("stellar") }, user, link)).toEqual([{ orgId: "org1", chain: "stellar", stage: "needs_wallet" }]);
+    expect(await resolveMyInvites({ directory: nf, reader: w.chain, store: mk("solana") }, user, link)).toEqual([{ orgId: "org1", chain: "solana", stage: "needs_wallet" }]);
+  });
   it("refuses a session that did not come from an email link, before touching anything", async () => {
     const w = await world();
     await expect(resolveMyInvites({ directory: dir({ status: "found", wallet: "Admin0Wallet1", userId: "u" }), reader: w.chain, store: w.store }, user, { emailLinkSession: false })).rejects.toThrow(/link/);

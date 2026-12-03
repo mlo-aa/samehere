@@ -11,7 +11,7 @@ import { useToast } from "@/components/ui/Toaster";
 import { useT } from "@/i18n/client";
 
 type Stage = "needs_wallet" | "waiting_for_admin" | "wallet_service_unavailable" | "chain_unavailable" | "active";
-interface Status { orgId: string; stage: Stage; wallet?: string }
+interface Status { orgId: string; chain?: "solana" | "stellar"; stage: Stage; wallet?: string }
 
 const TEXT: Record<Stage, string> = {
   needs_wallet: "Create your wallet with this email. It takes a minute and needs no extension or seed phrase.",
@@ -67,6 +67,8 @@ function Flow({ email }: { email: string }) {
   }, [statuses, check]);
 
   // A Pollar session for ANOTHER email would create a wallet that the invitation can never use: say so instead of waiting forever.
+  // Only an invitation to a Stellar organization needs a Stellar account: a Solana invitation never asks for one.
+  const needsStellar = !!statuses?.some((s) => s.chain === "stellar" && s.stage !== "active");
   const wrongEmail = !!pollar.email && !!email && pollar.email !== email.trim().toLowerCase();
   const step = !pollar.signedIn ? 1 : statuses?.some((s) => s.stage === "waiting_for_admin") ? 3 : 2;
   return (
@@ -87,7 +89,7 @@ function Flow({ email }: { email: string }) {
             <span className="flex flex-col gap-1">
               {pollar.address && <span>{t("Wallet ready:")} <span className="break-all font-mono text-xs">{pollar.address}</span> <span className="chip">Solana</span></span>}
               {pollar.stellarAddress && <span>{t("Wallet ready:")} <span className="break-all font-mono text-xs">{pollar.stellarAddress}</span> <span className="chip">Stellar</span></span>}
-              {pollar.signedIn && !pollar.stellarAddress && <StellarSetup pollar={pollar} />}
+              {pollar.signedIn && !pollar.stellarAddress && needsStellar && <StellarSetup pollar={pollar} />}
             </span>
           ) : (
             <>

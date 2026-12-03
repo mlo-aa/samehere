@@ -25,7 +25,7 @@ function setSession(opts: { wallets?: W[]; authenticated?: boolean; configStatus
   let wallets = opts.wallets ?? [];
   sdk.p = {
     isAuthenticated: opts.authenticated ?? true, configStatus: opts.configStatus ?? "ready",
-    get wallets() { return wallets; },
+    get wallets() { return [...wallets]; },
     openLoginModal: vi.fn(), logout: vi.fn(), retryConfig: vi.fn(),
     createWallet: vi.fn(async () => { await opts.createWallet?.(); if (opts.after) wallets = opts.after; return {}; }),
     getClient: () => ({ getUserProfile: () => ({ mail: "Ana@Example.com" }), getWallets: () => (opts.after ?? wallets) }),
@@ -172,5 +172,41 @@ describe("5. Pollar's config failed to load", () => {
     setSession({ authenticated: false, configStatus: "ready" });
     mount();
     expect(last.configError).toBe(false);
+  });
+});
+
+describe("6. late results never touch the wrong attempt or an unmounted screen", () => {
+  it("an old createWallet() that fails after a retry started does not overwrite the retry's state", async () => {
+    const rejects: ((e: Error) => void)[] = []; const resolves: (() => void)[] = [];
+    let call = 0;
+    const list: W[] = [SOLANA];
+    setSession({ wallets: list }); // the same array backs the SDK's list and getWallets()
+    (sdk.p as { createWallet: unknown }).createWallet = vi.fn(() => new Promise<unknown>((res, rej) => {
+      if (call++ === 0) rejects.push(rej); else resolves.push(() => { list.push({ ...STELLAR, provisioning: "READY" }); res({}); });
+    }));
+    mount();
+    act(() => last.createStellarWallet());          // attempt 1
+    act(() => last.createStellarWallet());          // retry while attempt 1 is still running
+    await act(async () => { rejects[0](new Error("old failure")); await Promise.resolve(); });
+    await settle();
+    expect(last.stellarStatus).toBe("creating");    // the old failure and its finally were ignored
+    await act(async () => { resolves[0](); await Promise.resolve(); });
+    await settle();
+    expect(last.stellarStatus).toBe("ready");
+  });
+  it("after unmount nothing is reported and no timer is left polling", async () => {
+    vi.useFakeTimers();
+    setSession({ wallets: [SOLANA], after: [SOLANA] });
+    const view = mount();
+    act(() => last.createStellarWallet());
+    await act(async () => { await vi.advanceTimersByTimeAsync(1100); }); // inside the polling pause
+    const errors = vi.spyOn(console, "error").mockImplementation(() => undefined);
+    view.unmount();
+    const seen = last;
+    await vi.advanceTimersByTimeAsync(10_000);
+    expect(last).toBe(seen);                         // no state was reported after the screen went away
+    expect(vi.getTimerCount()).toBe(0);              // the polling pause and the timeout were cleared
+    expect(errors).not.toHaveBeenCalled();           // and no "state update on an unmounted component"
+    errors.mockRestore();
   });
 });

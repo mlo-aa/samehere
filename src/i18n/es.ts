@@ -1,4 +1,5 @@
-// Spanish dictionary. The English text is the key (see ./index.ts). Neutral Spanish: infinitives and impersonal forms, nothing regional.
+// Spanish dictionary. The English text is the key (see ./index.ts). Informal voseo for anything addressed to the person ("Probá de nuevo",
+// "Elegí"), and infinitives or impersonal forms for labels and actions. Nothing else regional.
 // Placeholders such as {n} must appear in both languages (a test checks it). Do not translate the brand: it is always "samehere".
 export const es: Record<string, string> = {
   "We could not load the sign-in service. Try again.": "No pudimos cargar el servicio de acceso. Probá de nuevo.",

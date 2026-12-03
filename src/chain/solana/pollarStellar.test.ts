@@ -49,6 +49,17 @@ describe("timeout and polling", () => {
     expect(await waitForStellarWallet(() => [{ chain: "SOLANA" }], { attempts: 3, delayMs: 10, sleep })).toBe(false);
     expect(sleep).toHaveBeenCalledTimes(2); // no pause after the last look
   });
+  it("an aborted signal stops the waiting at once: no more looks, and the pause ends early", async () => {
+    const ac = new AbortController();
+    const look = vi.fn(() => [{ chain: "SOLANA" }]);
+    const p = waitForStellarWallet(look, { attempts: 5, delayMs: 60_000, signal: ac.signal }); // the real pause would last a minute
+    await Promise.resolve();
+    ac.abort();
+    expect(await p).toBe(false);
+    expect(look).toHaveBeenCalledTimes(1);
+    expect(await waitForStellarWallet(look, { signal: ac.signal })).toBe(false); // already aborted: it does not even look
+    expect(look).toHaveBeenCalledTimes(1);
+  });
 });
 
 describe("activationOf (what step 2 shows)", () => {

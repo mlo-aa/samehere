@@ -49,14 +49,28 @@ export const STELLAR_CREATE_TIMEOUT_MS = 45_000;
 export const WALLET_POLL_ATTEMPTS = 4;
 export const WALLET_POLL_DELAY_MS = 1_000;
 
-/** True as soon as `getWallets()` shows a STELLAR wallet; checks `attempts` times, `delayMs` apart, so the first look is immediate. */
+/**
+ * True as soon as `getWallets()` shows a STELLAR wallet; checks `attempts` times, `delayMs` apart, so the first look is immediate.
+ * `signal` stops the waiting at once (the screen went away or a newer attempt started): the answer is then false and means nothing.
+ */
 export async function waitForStellarWallet(
   getWallets: () => { chain?: string }[],
-  { attempts = WALLET_POLL_ATTEMPTS, delayMs = WALLET_POLL_DELAY_MS, sleep = (ms: number) => new Promise<void>((r) => setTimeout(r, ms)) } = {},
+  { attempts = WALLET_POLL_ATTEMPTS, delayMs = WALLET_POLL_DELAY_MS, signal, sleep = defaultSleep }: { attempts?: number; delayMs?: number; signal?: AbortSignal; sleep?: (ms: number, signal?: AbortSignal) => Promise<void> } = {},
 ): Promise<boolean> {
   for (let i = 0; i < attempts; i++) {
+    if (signal?.aborted) return false;
     if (getWallets().some((w) => w.chain === "STELLAR")) return true;
-    if (i < attempts - 1) await sleep(delayMs);
+    if (i < attempts - 1) await sleep(delayMs, signal);
   }
   return false;
+}
+
+/** A pause that ends early (and clears its timer) when the signal aborts. */
+function defaultSleep(ms: number, signal?: AbortSignal): Promise<void> {
+  return new Promise<void>((resolve) => {
+    if (signal?.aborted) return resolve();
+    const done = () => { clearTimeout(id); signal?.removeEventListener("abort", done); resolve(); };
+    const id = setTimeout(done, ms);
+    signal?.addEventListener("abort", done);
+  });
 }
