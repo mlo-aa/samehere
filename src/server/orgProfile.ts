@@ -2,6 +2,7 @@
 // (organizations_update / org_logos_* use is_admin), so a bug in this file cannot widen who may do it.
 import "server-only";
 import { checkProfile } from "@/domain/orgProfile";
+import { checkLinks } from "@/domain/publicProfile";
 import type { OrgContext } from "./context";
 import { HttpError } from "./http";
 import { processLogo } from "./logoImage";
@@ -13,13 +14,16 @@ function assertAdmin(ctx: OrgContext) {
   if (ctx.member.role !== "admin") throw new HttpError(403, "Only administrators can edit the community profile.");
 }
 
-export async function saveProfile(ctx: OrgContext, input: { name?: unknown; description?: unknown }): Promise<{ name: string; description: string | null }> {
+export async function saveProfile(ctx: OrgContext, input: { name?: unknown; description?: unknown; links?: unknown }): Promise<{ name: string; description: string | null; links?: { url: string }[] }> {
   assertAdmin(ctx);
   const checked = checkProfile(input);
   if (!checked.ok) throw new HttpError(400, checked.error);
-  const { data, error } = await ctx.supabase.from("organizations").update({ name: checked.name, description: checked.description }).eq("id", ctx.org.id).select("id");
+  const links = input.links === undefined ? null : checkLinks(input.links); // links are optional in the request: older clients do not send them
+  if (links && !links.ok) throw new HttpError(400, links.error);
+  const patch = { name: checked.name, description: checked.description, ...(links ? { links: links.links } : {}) };
+  const { data, error } = await ctx.supabase.from("organizations").update(patch).eq("id", ctx.org.id).select("id");
   if (error || !data || data.length === 0) throw new HttpError(error ? 400 : 403, "Could not save the profile. Try again.");
-  return { name: checked.name, description: checked.description };
+  return { name: checked.name, description: checked.description, ...(links ? { links: links.links } : {}) };
 }
 
 export async function saveLogo(ctx: OrgContext, bytes: Uint8Array): Promise<{ logoPath: string }> {

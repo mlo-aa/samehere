@@ -31,7 +31,13 @@ export interface TimelineInput {
   summary?: boolean;
 }
 
+/** The public (summary) view says nothing about WHO did each step, not even by role: only what happened and when. */
 export function buildTimeline(i: TimelineInput): TimelineStep[] {
+  const steps = buildSteps(i);
+  return i.summary ? steps.map((s) => ({ ...s, role: null })) : steps;
+}
+
+function buildSteps(i: TimelineInput): TimelineStep[] {
   const paid = i.status === "pagado";
   const rejected = i.status === "rechazado";
   const approved = paid || i.status === "aprobado";

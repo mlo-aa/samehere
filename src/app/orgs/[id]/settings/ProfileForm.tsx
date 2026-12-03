@@ -7,7 +7,7 @@ import { useToast } from "@/components/ui/Toaster";
 import { DESCRIPTION_MAX, LOGO_MAX_BYTES, NAME_MAX } from "@/domain/orgProfile";
 import { useT } from "@/i18n/client";
 
-export interface ProfileInitial { name: string; description: string; logoUrl: string | null }
+export interface ProfileInitial { name: string; description: string; logoUrl: string | null; links?: string[] }
 
 /** Name, description and logo of the community, with a live preview. Admins only (the server and the database check it again). */
 export default function ProfileForm({ orgId, initial }: { orgId: string; initial: ProfileInitial }) {
@@ -17,6 +17,7 @@ export default function ProfileForm({ orgId, initial }: { orgId: string; initial
   const fileInput = useRef<HTMLInputElement>(null);
   const [name, setName] = useState(initial.name);
   const [description, setDescription] = useState(initial.description);
+  const [links, setLinks] = useState((initial.links ?? []).join("\n"));
   const [logoUrl, setLogoUrl] = useState<string | null>(initial.logoUrl);
   const [picked, setPicked] = useState<File | null>(null);
   const [preview, setPreview] = useState<string | null>(null);
@@ -37,14 +38,14 @@ export default function ProfileForm({ orgId, initial }: { orgId: string; initial
     setPicked(file);
   }
 
-  const dirty = name.trim() !== initial.name || description.trim() !== initial.description.trim() || !!picked;
+  const dirty = name.trim() !== initial.name || description.trim() !== initial.description.trim() || links.trim() !== (initial.links ?? []).join("\n").trim() || !!picked;
   const valid = name.trim().length > 0 && name.trim().length <= NAME_MAX && description.length <= DESCRIPTION_MAX;
 
   async function save() {
     if (!valid || busy) return;
     setBusy(true); setError("");
     try {
-      const res = await fetch(`/api/orgs/${orgId}/profile`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, description }) });
+      const res = await fetch(`/api/orgs/${orgId}/profile`, { method: "PATCH", headers: { "content-type": "application/json" }, body: JSON.stringify({ name, description, links: links.split("\n").filter((l) => l.trim()) }) });
       const body = (await res.json().catch(() => ({}))) as { error?: string };
       if (!res.ok) throw new Error(t(body.error ?? "Could not save the profile. Try again."));
       if (picked) {
@@ -101,6 +102,12 @@ export default function ProfileForm({ orgId, initial }: { orgId: string; initial
         <span className="label">{t("Description")} <span className="chip">{t("Optional")}</span></span>
         <textarea className="input min-h-24 !rounded-2xl" value={description} maxLength={DESCRIPTION_MAX} rows={3} onChange={(e) => setDescription(e.target.value)} placeholder={t("What is this community for?")} />
         <span className="hint !text-sm tabular" aria-live="polite">{description.length}/{DESCRIPTION_MAX}</span>
+      </label>
+
+      <label className="flex flex-col gap-1">
+        <span className="label">{t("Links")} <span className="chip">{t("Optional")}</span></span>
+        <textarea className="input min-h-20 !rounded-2xl" value={links} rows={3} onChange={(e) => setLinks(e.target.value)} placeholder={"https://example.org\ninstagram.com/yourcommunity"} inputMode="url" autoCapitalize="none" spellCheck={false} />
+        <span className="hint !text-sm">{t("Website and social networks, one per line (up to 5). They appear on your public profile.")}</span>
       </label>
 
       {error && <p role="alert" className="notice notice-danger break-words">{error}</p>}

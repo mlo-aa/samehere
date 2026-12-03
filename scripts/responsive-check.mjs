@@ -22,7 +22,7 @@ for (const [w, h] of SIZES) {
       const el = document.documentElement;
       const wide = [...document.querySelectorAll("body *")].filter((n) => n.getBoundingClientRect().right > innerWidth + 1 && getComputedStyle(n).position !== "fixed" && !n.closest("[data-allow-scroll], .app-side-nav, [aria-hidden='true'], svg"))
         .slice(0, 5).map((n) => `${n.tagName.toLowerCase()}.${String(n.className).slice(0, 40)}`);
-      const smallInputs = [...document.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=hidden]), select, textarea")].filter((n) => parseFloat(getComputedStyle(n).fontSize) < 16).length;
+      const smallInputs = [...document.querySelectorAll("input:not([type=checkbox]):not([type=radio]):not([type=hidden]):not([type=file]), select, textarea")].filter((n) => parseFloat(getComputedStyle(n).fontSize) < 16).length;
       const small = [...document.querySelectorAll("a[href], button, [role=button], [role=switch]")].filter((n) => { const b = n.getBoundingClientRect(); return b.width > 0 && b.height > 0 && b.height < 43.5 && !n.closest(".sr-only") && getComputedStyle(n).display !== "inline"; }).slice(0, 5).map((n) => (n.textContent || n.getAttribute("aria-label") || "").trim().slice(0, 24));
       return { overflow: el.scrollWidth > innerWidth + 1, scrollWidth: el.scrollWidth, wide, smallInputs, small };
     });

@@ -24,11 +24,10 @@ describe("request timeline", () => {
   it("a request not proposed yet is current at the first step", () => {
     expect(states(buildTimeline({ ...base, status: "solicitado", approvals: 0 }))[0]).toBe("requested:current");
   });
-  it("public summary: one approval step, roles only, never names", () => {
+  it("public summary: one approval step, no names and no roles of people", () => {
     const s = buildTimeline({ ...base, status: "pagado", approvals: 2, summary: true, requesterName: "Ana", approverNames: ["Beto"], verifiedAt: "2026-12-03T12:00:00Z" });
     expect(states(s)).toEqual(["requested:done", "approved:done", "paid:done", "verified:done"]);
-    // the public caller passes no names; roles are what is shown
-    expect(s.every((x) => x.role !== null)).toBe(true);
+    expect(s.every((x) => x.role === null && x.name === undefined)).toBe(true);
   });
   it("private view carries who voted by order", () => {
     const s = buildTimeline({ ...base, status: "propuesto", approvals: 1, approverNames: ["Beto"] });

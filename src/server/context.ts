@@ -14,7 +14,7 @@ export interface OrgRow {
   /** The optional profile (migration 0008). Absent before that migration: the app then shows initials. */
   description?: string | null; logo_path?: string | null;
   /** The public transparency page (migration 0010): /c/<slug> exists only while public_page is true. */
-  slug?: string | null; public_page?: boolean;
+  slug?: string | null; public_page?: boolean; links?: { url: string }[];
 }
 
 export const declaredTeamOf = (org: Pick<OrgRow, "declared_threshold" | "declared_members">): DeclaredTeam =>

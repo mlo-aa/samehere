@@ -7,7 +7,7 @@ import { saveProfile } from "@/server/orgProfile";
 export async function PATCH(request: Request, ctx: RouteContext<"/api/orgs/[id]/profile">) {
   try {
     const { id } = await ctx.params;
-    const body = (await request.json().catch(() => null)) as { name?: unknown; description?: unknown } | null;
+    const body = (await request.json().catch(() => null)) as { name?: unknown; description?: unknown; links?: unknown } | null;
     if (!body || typeof body !== "object") return NextResponse.json({ error: "Invalid request" }, { status: 400 });
     return NextResponse.json(await saveProfile(await getOrgContext(id), body));
   } catch (e) { return errorResponse(e); }

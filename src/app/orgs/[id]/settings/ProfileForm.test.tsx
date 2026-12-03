@@ -40,7 +40,7 @@ describe("community settings form", () => {
     await waitFor(() => expect(refresh).toHaveBeenCalled());
     expect(calls()[0][0]).toBe("/api/orgs/o1/profile");
     expect(calls()[0][1].method).toBe("PATCH");
-    expect(JSON.parse(calls()[0][1].body as string)).toEqual({ name: "Orbit Plus", description: "Neighbors" });
+    expect(JSON.parse(calls()[0][1].body as string)).toEqual({ name: "Orbit Plus", description: "Neighbors", links: [] });
     expect(calls()[1][0]).toBe("/api/orgs/o1/logo");
     expect(calls()[1][1].method).toBe("POST");
     expect((calls()[1][1].body as FormData).get("file")).toBeInstanceOf(File);
@@ -81,3 +81,15 @@ describe("community settings form", () => {
 });
 
 function within(root: HTMLElement) { return { initials: root.querySelector("[data-testid=org-initials]")?.textContent }; }
+
+describe("links field", () => {
+  it("sends the typed links, one per line, and enables Save when they change", async () => {
+    mount();
+    expect(saveBtn().disabled).toBe(true);
+    fireEvent.change(screen.getByRole("textbox", { name: /Links/ }), { target: { value: "casa.org\ninstagram.com/casa\n" } });
+    expect(saveBtn().disabled).toBe(false);
+    await act(async () => { fireEvent.click(saveBtn()); });
+    await waitFor(() => expect(calls().length).toBeGreaterThan(0));
+    expect(JSON.parse(calls()[0][1].body as string).links).toEqual(["casa.org", "instagram.com/casa"]);
+  });
+});
