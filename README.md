@@ -175,6 +175,7 @@ In the Supabase SQL Editor, in this order (each one after the previous):
 5. `supabase/migrations/0005_org_admins_later.sql`: declared team (2-of-3) per organization, admin invitations by email and their activation (server only). Idempotent; it must be applied before using "Just me for now".
 
 6. `supabase/migrations/0006_passkeys.sql`: `user_passkeys` (the owner reads and deletes their own; only the server writes) and one-time `webauthn_challenges` with an atomic `consume_webauthn_challenge`. Idempotent; needed for passkeys.
+7. `supabase/migrations/0007_passkey_sessions_rate_limits.sql`: `passkey_sessions` (which Supabase sessions were created by a passkey, so they never claim email invitations; server-only) and `rate_limits` with an atomic `take_rate_limit` (the passkey limit, 30 per minute, shared by every instance). Idempotent; needed for passkeys.
 
 `supabase/dev-reset.sql` deletes everything samehere owns so you can reapply from scratch (**destructive, development only**).
 
@@ -185,7 +186,7 @@ pnpm lint && pnpm typecheck && pnpm test   # all green before pushing
 pnpm build
 ```
 
-The suite includes domain and money, the chain adapters' contract, the RLS policies against a real in-memory Postgres database (PGlite) with the six migrations (0001 to 0006), the receipt reader with a fake client (including a prompt-injection test), invitations and claiming, and that the README quotes the demo's exact figures. The tests against devnet and against the real Anthropic API are optional and skipped when there is no configuration: `RUN_DEVNET_INTEGRATION=1 pnpm vitest run src/chain/solana` spends test SOL.
+The suite includes domain and money, the chain adapters' contract, the RLS policies against a real in-memory Postgres database (PGlite) with the seven migrations (0001 to 0007), the receipt reader with a fake client (including a prompt-injection test), invitations and claiming, and that the README quotes the demo's exact figures. The tests against devnet and against the real Anthropic API are optional and skipped when there is no configuration: `RUN_DEVNET_INTEGRATION=1 pnpm vitest run src/chain/solana` spends test SOL.
 
 ## Devnet scripts (`scripts/`)
 

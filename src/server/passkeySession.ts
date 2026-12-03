@@ -1,11 +1,11 @@
 // Creates the Supabase session of a user who just proved a passkey, on the server. The service role never leaves it: we ask Supabase for
 // a one-time email-link token for that user and redeem it right here with the cookie-bound client, which sets the session cookies.
 import "server-only";
-import { cookies } from "next/headers";
-import { PASSKEY_SESSION_COOKIE, sessionIdOf } from "@/lib/sessionMarker";
+import { sessionIdOf } from "@/lib/sessionMarker";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { PasskeyError } from "./passkeys";
+import { recordPasskeySession } from "./passkeySessionStore";
 
 export async function startSessionFor(userId: string): Promise<void> {
   const admin = createSupabaseAdmin();
@@ -20,7 +20,14 @@ export async function startSessionFor(userId: string): Promise<void> {
   if (error || !tokenHash) throw new Error("Could not start the session");
   const { data: session, error: verifyError } = await supabase.auth.verifyOtp({ token_hash: tokenHash, type: "magiclink" });
   if (verifyError || !session.session) throw new Error("Could not start the session");
-  // Remember which session came from a passkey, so it cannot claim email invitations (see lib/sessionMarker).
+  // Remember, on the server, which session came from a passkey (see lib/sessionMarker). If we cannot, the session must not survive:
+  // an unmarked passkey session would look like an email-link session.
   const sessionId = sessionIdOf(session.session.access_token);
-  if (sessionId) (await cookies()).set(PASSKEY_SESSION_COOKIE, sessionId, { httpOnly: true, secure: true, sameSite: "lax", path: "/", maxAge: 60 * 60 * 24 * 30 });
+  try {
+    if (!sessionId) throw new Error("no session id");
+    await recordPasskeySession(admin, sessionId, userId);
+  } catch {
+    await supabase.auth.signOut();
+    throw new Error("Could not start the session");
+  }
 }

@@ -102,6 +102,18 @@ describe("login", () => {
     }
     expect((await s.deps.passkeys.forUser(ANA.id))[0].counter).toBe(9); // the refused ones did not touch it
   });
+  it("user verification is REQUIRED: options ask for it and an assertion or registration without the UV flag is refused", async () => {
+    const s = setup();
+    expect((await registrationOptions(s.deps, rp, ANA)).authenticatorSelection?.userVerification).toBe("required");
+    expect((await loginOptions(s.deps, rp)).userVerification).toBe("required");
+    const o = await registrationOptions(s.deps, rp, ANA);
+    expect(await code(registerPasskey(s.deps, rp, ANA, s.key.create({ challenge: o.challenge, rpId: rp.id, origin: rp.origin, flags: 0x41 })))).toBe("invalid"); // UP + AT, no UV
+    await enroll(s);
+    const l = await loginOptions(s.deps, rp);
+    expect(await code(loginWithPasskey(s.deps, rp, s.key.get({ challenge: l.challenge, rpId: rp.id, origin: rp.origin, flags: 0x01 })))).toBe("invalid"); // UP only
+    const l2 = await loginOptions(s.deps, rp);
+    expect(await code(loginWithPasskey(s.deps, rp, s.key.get({ challenge: l2.challenge, rpId: rp.id, origin: rp.origin })))).toBe("ok");
+  });
   it("platform passkeys that always report counter 0 still work", async () => {
     const s = setup(); s.key.zeroCounter = true; await enroll(s);
     for (let i = 0; i < 2; i++) {

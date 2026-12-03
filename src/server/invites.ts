@@ -3,15 +3,17 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { canClaimInvites } from "@/domain/invites";
-import { cookies } from "next/headers";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
-import { PASSKEY_SESSION_COOKIE, trustedAmr } from "@/lib/sessionMarker";
+import { trustedAmr } from "@/lib/sessionMarker";
+import { isPasskeySessionIn } from "./passkeySessionStore";
 
 /** How the current session authenticated (`amr` claim of its JWT). Empty when it cannot be read. */
 export async function getSessionAmr(supabase: SupabaseClient): Promise<unknown> {
   const { data } = await supabase.auth.getClaims();
   // A session created by a passkey carries an email-OTP label from Supabase; it must not count as an email link (see lib/sessionMarker).
-  return trustedAmr(data?.claims, (await cookies()).get(PASSKEY_SESSION_COOKIE)?.value);
+  // Looked up in the database, never in a cookie. Without the service role nothing can claim invitations anyway, so "not a passkey" is safe.
+  const admin = createSupabaseAdmin();
+  return trustedAmr(data?.claims, admin ? isPasskeySessionIn(admin) : async () => false);
 }
 
 /**

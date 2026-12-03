@@ -10,7 +10,7 @@ const Body = z.object({ response: z.object({ id: z.string().max(1400), rawId: z.
 export async function POST(request: Request) {
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-  const ctx = passkeyContext(request, clientKey(request));
+  const ctx = await passkeyContext(request, clientKey(request));
   if (ctx instanceof NextResponse) return ctx;
   try {
     const { userId } = await loginWithPasskey(ctx.deps, ctx.rp, parsed.data.response as never);

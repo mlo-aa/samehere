@@ -1,13 +1,23 @@
 // A session created by a passkey proves "this is the person who registered the passkey", NOT "this person controls the mailbox".
-// Supabase labels the session it creates from our server-side token as an email-OTP session, so we remember which session id came
-// from a passkey and treat it as a non-email-link session (it must never be able to claim email invitations).
-export const PASSKEY_SESSION_COOKIE = "samehere-pk-session";
+// Supabase labels the session it creates from our server-side token as an email-OTP session, so the server remembers (table
+// passkey_sessions, migration 0007) which session ids came from a passkey and treats them as non-email-link sessions: they must never
+// claim email invitations. The browser cannot influence this: it is keyed by the session_id claim of a verified access token.
 
-/** The `amr` to trust for a session: nothing that looks like an email link when the session was created by a passkey. */
-export function trustedAmr(claims: { amr?: unknown; session_id?: unknown } | null | undefined, markedSessionId: string | undefined): unknown {
+/** Is this session id one the server created for a passkey sign-in? Must throw (or return true) when it cannot tell. */
+export type IsPasskeySession = (sessionId: string) => Promise<boolean>;
+
+/**
+ * The `amr` to trust for a session. FAILS CLOSED: if the lookup errors, or the token has no session id, we cannot rule out a passkey
+ * session, so the otp label is not trusted (a real email link then simply signs in again; it claims on the next link).
+ */
+export async function trustedAmr(claims: { amr?: unknown; session_id?: unknown } | null | undefined, isPasskeySession: IsPasskeySession): Promise<unknown> {
   if (!claims) return undefined;
-  if (markedSessionId && typeof claims.session_id === "string" && claims.session_id === markedSessionId) return [{ method: "passkey" }];
-  return claims.amr;
+  if (typeof claims.session_id !== "string") return [{ method: "unknown" }];
+  try {
+    return (await isPasskeySession(claims.session_id)) ? [{ method: "passkey" }] : claims.amr;
+  } catch {
+    return [{ method: "unknown" }];
+  }
 }
 
 /** The `session_id` claim of a Supabase access token. We just minted the token, so decoding without verifying is enough here. */
