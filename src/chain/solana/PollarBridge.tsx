@@ -3,6 +3,11 @@
 // The ONLY file that imports the Pollar SDK. It is loaded on demand by pollarWallet.tsx, and only when a Test mode key exists, so
 // without keys the SDK chunk is never requested.
 import { PollarProvider, usePollar, walletNotReadyReason } from "@pollar/react";
+// The SDK ships its modal styles separately and does not inject them: without this sheet the login modal renders unstyled at the end of
+// <body> (static, no z-index, giant logo). It lives here, not in the root layout, so the sheet loads with the SDK chunk (only when a Test
+// mode key exists) instead of weighing on every page. Its rules are unlayered and prefixed `.pollar-*`, so they win over Tailwind's layered
+// preflight and do not touch our classes.
+import "@pollar/react/styles.css";
 import type { TransactionInstruction } from "@solana/web3.js";
 import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WalletPort } from "../port";

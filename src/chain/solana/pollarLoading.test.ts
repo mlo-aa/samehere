@@ -10,6 +10,10 @@ describe("the Pollar SDK is loaded on demand", () => {
     expect(read("pollarWallet.tsx")).toMatch(/dynamic\(\(\) => import\("\.\/PollarBridge"\)/);
     expect(read("PollarBridge.tsx")).toMatch(/from "@pollar\/react"/);
   });
+  it("the SDK stylesheet is imported next to the SDK (the modal is unstyled without it) and nowhere else", () => {
+    expect(read("PollarBridge.tsx")).toMatch(/^import "@pollar\/react\/styles\.css";$/m);
+    expect(read("pollarWallet.tsx")).not.toMatch(/styles\.css/);
+  });
   it("the bridge is rendered only when a Test mode key exists", () => {
     expect(read("pollarWallet.tsx")).toMatch(/if \(!pollarConfigured\) return <>\{children\}<\/>/);
   });
