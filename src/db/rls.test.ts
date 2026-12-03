@@ -64,7 +64,7 @@ beforeAll(async () => {
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
     alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
   `);
-  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
+  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql", "0006_passkeys.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
   await db.query(`select set_config('request.jwt.claim.role', 'service_role', false)`);
   await db.exec(`
     insert into auth.users (id, email) values
@@ -799,5 +799,44 @@ describe("admins added later by email (0005)", () => {
     const sql = fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations/0005_org_admins_later.sql"), "utf8");
     await db.exec(sql);
     await db.exec(sql);
+  });
+});
+
+describe("passkeys (0006)", () => {
+  const server = { role: "service_role" as const };
+  const insertKey = (user: string, cred: string) => db.query(`insert into user_passkeys (user_id, credential_id, public_key) values ('${user}', '${cred}', 'pk')`);
+  it("the owner reads and deletes their own passkeys; nobody else sees them; nobody writes from the client", async () => {
+    await as(server, () => insertKey(U.alice, "cred-alice"));
+    await as(server, () => insertKey(U.bob, "cred-bob"));
+    expect(await as(as_(U.alice), async () => (await db.query<{ credential_id: string }>(`select credential_id from user_passkeys`)).rows.map((r) => r.credential_id))).toEqual(["cred-alice"]);
+    expect(await as(as_(U.eve), async () => (await db.query(`select 1 from user_passkeys`)).rows.length)).toBe(0);
+    await as(as_(U.alice), () => expectDenied(insertKey(U.alice, "forged")));
+    await as(as_(U.alice), () => expectDenied(db.query(`update user_passkeys set counter = 99`)));
+    await as(as_(U.alice), () => db.query(`delete from user_passkeys where credential_id = 'cred-bob'`)); // not hers: deletes nothing
+    expect((await db.query(`select 1 from user_passkeys where credential_id = 'cred-bob'`)).rows.length).toBe(1);
+    await as(as_(U.alice), () => db.query(`delete from user_passkeys where credential_id = 'cred-alice'`));
+    expect((await db.query(`select 1 from user_passkeys where credential_id = 'cred-alice'`)).rows.length).toBe(0);
+    await as({ role: "anon" }, () => expectDenied(db.query(`select 1 from user_passkeys`)));
+  });
+  it("challenges are server only and are consumed exactly once, with purpose, expiry and owner checks", async () => {
+    await as(as_(U.alice), () => expectDenied(db.query(`select 1 from webauthn_challenges`)));
+    await as(server, async () => {
+      await db.query(`insert into webauthn_challenges (challenge, purpose, expires_at) values ('c-login', 'login', now() + interval '5 minutes')`);
+      await db.query(`insert into webauthn_challenges (challenge, purpose, user_id, expires_at) values ('c-reg', 'register', '${U.alice}', now() + interval '5 minutes')`);
+      await db.query(`insert into webauthn_challenges (challenge, purpose, expires_at) values ('c-old', 'login', now() - interval '1 second')`);
+    });
+    const use = (c: string, p: string, u: string | null = null) => as(server, async () => (await db.query<{ ok: boolean }>(`select consume_webauthn_challenge('${c}', '${p}', ${u ? `'${u}'` : "null"}) as ok`)).rows[0].ok);
+    expect(await use("c-login", "login")).toBe(true);
+    expect(await use("c-login", "login")).toBe(false);          // replay
+    expect(await use("c-old", "login")).toBe(false);            // expired
+    expect(await use("c-reg", "login")).toBe(false);            // wrong purpose (and not consumed)
+    expect(await use("c-reg", "register", U.bob)).toBe(false);  // someone else's registration challenge
+    expect(await use("c-reg", "register", U.alice)).toBe(true);
+    expect(await use("c-reg", "register", U.alice)).toBe(false);
+    await as(as_(U.alice), () => expectDenied(db.query(`select consume_webauthn_challenge('x', 'login')`)));
+  });
+  it("0006 can be applied twice (idempotent)", async () => {
+    const sql = fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations/0006_passkeys.sql"), "utf8");
+    await db.exec(sql); await db.exec(sql);
   });
 });

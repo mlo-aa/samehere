@@ -5,6 +5,7 @@ import Image from "next/image";
 import { useToast } from "@/components/ui/Toaster";
 import { useT } from "@/i18n/client";
 import { Shape } from "@/components/BrandShapes";
+import { PasskeyLoginButton } from "@/components/PasskeyButtons";
 import { useSearchParams } from "next/navigation";
 import { BRAND } from "@/config/brand";
 import { authLinkError, friendlyAuthError, MIN_PASSWORD, safeNext, validateCredentials } from "@/lib/authForm";
@@ -121,6 +122,8 @@ function LoginForm() {
             {(error || linkError) && <p role="alert" className="notice notice-danger">{error || linkError}</p>}
             {notice && <p role="status" className="notice">{notice}</p>}
           </form>
+
+          <PasskeyLoginButton />
 
           <div className="border-t border-stone pt-4">
             {link === "sent" ? (

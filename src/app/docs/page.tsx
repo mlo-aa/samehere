@@ -108,6 +108,14 @@ async function Content() {
         </div>
       </section>
 
+      <section aria-labelledby="passkeys" className="flex flex-col gap-4">
+        <h2 id="passkeys" style={{ fontSize: "clamp(1.6rem, 4vw, 2.2rem)" }}>{t("Signing in with a passkey")}</h2>
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="card card-pad"><h3 className="text-xl">{t("Optional, and nothing else changes")}</h3><p className="mt-2 text-ink-500">{t("Add a passkey in Account settings and sign in with your fingerprint, face or device PIN, without typing an email. Your password and email links keep working exactly as before.")}</p></div>
+          <div className="card card-pad"><h3 className="text-xl">{t("How it is checked")}</h3><p className="mt-2 text-ink-500">{t("The server issues a one-time challenge, verifies the signature of your device against the public key it stored, and only then opens your session. A passkey session cannot accept email invitations: that still needs a real email link.")}</p></div>
+        </div>
+      </section>
+
       <section aria-labelledby="try" className="flex flex-col items-start gap-4">
         <h2 id="try" style={{ fontSize: "clamp(1.6rem, 4vw, 2.2rem)" }}>{t("Try it")}</h2>
         <p className="max-w-2xl text-ink-500">{t("Create an account, open the dashboard and start an organization. Everything runs on devnet with test tokens.")}</p>

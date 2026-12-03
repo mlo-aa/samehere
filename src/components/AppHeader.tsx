@@ -61,12 +61,13 @@ export function AccountControls({ email, t }: { email: string; t: (s: string) =>
         <div className="card absolute right-0 top-10 z-50 flex w-56 max-w-[calc(100vw-2rem)] flex-col gap-2 p-3 text-sm shadow-[var(--shadow-lift)]">
           <span className="truncate text-ink-500">{email}</span>
           <Link href="/app" className="btn btn-outline btn-sm">{t("Dashboard")}</Link>
+          <Link href="/app/settings" className="btn btn-outline btn-sm">{t("Account settings")}</Link>
           <form action="/auth/signout" method="post"><button className="btn btn-outline btn-sm w-full">{t("Sign out")}</button></form>
         </div>
       </details>
       <div className="hidden items-center gap-3 sm:flex">
         <Link href="/app" className="btn btn-outline btn-sm">{t("Dashboard")}</Link>
-        <span className="flex items-center gap-2">{avatar}<span className="hidden max-w-48 truncate text-ink-500 lg:inline">{email}</span></span>
+        <Link href="/app/settings" aria-label={t("Account settings")} className="flex items-center gap-2">{avatar}<span className="hidden max-w-48 truncate text-ink-500 lg:inline">{email}</span></Link>
         <form action="/auth/signout" method="post"><button className="btn btn-outline btn-sm">{t("Sign out")}</button></form>
       </div>
     </>
