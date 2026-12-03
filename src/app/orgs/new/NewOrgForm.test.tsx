@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/i18n/client";
 
 const push = vi.fn();
-const pollar = vi.hoisted(() => ({ state: {} as Record<string, unknown>, configured: true, openLogin: vi.fn(), createWallet: vi.fn() }));
+const pollar = vi.hoisted(() => ({ state: {} as Record<string, unknown>, configured: true, openLogin: vi.fn(), createWallet: vi.fn(), retryConfig: vi.fn() }));
 const phantomPort = vi.hoisted(() => ({ value: null as unknown }));
 const signer = vi.hoisted(() => ({ createTreasury: vi.fn(async () => ({ multisigRef: "REF1" })) }));
 
@@ -33,9 +33,9 @@ const type = (label: string | RegExp, value: string) => fireEvent.change(screen.
 const createBtn = () => screen.getByRole("button", { name: /Create community|Working|Retry/ }) as HTMLButtonElement;
 
 beforeEach(() => {
-  vi.resetModules(); push.mockReset(); pollar.openLogin.mockReset(); pollar.createWallet.mockReset(); signer.createTreasury.mockClear();
+  vi.resetModules(); push.mockReset(); pollar.openLogin.mockReset(); pollar.createWallet.mockReset(); pollar.retryConfig.mockReset(); signer.createTreasury.mockClear();
   pollar.configured = true;
-  pollar.state = { ready: true, signedIn: false, stellarStatus: "signed_out", createStellarWallet: pollar.createWallet, openLogin: pollar.openLogin, email: null, stellarPort: null, stellarAddress: null };
+  pollar.state = { ready: true, signedIn: false, stellarStatus: "signed_out", createStellarWallet: pollar.createWallet, stellarReason: null, configError: false, retryConfig: pollar.retryConfig, openLogin: pollar.openLogin, email: null, stellarPort: null, stellarAddress: null };
   phantomPort.value = null;
   vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ id: "org-1" }) })));
 });
@@ -157,6 +157,25 @@ describe("step 2 on Stellar never swallows a click", () => {
     const { I18nProvider: Es } = await import("@/i18n/client"); // same module instance as the form (modules are reset per test)
     render(<Es locale="es"><Form defaultMint="" /></Es>);
     expect(screen.getByRole("alert").textContent).toBe("No pudimos preparar tu cuenta Stellar. Probá de nuevo.");
+  });
+  it("2b) 'Creating your account…' shows Pollar's reason, and after the timeout it offers a retry", async () => {
+    status({ signedIn: true, stellarStatus: "creating", stellarReason: "Your Stellar account is being prepared." });
+    const { rerender } = await mount();
+    expect(screen.getByRole("status").textContent).toContain("Your Stellar account is being prepared.");
+    status({ stellarStatus: "timeout" });
+    const Form = await load();
+    rerender(<I18nProvider locale="en"><Form defaultMint="" /></I18nProvider>);
+    expect(screen.getByRole("alert").textContent).toContain("Your account is taking longer than expected. Try again.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(pollar.createWallet).toHaveBeenCalledTimes(1);
+  });
+  it("5) when Pollar's config failed to load, it shows a retry that calls retryConfig", async () => {
+    status({ configError: true });
+    await mount();
+    expect(screen.getByRole("alert").textContent).toBe("We could not load the sign-in service. Try again.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(pollar.retryConfig).toHaveBeenCalledTimes(1);
+    expect(pollar.openLogin).not.toHaveBeenCalled();
   });
   it("3b) when the app has no Stellar enabled it says so and points to Solana, with no dead button", async () => {
     status({ signedIn: true, stellarStatus: "unavailable" });

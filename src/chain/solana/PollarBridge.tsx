@@ -6,7 +6,7 @@ import { PollarProvider, usePollar, walletNotReadyReason } from "@pollar/react";
 import type { TransactionInstruction } from "@solana/web3.js";
 import { useCallback, useEffect, useMemo, useState } from "react";
 import type { WalletPort } from "../port";
-import { classifyCreateError, stellarStatusOf } from "./pollarStellar";
+import { STELLAR_CREATE_TIMEOUT_MS, classifyCreateError, stellarStatusOf, waitForStellarWallet } from "./pollarStellar";
 import type { PollarWalletState } from "./pollarWallet";
 
 export const POLLAR_NO_PROGRAM_CALLS =
@@ -20,15 +20,26 @@ function Reporter({ onState }: { onState: (s: PollarWalletState) => void }) {
   const [creating, setCreating] = useState(false);
   const [unavailable, setUnavailable] = useState(false);
   const [createFailed, setCreateFailed] = useState(false);
+  const [timedOut, setTimedOut] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const stellarReason = stellarWallet ? walletNotReadyReason(stellarWallet, "STELLAR") : null;
   const stellarStatus = stellarStatusOf({
-    authenticated: p.isAuthenticated, wallet: stellarWallet, notReady: !!stellarWallet && walletNotReadyReason(stellarWallet, "STELLAR") !== null,
-    creating, unavailable, createFailed,
+    authenticated: p.isAuthenticated, wallet: stellarWallet, notReady: stellarReason !== null,
+    creating, unavailable, createFailed, timedOut,
   });
+  // "Creating…" must not spin forever: past the limit it becomes "timeout" (a retry), and a new attempt restarts the clock.
+  const waiting = stellarStatus === "creating" || stellarStatus === "timeout";
+  useEffect(() => {
+    if (!waiting) return;
+    const id = setTimeout(() => setTimedOut(true), STELLAR_CREATE_TIMEOUT_MS);
+    return () => { clearTimeout(id); setTimedOut(false); };
+  }, [waiting, attempt]);
   const { createWallet, getClient } = p;
   const createStellarWallet = useCallback(() => {
-    setCreating(true); setUnavailable(false); setCreateFailed(false);
+    setCreating(true); setUnavailable(false); setCreateFailed(false); setTimedOut(false); setAttempt((n) => n + 1);
     createWallet()
-      .then(() => { if (!getClient().getWallets().some((w) => w.chain === "STELLAR")) setUnavailable(true); }) // created, but not on Stellar: the app does not serve it
+      // Created, but the session may take a moment to list it: look a few times before deciding the app does not serve Stellar.
+      .then(async () => { if (!(await waitForStellarWallet(() => getClient().getWallets()))) setUnavailable(true); })
       .catch((e: unknown) => { if (classifyCreateError(e) === "unavailable") setUnavailable(true); else setCreateFailed(true); })
       .finally(() => setCreating(false));
   }, [createWallet, getClient]);
@@ -63,8 +74,8 @@ function Reporter({ onState }: { onState: (s: PollarWalletState) => void }) {
         return Uint8Array.from(Buffer.from((proof as unknown as { signature: string }).signature, "base64"));
       },
     } : null;
-    return { configured: true, ready: p.configStatus !== "loading", signedIn: p.isAuthenticated, address, email, openLogin: () => p.openLoginModal(), logout: () => p.logout(), port, stellarAddress, stellarPort, stellarStatus, createStellarWallet };
-  }, [p, address, email, stellarAddress, stellarStatus, createStellarWallet]);
+    return { configured: true, ready: p.configStatus !== "loading", signedIn: p.isAuthenticated, address, email, openLogin: () => p.openLoginModal(), logout: () => p.logout(), port, stellarAddress, stellarPort, stellarStatus, createStellarWallet, stellarReason, configError: p.configStatus === "error", retryConfig: () => p.retryConfig() };
+  }, [p, address, email, stellarAddress, stellarStatus, createStellarWallet, stellarReason]);
   useEffect(() => { onState(value); }, [value, onState]);
   return null;
 }

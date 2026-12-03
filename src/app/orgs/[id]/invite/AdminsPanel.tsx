@@ -4,6 +4,8 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { getChainSigner } from "@/chain/registry";
 import type { TreasuryRef } from "@/chain/port";
 import { CHAIN_CONFIG } from "@/lib/chainConfig";
+import PollarActivate from "@/components/PollarActivate";
+import { activationOf } from "@/app/orgs/new/createOrgFlow";
 import { PollarWalletProvider, pollarConfigured, usePollarWallet } from "@/chain/solana/pollarWallet";
 import { ConnectWalletButton, SolanaWalletProvider, useWalletPort } from "@/chain/solana/wallet";
 import { useToast } from "@/components/ui/Toaster";
@@ -129,7 +131,9 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
       {state && state.invites.some((i) => i.stage === "ready_to_add") && (
         <div className="flex flex-col gap-2">
           {!stellar && <ConnectWalletButton />}
-          {pollarConfigured && (stellar ? !pollar.stellarAddress : !phantom && !pollar.address) && <button onClick={pollar.openLogin} className="btn btn-outline btn-sm self-start">{t("Sign in with email instead")}</button>}
+          {pollarConfigured && (stellar ? !pollar.stellarAddress : !phantom && !pollar.address) && (stellar
+            ? <PollarActivate activation={activationOf({ ready: pollar.ready, stellarStatus: pollar.stellarStatus, configError: pollar.configError })} reason={pollar.stellarReason} onActivate={pollar.signedIn ? pollar.createStellarWallet : pollar.openLogin} onRetryConfig={pollar.retryConfig} idleLabel={t("Sign in with email instead")} />
+            : <button onClick={pollar.openLogin} className="btn btn-outline btn-sm self-start">{t("Sign in with email instead")}</button>)}
           <p className="hint !text-sm">{t("The wallet you sign with must already be on the shared account. Adding a person is one signature, and it takes effect right away.")}</p>
         </div>
       )}
