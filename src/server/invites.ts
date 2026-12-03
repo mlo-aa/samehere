@@ -3,12 +3,15 @@
 import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { canClaimInvites } from "@/domain/invites";
+import { cookies } from "next/headers";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
+import { PASSKEY_SESSION_COOKIE, trustedAmr } from "@/lib/sessionMarker";
 
 /** How the current session authenticated (`amr` claim of its JWT). Empty when it cannot be read. */
 export async function getSessionAmr(supabase: SupabaseClient): Promise<unknown> {
   const { data } = await supabase.auth.getClaims();
-  return data?.claims?.amr;
+  // A session created by a passkey carries an email-OTP label from Supabase; it must not count as an email link (see lib/sessionMarker).
+  return trustedAmr(data?.claims, (await cookies()).get(PASSKEY_SESSION_COOKIE)?.value);
 }
 
 /**

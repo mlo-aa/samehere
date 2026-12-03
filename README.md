@@ -37,6 +37,7 @@ Communities, associations, startups and DAOs handle shared money with tools that
 
 ## Features
 
+- **Passkeys (optional)**: sign in with a fingerprint, face or device PIN (WebAuthn, discoverable credentials: no email to type). Add or remove passkeys in *Account settings* (`/app/settings`); the sign-in button is on `/login`. The server verifies the assertion against a one-time challenge (2-minute life), checks the origin and RP ID against an allow-list and that the signature counter only goes up, and then creates the Supabase session itself (the service role never reaches the browser). A passkey session cannot claim email invitations: that still needs a real email link. Password and magic link work exactly as before. Needs migration `0006`.
 - **Email and password sign-in** (at least 8 characters) with sign-up on the same screen, and a magic link as a secondary option. With "Confirm email" turned off in Supabase, sign-up goes straight in.
 - **Organizations with a 2-of-3 multisig (Squads v4)**: admin 1 creates it with **Phantom**. The default is **"Just me for now"**: the multisig starts with a single member, the organization declares 2-of-3 and **payments stay off** until the team is complete; with **"I have all three wallets"** it is created with all three from the start. Someone who is already a member of an existing multisig can also **join** (Join as admin), proving control of their wallet with a one-time signature. Members are read from the chain and re-checked on every admin action.
 - **Admins 2 and 3 by email, with Pollar wallets**: an administrator invites the email; the person signs in to samehere with that same email and chooses "Create my wallet": Pollar (Google or an email code, no extension, no seed phrase) creates an **embedded Solana wallet** for them. An existing administrator adds that wallet to the multisig on-chain; once the team is complete the threshold becomes 2 and payments turn on. Pollar **Test** mode only (`pub_testnet_`/`sec_testnet_`): a Live key is ignored or refused. Pollar holds an embedded wallet's keys: easy access, not self-custody. Phantom remains an option. Details and caveats at <https://samehereapp.vercel.app/docs>.
@@ -151,6 +152,8 @@ Only names are listed: values are requested from each service and never written 
 | `DEMO_ADMIN_EMAIL` | only for `seed:demo`: the email you sign in with | scripts |
 | `NEXT_PUBLIC_APP_URL` | optional: the base URL the seed prints (defaults to <https://samehereapp.vercel.app>) | scripts |
 | `ANTHROPIC_API_KEY`, `AI_MODEL` | receipt reading with AI. Without a key the form is filled by hand; `AI_MODEL` defaults to `claude-sonnet-5-5`. The AI summary of the report is still disabled | server only, never `NEXT_PUBLIC_` |
+| `PASSKEY_RP_ID` | optional: widen the passkey RP ID to a parent domain (it must be a suffix of the request host). Default: the request host | server only |
+| `PASSKEY_ALLOWED_HOSTS` | optional: extra hosts, comma separated, where passkeys may be used (production `samehereapp.vercel.app`, this project's Vercel previews and `localhost` are always allowed) | server only |
 | `NEXT_PUBLIC_STELLAR_RPC_URL` | Soroban RPC for Stellar **testnet** (defaults to `https://soroban-testnet.stellar.org`) | client and server |
 | `NEXT_PUBLIC_STELLAR_TREASURY_WASM_HASH` | hash of the uploaded treasury contract that new Stellar organizations deploy (public; value in `contracts/README.md`) | client |
 | `NEXT_PUBLIC_POLLAR_PUBLISHABLE_KEY` | **publishable** Pollar key in Test mode (`pub_testnet_...`) for email wallets. Optional: without it only Phantom works. A `pub_mainnet_` key is ignored | public by design |
@@ -171,6 +174,8 @@ In the Supabase SQL Editor, in this order (each one after the previous):
 4. `supabase/migrations/0004_invites_server_only.sql`: invitations are written only from the server, approving unconfirmed accounts is removed, and `accept_invites_for_user` is replaced. Can be applied more than once.
 5. `supabase/migrations/0005_org_admins_later.sql`: declared team (2-of-3) per organization, admin invitations by email and their activation (server only). Idempotent; it must be applied before using "Just me for now".
 
+6. `supabase/migrations/0006_passkeys.sql`: `user_passkeys` (the owner reads and deletes their own; only the server writes) and one-time `webauthn_challenges` with an atomic `consume_webauthn_challenge`. Idempotent; needed for passkeys.
+
 `supabase/dev-reset.sql` deletes everything samehere owns so you can reapply from scratch (**destructive, development only**).
 
 ### Tests and quality
@@ -180,7 +185,7 @@ pnpm lint && pnpm typecheck && pnpm test   # all green before pushing
 pnpm build
 ```
 
-The suite includes domain and money, the chain adapters' contract, the RLS policies against a real in-memory Postgres database (PGlite) with the five migrations (0001 to 0005), the receipt reader with a fake client (including a prompt-injection test), invitations and claiming, and that the README quotes the demo's exact figures. The tests against devnet and against the real Anthropic API are optional and skipped when there is no configuration: `RUN_DEVNET_INTEGRATION=1 pnpm vitest run src/chain/solana` spends test SOL.
+The suite includes domain and money, the chain adapters' contract, the RLS policies against a real in-memory Postgres database (PGlite) with the six migrations (0001 to 0006), the receipt reader with a fake client (including a prompt-injection test), invitations and claiming, and that the README quotes the demo's exact figures. The tests against devnet and against the real Anthropic API are optional and skipped when there is no configuration: `RUN_DEVNET_INTEGRATION=1 pnpm vitest run src/chain/solana` spends test SOL.
 
 ## Devnet scripts (`scripts/`)
 
