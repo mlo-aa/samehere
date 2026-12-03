@@ -64,7 +64,7 @@ beforeAll(async () => {
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
     alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
   `);
-  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql", "0006_passkeys.sql", "0007_passkey_sessions_rate_limits.sql", "0008_org_profile.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
+  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql", "0006_passkeys.sql", "0007_passkey_sessions_rate_limits.sql", "0008_org_profile.sql", "0009_invite_links.sql", "0010_public_page_timeline.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
   await db.query(`select set_config('request.jwt.claim.role', 'service_role', false)`);
   await db.exec(`
     insert into auth.users (id, email) values
@@ -937,5 +937,51 @@ describe("organization profile (0008): description, logo and the org-logos bucke
   it("0008 can be applied twice (idempotent)", async () => {
     const sql = fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations/0008_org_profile.sql"), "utf8");
     await db.exec(sql); await db.exec(sql);
+  });
+});
+
+describe("public profile: fund photos and impact metrics (migration 0010)", () => {
+  const PHOTO = `${ORG_A}/${FUND_A}/photo-0123456789ab.webp`;
+  const ins = (uid: string, org = ORG_A, fund = FUND_A, path = PHOTO) => as(as_(uid), async () => (await db.query(`insert into fund_photos (org_id, fund_id, path, caption) values ('${org}','${fund}','${path}','Cap') returning id`)).rows.length);
+  const publicRows = (table: string) => as({ role: "anon" }, async () => (await db.query(`select * from ${table}`)).rows.length);
+
+  it("admins write photos and metrics; others, and admins of another organization, cannot", async () => {
+    expect(await ins(U.alice)).toBe(1);
+    for (const uid of [U.bob, U.carol, U.eve, U.dave]) await expect(ins(uid), uid).rejects.toThrow();
+    await as(as_(U.alice), async () => { await db.query(`insert into fund_metrics (org_id, fund_id, position, value, label) values ('${ORG_A}','${FUND_A}',0,'120','people came')`); });
+    await as(as_(U.bob), async () => expectDenied(db.query(`insert into fund_metrics (org_id, fund_id, position, value, label) values ('${ORG_A}','${FUND_A}',1,'3','events')`)));
+    // a fund of another organization cannot be used (composite foreign key)
+    await expect(ins(U.alice, ORG_A, FUND_B, `${ORG_A}/${FUND_B}/photo-0123456789ab.webp`)).rejects.toThrow();
+  });
+  it("at most 6 metrics per fund and no path outside the fund's own folder", async () => {
+    await as(as_(U.alice), async () => {
+      await expectDenied(db.query(`insert into fund_metrics (org_id, fund_id, position, value, label) values ('${ORG_A}','${FUND_A}',6,'1','x')`));
+      await expectDenied(db.query(`insert into fund_metrics (org_id, fund_id, position, value, label) values ('${ORG_A}','${FUND_A}',0,'1','dup')`));
+    });
+    await expect(ins(U.alice, ORG_A, FUND_A, `${ORG_B}/${FUND_A}/photo-0123456789ab.webp`)).rejects.toThrow();
+  });
+  it("the public sees nothing until BOTH the fund is public and the organization's profile is on", async () => {
+    expect(await publicRows("fund_photos")).toBe(0);
+    expect(await publicRows("fund_metrics")).toBe(0);
+    await asServer(() => db.exec(`update funds set public_profile = true where id = '${FUND_A}'`));
+    expect(await publicRows("fund_photos")).toBe(0); // the organization's profile is still off
+    await asServer(() => db.exec(`update organizations set public_page = true, slug = 'org-a-test' where id = '${ORG_A}'`));
+    expect(await publicRows("fund_photos")).toBe(1);
+    expect(await publicRows("fund_metrics")).toBe(1);
+    await asServer(() => db.exec(`update funds set public_profile = false where id = '${FUND_A}'`));
+    expect(await publicRows("fund_photos")).toBe(0);
+  });
+  it("anon cannot read the organizations, funds or write anything", async () => {
+    await as({ role: "anon" }, async () => {
+      await expectDenied(db.query("select * from organizations"));
+      await expectDenied(db.query("select * from funds"));
+      await expectDenied(db.query(`insert into fund_metrics (org_id, fund_id, position, value, label) values ('${ORG_A}','${FUND_A}',2,'1','x')`));
+    });
+  });
+  it("only admins turn the profile and a fund's public flag on", async () => {
+    const up = (uid: string, sql: string) => as(as_(uid), async () => (await db.query(`${sql} returning id`)).rows.length);
+    expect(await up(U.alice, `update organizations set links = '[{"url":"https://a.test"}]' where id = '${ORG_A}'`)).toBe(1);
+    for (const uid of [U.bob, U.carol, U.dave, U.eve]) expect(await up(uid, `update funds set public_profile = true where id = '${FUND_A}'`), uid).toBe(0);
+    await as(as_(U.alice), async () => expectDenied(db.query(`update organizations set links = '[1,2,3,4,5,6]' where id = '${ORG_A}'`)));
   });
 });

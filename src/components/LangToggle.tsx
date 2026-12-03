@@ -29,7 +29,7 @@ export default function LangToggle({ landing = false, className = "" }: { landin
     <div role="group" aria-label="Language / Idioma" className={`inline-flex rounded-full border border-stone bg-white p-0.5 text-xs font-medium ${className}`}>
       {LOCALES.map((l) => (
         <button key={l} type="button" lang={l} aria-label={NAME[l]} aria-pressed={current === l} onClick={() => pick(l)}
-          className={`rounded-full px-2.5 py-1 transition-colors ${current === l ? "bg-ink text-white" : "text-ink-500 hover:text-ink"}`}>{LABEL[l]}</button>
+          className={`min-h-11 rounded-full px-3 py-1 transition-colors ${current === l ? "bg-ink text-white" : "text-ink-500 hover:text-ink"}`}>{LABEL[l]}</button>
       ))}
     </div>
   );

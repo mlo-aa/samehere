@@ -51,3 +51,25 @@
 /* Balance figure: measured against its own card so the amount and the asset stay on one line. */
 .stat-fit { container-type: inline-size; white-space: nowrap; line-height: 1.1; }
 .stat-fit > div { white-space: nowrap; }
+
+/* ---------------------------------------------------------------- request timeline (vertical tracker) */
+.timeline { list-style: none; margin: 0; padding: 0; display: flex; flex-direction: column; }
+.timeline-step { position: relative; display: grid; grid-template-columns: 1.5rem 1fr; gap: 0.75rem; padding-bottom: 1.25rem; }
+.timeline-step:last-child { padding-bottom: 0; }
+.timeline-step::before { content: ""; position: absolute; left: 0.7rem; top: 1.4rem; bottom: -0.1rem; width: 2px; background: var(--color-stone); }
+.timeline-step:last-child::before { display: none; }
+.timeline-step[data-state="done"]::before { background: var(--color-ocean); }
+.timeline-dot { width: 1.5rem; height: 1.5rem; border-radius: 9999px; border: 2px solid var(--color-stone); background: #fff; display: grid; place-items: center; }
+.timeline-step[data-state="done"] .timeline-dot { background: var(--color-ocean); border-color: var(--color-ocean); }
+.timeline-step[data-state="done"] .timeline-dot::after { content: ""; width: 0.35rem; height: 0.6rem; border: solid #fff; border-width: 0 2px 2px 0; transform: rotate(45deg) translate(-1px, -1px); }
+.timeline-step[data-state="current"] .timeline-dot { border-color: var(--color-ocean); background: #fff; animation: timeline-pulse 1.8s ease-out infinite; }
+.timeline-step[data-state="current"] .timeline-dot::after { content: ""; width: 0.5rem; height: 0.5rem; border-radius: 9999px; background: var(--color-ocean); }
+.timeline-step[data-state="rejected"] .timeline-dot { background: var(--color-danger); border-color: var(--color-danger); }
+.timeline-title { font-weight: 600; letter-spacing: -0.01em; }
+.timeline-step[data-state="pending"] .timeline-title, .timeline-step[data-state="pending"] .timeline-meta { color: var(--color-ink-500); opacity: 0.8; }
+.timeline-step[data-state="rejected"] .timeline-title { color: var(--color-danger); }
+.timeline-meta { display: flex; flex-wrap: wrap; gap: 0.25rem 0.75rem; font-size: 0.8125rem; color: var(--color-ink-500); }
+.timeline-compact .timeline-step { padding-bottom: 0.75rem; }
+.timeline-compact .timeline-title { font-size: 0.875rem; }
+@keyframes timeline-pulse { 0% { box-shadow: 0 0 0 0 rgb(18 86 163 / 0.45); } 70%, 100% { box-shadow: 0 0 0 10px rgb(18 86 163 / 0); } }
+@media (prefers-reduced-motion: reduce) { .timeline-step[data-state="current"] .timeline-dot { animation: none; box-shadow: 0 0 0 4px rgb(18 86 163 / 0.18); } }

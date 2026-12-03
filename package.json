@@ -8,6 +8,7 @@
     "build": "next build",
     "start": "next start",
     "lint": "eslint",
+    "responsive": "node scripts/responsive-check.mjs",
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "seed:demo": "tsx scripts/seed-demo.ts",
