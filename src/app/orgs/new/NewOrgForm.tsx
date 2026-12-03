@@ -11,7 +11,7 @@ import { ConnectWalletButton, SolanaWalletProvider, useWalletPort } from "@/chai
 import { useToast } from "@/components/ui/Toaster";
 import { useT } from "@/i18n/client";
 import NewOrgView from "./NewOrgView";
-import { STELLAR_FUNDING_HINT, createProblem, defaultChain, humanError, isFundingError } from "./createOrgFlow";
+import { STELLAR_FUNDING_HINT, activationOf, createProblem, defaultChain, humanError, isFundingError } from "./createOrgFlow";
 import { SOLANA_RPC_URL } from "@/lib/supabase/env";
 import { proveWallet } from "@/lib/walletProof.client";
 
@@ -91,7 +91,13 @@ function Form({ defaultMint }: { defaultMint: string }) {
       team={team} onTeam={setTeam} others={others} onOther={(i, v) => setOthers(others.map((x, j) => (j === i ? v : x)))}
       mint={mint} onMint={setMint} adminAddress={wallet?.address ?? null}
       account={{ active: !!wallet, label: chain === "stellar" ? pollar.email : null }}
-      onActivate={pollar.openLogin} phantomSlot={<ConnectWalletButton />}
+      activation={activationOf({ ready: pollar.ready, stellarStatus: pollar.stellarStatus })}
+      onActivate={() => {
+        if (!pollar.ready) return;                                   // the button is disabled then; never lose a click silently
+        if (!pollar.signedIn) return pollar.openLogin();             // no session: Pollar's own sign-in window
+        pollar.createStellarWallet();                                // session without a Stellar wallet (or a retry): create it
+      }}
+      phantomSlot={<ConnectWalletButton />}
       problem={problem} busy={busy} step={step} error={error} registeredOnChain={!!created} onCreate={create}
     />
   );

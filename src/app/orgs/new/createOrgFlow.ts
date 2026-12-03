@@ -1,5 +1,6 @@
 // Pure rules of the "create your community" flow, kept apart from the screen so they can be tested without wallets.
 import type { ChainName } from "@/chain/port";
+import type { StellarStatus } from "@/chain/solana/pollarStellar";
 
 type Tr = (key: string, vars?: Record<string, string | number>) => string;
 
@@ -37,4 +38,15 @@ export function humanError(e: unknown, t: Tr): string {
   if (/reject|denied|declin|cancel|closed|refused/i.test(msg)) return t("You cancelled the approval. Try again when you are ready.");
   if (msg && msg.length <= 90 && !/[{}[\]]|0x|\bat \w|Error:|RPC|simulat/i.test(msg)) return msg;
   return t("We could not create it right now. Try again in a moment.");
+}
+
+/** What step 2 shows for Stellar: the sign-in button, the same button while Pollar loads, "creating", or a clear error. */
+export type Activation = "idle" | "loading" | "creating" | "failed" | "unavailable";
+
+export function activationOf(p: { ready: boolean; stellarStatus: StellarStatus }): Activation {
+  if (!p.ready) return "loading"; // a click now would be lost: the SDK is not ready
+  if (p.stellarStatus === "creating") return "creating";
+  if (p.stellarStatus === "failed") return "failed";
+  if (p.stellarStatus === "unavailable") return "unavailable";
+  return "idle"; // signed_out or missing: the button signs in, or creates the missing Stellar wallet
 }

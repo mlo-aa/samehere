@@ -2,10 +2,11 @@
 
 // The ONLY file that imports the Pollar SDK. It is loaded on demand by pollarWallet.tsx, and only when a Test mode key exists, so
 // without keys the SDK chunk is never requested.
-import { PollarProvider, usePollar } from "@pollar/react";
+import { PollarProvider, usePollar, walletNotReadyReason } from "@pollar/react";
 import type { TransactionInstruction } from "@solana/web3.js";
-import { useEffect, useMemo } from "react";
+import { useCallback, useEffect, useMemo, useState } from "react";
 import type { WalletPort } from "../port";
+import { classifyCreateError, stellarStatusOf } from "./pollarStellar";
 import type { PollarWalletState } from "./pollarWallet";
 
 export const POLLAR_NO_PROGRAM_CALLS =
@@ -14,7 +15,25 @@ export const POLLAR_NO_PROGRAM_CALLS =
 function Reporter({ onState }: { onState: (s: PollarWalletState) => void }) {
   const p = usePollar();
   const address = useMemo(() => p.wallets.find((w) => w.chain === "SOLANA")?.address ?? null, [p.wallets]);
-  const stellarAddress = useMemo(() => p.wallets.find((w) => w.chain === "STELLAR")?.address ?? null, [p.wallets]);
+  const stellarWallet = useMemo(() => p.wallets.find((w) => w.chain === "STELLAR") ?? null, [p.wallets]);
+  // Creating a Stellar wallet for a session that has none (for example a Solana-only login). Progress is part of the state we report.
+  const [creating, setCreating] = useState(false);
+  const [unavailable, setUnavailable] = useState(false);
+  const [createFailed, setCreateFailed] = useState(false);
+  const stellarStatus = stellarStatusOf({
+    authenticated: p.isAuthenticated, wallet: stellarWallet, notReady: !!stellarWallet && walletNotReadyReason(stellarWallet, "STELLAR") !== null,
+    creating, unavailable, createFailed,
+  });
+  const { createWallet, getClient } = p;
+  const createStellarWallet = useCallback(() => {
+    setCreating(true); setUnavailable(false); setCreateFailed(false);
+    createWallet()
+      .then(() => { if (!getClient().getWallets().some((w) => w.chain === "STELLAR")) setUnavailable(true); }) // created, but not on Stellar: the app does not serve it
+      .catch((e: unknown) => { if (classifyCreateError(e) === "unavailable") setUnavailable(true); else setCreateFailed(true); })
+      .finally(() => setCreating(false));
+  }, [createWallet, getClient]);
+  // Only a wallet Pollar says is usable gets a port: signing before its account exists would just fail.
+  const stellarAddress = stellarStatus === "ready" ? stellarWallet?.address ?? null : null;
   const email = p.isAuthenticated ? p.getClient().getUserProfile()?.mail?.trim().toLowerCase() || null : null;
   const value = useMemo<PollarWalletState>(() => {
     const port: WalletPort | null = address ? {
@@ -44,8 +63,8 @@ function Reporter({ onState }: { onState: (s: PollarWalletState) => void }) {
         return Uint8Array.from(Buffer.from((proof as unknown as { signature: string }).signature, "base64"));
       },
     } : null;
-    return { configured: true, ready: true, signedIn: p.isAuthenticated, address, email, openLogin: () => p.openLoginModal(), logout: () => p.logout(), port, stellarAddress, stellarPort };
-  }, [p, address, email, stellarAddress]);
+    return { configured: true, ready: p.configStatus !== "loading", signedIn: p.isAuthenticated, address, email, openLogin: () => p.openLoginModal(), logout: () => p.logout(), port, stellarAddress, stellarPort, stellarStatus, createStellarWallet };
+  }, [p, address, email, stellarAddress, stellarStatus, createStellarWallet]);
   useEffect(() => { onState(value); }, [value, onState]);
   return null;
 }

@@ -11,6 +11,7 @@
 import dynamic from "next/dynamic";
 import { createContext, useContext, useState, type ReactNode } from "react";
 import type { WalletPort } from "../port";
+import type { StellarStatus } from "./pollarStellar";
 
 const KEY = process.env.NEXT_PUBLIC_POLLAR_PUBLISHABLE_KEY?.trim() ?? "";
 /** Devnet only (CLAUDE.md rule 4): a publishable key for Live (`pub_mainnet_`) is ignored. */
@@ -34,9 +35,13 @@ export interface PollarWalletState {
   stellarAddress: string | null;
   /** A WalletPort for Stellar: signs Soroban transactions (XDR in, XDR out) and SEP-53 messages through Pollar. */
   stellarPort: WalletPort | null;
+  /** Where the Stellar wallet stands (see pollarStellar.ts). `signed_out` while nobody is signed in. */
+  stellarStatus: StellarStatus;
+  /** For a signed-in user without a Stellar wallet: asks Pollar to create it. Progress shows in `stellarStatus`. */
+  createStellarWallet: () => void;
 }
 
-const OFF: PollarWalletState = { configured: false, ready: true, signedIn: false, address: null, email: null, openLogin: () => undefined, logout: () => undefined, port: null, stellarAddress: null, stellarPort: null };
+const OFF: PollarWalletState = { configured: false, ready: true, signedIn: false, address: null, email: null, openLogin: () => undefined, logout: () => undefined, port: null, stellarAddress: null, stellarPort: null, stellarStatus: "signed_out", createStellarWallet: () => undefined };
 const LOADING: PollarWalletState = { ...OFF, configured: true, ready: false };
 const Ctx = createContext<PollarWalletState>(OFF);
 export const usePollarWallet = (): PollarWalletState => useContext(Ctx);

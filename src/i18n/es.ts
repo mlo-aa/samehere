@@ -1,6 +1,9 @@
 // Spanish dictionary. The English text is the key (see ./index.ts). Neutral Spanish: infinitives and impersonal forms, nothing regional.
 // Placeholders such as {n} must appear in both languages (a test checks it). Do not translate the brand: it is always "samehere".
 export const es: Record<string, string> = {
+  "Creating your account…": "Creando tu cuenta…",
+  "Stellar accounts are not available in this app yet. Choose Solana in Advanced options.": "Las cuentas Stellar todavía no están disponibles en esta app. Elegí Solana en Opciones avanzadas.",
+  "We could not set up your Stellar account. Try again.": "No pudimos preparar tu cuenta Stellar. Probá de nuevo.",
   "Your community's profile": "El perfil de tu comunidad",
   "Optional, and only for admins": "Opcional, y solo para admins",
   "After creating your community, add a short description and a logo in Community settings. Nobody has to: without a logo we show your initials.": "Después de crear tu comunidad, agregá una descripción corta y un logo en Ajustes de la comunidad. No es obligatorio: sin logo mostramos tus iniciales.",

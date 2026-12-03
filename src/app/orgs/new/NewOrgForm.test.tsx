@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/i18n/client";
 
 const push = vi.fn();
-const pollar = vi.hoisted(() => ({ state: {} as Record<string, unknown>, configured: true, openLogin: vi.fn() }));
+const pollar = vi.hoisted(() => ({ state: {} as Record<string, unknown>, configured: true, openLogin: vi.fn(), createWallet: vi.fn() }));
 const phantomPort = vi.hoisted(() => ({ value: null as unknown }));
 const signer = vi.hoisted(() => ({ createTreasury: vi.fn(async () => ({ multisigRef: "REF1" })) }));
 
@@ -33,9 +33,9 @@ const type = (label: string | RegExp, value: string) => fireEvent.change(screen.
 const createBtn = () => screen.getByRole("button", { name: /Create community|Working|Retry/ }) as HTMLButtonElement;
 
 beforeEach(() => {
-  vi.resetModules(); push.mockReset(); pollar.openLogin.mockReset(); signer.createTreasury.mockClear();
+  vi.resetModules(); push.mockReset(); pollar.openLogin.mockReset(); pollar.createWallet.mockReset(); signer.createTreasury.mockClear();
   pollar.configured = true;
-  pollar.state = { openLogin: pollar.openLogin, email: null, stellarPort: null, stellarAddress: null };
+  pollar.state = { ready: true, signedIn: false, stellarStatus: "signed_out", createStellarWallet: pollar.createWallet, openLogin: pollar.openLogin, email: null, stellarPort: null, stellarAddress: null };
   phantomPort.value = null;
   vi.stubGlobal("fetch", vi.fn(async () => ({ ok: true, json: async () => ({ id: "org-1" }) })));
 });
@@ -106,6 +106,64 @@ describe("create community (Stellar by default)", () => {
     expect(screen.getByRole("alert").textContent).not.toContain("faucet"); // only funding failures get the hint
     expect((screen.getByLabelText("Community name") as HTMLInputElement).value).toBe("Orbit");
     expect(push).not.toHaveBeenCalled();
+  });
+});
+
+describe("step 2 on Stellar never swallows a click", () => {
+  const button = () => screen.getByRole("button", { name: /Continue with Google or email|Try again/ }) as HTMLButtonElement;
+  const status = (patch: Record<string, unknown>) => { pollar.state = { ...pollar.state, ...patch }; };
+
+  it("1) while Pollar is not ready the button is disabled and busy (a spinner), and clicking does nothing", async () => {
+    status({ ready: false });
+    await mount();
+    expect(button().disabled).toBe(true);
+    expect(button().getAttribute("aria-busy")).toBe("true");
+    expect(button().querySelector("span[aria-hidden]")).toBeTruthy(); // the spinner
+    fireEvent.click(button());
+    expect(pollar.openLogin).not.toHaveBeenCalled();
+    expect(pollar.createWallet).not.toHaveBeenCalled();
+  });
+  it("1b) once ready, a signed-out visitor gets Pollar's sign-in window", async () => {
+    await mount();
+    expect(button().disabled).toBe(false);
+    fireEvent.click(button());
+    expect(pollar.openLogin).toHaveBeenCalledTimes(1);
+    expect(pollar.createWallet).not.toHaveBeenCalled();
+  });
+  it("2) signed in with only a Solana wallet: the click creates the Stellar wallet (it does not reopen the login), then shows 'Creating your account…' and no button", async () => {
+    status({ signedIn: true, stellarStatus: "missing" });
+    const { rerender } = await mount();
+    fireEvent.click(button());
+    expect(pollar.createWallet).toHaveBeenCalledTimes(1);
+    expect(pollar.openLogin).not.toHaveBeenCalled();
+    status({ stellarStatus: "creating" });
+    const Form = await load();
+    rerender(<I18nProvider locale="en"><Form defaultMint="" /></I18nProvider>);
+    expect(screen.getByRole("status").textContent).toContain("Creating your account…");
+    expect(screen.queryByRole("button", { name: "Continue with Google or email" })).toBeNull();
+    expect(createBtn().disabled).toBe(true); // no account yet
+    status({ stellarStatus: "ready", email: "ana@example.com", stellarAddress: "GADDR", stellarPort: { address: "GADDR" } });
+    rerender(<I18nProvider locale="en"><Form defaultMint="" /></I18nProvider>);
+    await waitFor(() => expect(screen.getByText("Account active: ana@example.com")).toBeTruthy());
+  });
+  it("3) a failed setup shows a short error and a retry that tries again; Spanish too", async () => {
+    status({ signedIn: true, stellarStatus: "failed" });
+    await mount();
+    expect(screen.getByRole("alert").textContent).toBe("We could not set up your Stellar account. Try again.");
+    fireEvent.click(screen.getByRole("button", { name: "Try again" }));
+    expect(pollar.createWallet).toHaveBeenCalledTimes(1);
+    cleanup();
+    const Form = await load();
+    const { I18nProvider: Es } = await import("@/i18n/client"); // same module instance as the form (modules are reset per test)
+    render(<Es locale="es"><Form defaultMint="" /></Es>);
+    expect(screen.getByRole("alert").textContent).toBe("No pudimos preparar tu cuenta Stellar. Probá de nuevo.");
+  });
+  it("3b) when the app has no Stellar enabled it says so and points to Solana, with no dead button", async () => {
+    status({ signedIn: true, stellarStatus: "unavailable" });
+    await mount();
+    expect(screen.getByRole("alert").textContent).toBe("Stellar accounts are not available in this app yet. Choose Solana in Advanced options.");
+    expect(screen.queryByRole("button", { name: /Continue with Google or email|Try again/ })).toBeNull();
+    expect(createBtn().disabled).toBe(true);
   });
 });
 
