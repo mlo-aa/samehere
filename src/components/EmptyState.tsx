@@ -5,8 +5,8 @@ import { Shape } from "./BrandShapes";
 export default function EmptyState({ title, children, action, tone = "empty" }: { title: string; children?: ReactNode; action?: ReactNode; tone?: "empty" | "error" }) {
   const error = tone === "error";
   return (
-    <div role={error ? "alert" : undefined} className={`card relative flex items-start gap-4 overflow-hidden p-5 sm:p-6 ${error ? "!border-danger" : "card-tint"}`}>
-      <span aria-hidden="true" className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl ${error ? "bg-white" : "bg-white shadow-sm"}`}>
+    <div role={error ? "alert" : undefined} className={`card tex relative flex items-start gap-4 overflow-hidden p-5 sm:p-6 ${error ? "!border-danger" : "card-tint glass-aurora"}`}>
+      <span aria-hidden="true" className={`grid h-12 w-12 shrink-0 place-items-center rounded-2xl border border-white/80 bg-white/80 shadow-[var(--shadow-soft)] backdrop-blur`}>
         <Shape width={30} fill={error ? "var(--color-danger)" : "var(--color-ocean)"} />
       </span>
       <div className="flex min-w-0 flex-col gap-2">

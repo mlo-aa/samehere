@@ -1,26 +1,9 @@
 @import "tailwindcss";
 
-/* Brand tokens (CLAUDE.md section 9). Components use these names, never raw hex. */
-@theme inline {
-  --color-ocean: #1257a6;
-  --color-ocean-900: #0a2f5c;
-  --color-ocean-700: #0e4585;
-  --color-ocean-400: #4a8ac8;
-  --color-sky: #8dbce3;
-  --color-sky-100: #dceaf7;
-  --color-lime: #cbea4e;
-  --color-lime-700: #8fa82a;
-  --color-lime-200: #eaf6b6;
-  --color-off: #fafaf8;
-  --color-stone: #e4e4de;
-  --color-ink: #101116;
-  --color-ink-500: #5b5e69;
-  /* Not part of the brand palette: errors need a color of their own. 6.5:1 on off-white. */
-  --color-danger: #b42318;
-  --font-sans: var(--font-dm-sans);
-  --font-heading: var(--font-inter-tight);
-  --font-mono: var(--font-dm-mono);
-}
+/* Design tokens (colors, radii, shadows, blur, textures, motion) live in one place. Surfaces and pointer effects are built from them. */
+@import "../styles/tokens.css";
+@import "../styles/surfaces.css";
+@import "../styles/story.css";
 
 body {
   background: var(--color-off);
@@ -137,7 +120,6 @@ h2 { font-size: 1.5rem; line-height: 1.2; }
 /* ================================================================ app design system
    One vocabulary for every screen of the app (landing keeps its own, richer pieces). Presentation only. Lime stays the single
    action/state signal per zone; surfaces are white/off-white cards with a soft ocean shadow and sky tints. */
-:root { --header-h: 3.75rem; --shadow-soft: 0 1px 0 rgb(255 255 255 / 0.9) inset, 0 12px 32px -20px rgb(10 47 92 / 0.35); --shadow-lift: 0 1px 0 rgb(255 255 255 / 0.9) inset, 0 22px 44px -22px rgb(10 47 92 / 0.45); --ring: 0 0 0 4px rgb(18 87 166 / 0.16); }
 .btn-outline { border: 1px solid rgb(16 17 22 / 0.14); background: #fff; color: var(--color-ink); box-shadow: 0 1px 0 rgb(255 255 255) inset; }
 .btn-outline:hover { border-color: var(--color-ocean-400); transform: translateY(-2px); box-shadow: 0 12px 24px -14px rgb(10 47 92 / 0.45); }
 .btn-ocean { background: var(--color-ocean); color: #fff; box-shadow: 0 10px 24px -12px rgb(18 87 166 / 0.7); }
@@ -160,11 +142,12 @@ h2 { font-size: 1.5rem; line-height: 1.2; }
 .page-lead { color: var(--color-ink-500); max-width: 36rem; }
 .section-gap { display: flex; flex-direction: column; gap: 0.75rem; }
 
-.card { position: relative; border-radius: 1.5rem; border: 1px solid var(--color-stone); background: linear-gradient(180deg, #fff 0%, var(--color-off) 100%); box-shadow: var(--shadow-soft); }
+.card { position: relative; isolation: isolate; overflow: hidden; border-radius: var(--radius-card); border: 1px solid var(--edge-glass); background: var(--grad-glass), var(--color-off); box-shadow: var(--shadow-glass); -webkit-backdrop-filter: blur(var(--blur-glass)); backdrop-filter: blur(var(--blur-glass)); }
 .card-pad { padding: 1.25rem; }
 @media (min-width: 640px) { .card-pad { padding: 1.5rem; } }
-.card-tint { background: linear-gradient(135deg, var(--color-sky-100) 0%, #fff 70%); }
-.card-hero { border: 0; color: #fff; background: radial-gradient(120% 140% at 0% 0%, var(--color-ocean) 0%, var(--color-ocean-700) 50%, var(--color-ocean-900) 100%), var(--color-ocean-700); box-shadow: 0 24px 50px -24px rgb(10 47 92 / 0.7); }
+.card-tint { background: var(--wash-blue), var(--wash-mint), var(--grad-glass), var(--color-off); }
+/* The balance card: aurora glass with big numbers, light like the rest (text stays ink, 12:1). */
+.card-hero { border: 1px solid var(--edge-glass); background: var(--grad-aurora), var(--grad-glass), #fff; color: var(--color-ink); box-shadow: var(--shadow-glass), 0 30px 60px -34px rgb(18 87 166 / 0.5); }
 .card-link { display: block; transition: transform 0.25s cubic-bezier(0.22, 1, 0.36, 1), box-shadow 0.25s ease, border-color 0.25s ease; }
 .card-link:hover { transform: translateY(-3px); box-shadow: var(--shadow-lift); border-color: var(--color-sky); }
 .card-link:active { transform: translateY(0) scale(0.995); }
@@ -179,7 +162,7 @@ h2 { font-size: 1.5rem; line-height: 1.2; }
 .input:hover { border-color: var(--color-sky); }
 .input:focus-visible { outline: none; border-color: var(--color-ocean); box-shadow: var(--ring); }
 .input:disabled, .input[readonly] { background: var(--color-off); color: var(--color-ink-500); }
-select.input { appearance: none; padding-right: 2.5rem; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%235b5e69' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 1rem center; }
+select.input { appearance: none; padding-right: 2.5rem; background-image: url("data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' width='12' height='8' fill='none' stroke='%234f525d' stroke-width='2' stroke-linecap='round' stroke-linejoin='round'%3E%3Cpath d='M1 1.5l5 5 5-5'/%3E%3C/svg%3E"); background-repeat: no-repeat; background-position: right 1rem center; }
 .input-sm { padding: 0.5rem 0.95rem; font-size: 0.875rem; }
 .file-drop { display: flex; align-items: center; gap: 0.75rem; border-radius: 1.25rem; border: 1.5px dashed var(--color-sky); background: var(--color-sky-100); padding: 0.9rem 1rem; font-size: 0.875rem; transition: border-color 0.2s ease, background-color 0.2s ease; }
 .file-drop:hover, .file-drop:focus-within { border-color: var(--color-ocean); background: #fff; }
@@ -234,8 +217,10 @@ html { scroll-padding-top: calc(var(--header-h) + 0.75rem); }
 
 /* Inside .card-hero: unlayered on purpose. The global `.label` rule is unlayered, so a rule in the components layer would lose to it
    and the label would stay grey on the ocean background. Contrast: white on ocean is above 7:1, the label (85%) above 6:1. */
-.card-hero .label { color: rgb(255 255 255 / 0.85); }
-.card-hero .chip { background: rgb(255 255 255 / 0.16); color: #fff; }
+.card-hero .label { color: var(--color-ink-500); }
+.card-hero .chip { background: rgb(255 255 255 / 0.7); border: 1px solid var(--edge-glass); color: var(--color-ink); }
+.card-hero .btn-ghost { border-color: rgb(16 17 22 / 0.22); color: var(--color-ink); background: rgb(255 255 255 / 0.7); }
+.card-hero .btn-ghost:hover { background: #fff; border-color: var(--color-ocean-400); }
 
 /* ================================================================ app shell (dashboard layout) */
 .page-help { margin-top: 0.4rem; max-width: 42rem; font-size: 0.95rem; color: var(--color-ink-500); }

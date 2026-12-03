@@ -1,0 +1,57 @@
+/* ================================================================ scrollytelling ("How it works")
+   A tall track holds a sticky stage. Invisible sentinels, one per step, tell an IntersectionObserver which step is crossing the middle
+   of the screen; the stage shows that step's panel. No scroll listener, no animation library. Each panel's mockup animates only while
+   its panel is active (the animation rules are scoped to [data-state="active"], so they restart every time the step comes back).
+   People who prefer less motion, very short screens and no-JS visitors get the same panels stacked, fully drawn, with no pinning. */
+
+.story-track { position: relative; height: calc(var(--n, 5) * 85svh + 30svh); }
+.story-pin { position: sticky; top: calc(var(--header-h) + 0.5rem); height: calc(100svh - var(--header-h) - 2.5rem); }
+.story-sentinel { position: absolute; left: 0; right: 0; top: calc(var(--i, 0) * 85svh); height: 85svh; pointer-events: none; }
+
+.story-panel { position: absolute; inset: 0; display: grid; grid-template-rows: minmax(0, 1fr) auto; align-content: center; gap: 1rem; padding-bottom: 0.5rem; opacity: 0; visibility: hidden; pointer-events: none; transform: translate3d(0, 28px, 0) scale(0.98);
+  transition: opacity var(--dur-base) var(--ease-out), transform var(--dur-slow) var(--ease-out), visibility 0s linear var(--dur-base); }
+.story-panel[data-state="active"] { opacity: 1; visibility: visible; pointer-events: auto; transform: none; transition-delay: 0s; }
+.story-panel[data-state="past"] { transform: translate3d(0, -28px, 0) scale(0.98); }
+.story-stage { order: 1; display: grid; place-items: center; min-height: 0; }
+.story-caption { order: 2; }
+@media (min-width: 1024px) {
+  .story-panel { grid-template-columns: minmax(0, 0.9fr) minmax(0, 1.1fr); grid-template-rows: none; align-items: center; gap: 3rem; }
+  .story-stage { order: 2; }
+  .story-caption { order: 1; }
+}
+
+.story-rail { display: flex; align-items: center; gap: 0.5rem; }
+.story-rail i { display: block; height: 6px; width: 6px; border-radius: var(--radius-pill); background: rgb(16 17 22 / 0.22); transition: width var(--dur-base) var(--ease-out), background-color var(--dur-base) var(--ease-out); }
+.story-rail i[data-on="true"] { width: 26px; background: var(--color-ocean); }
+
+/* ---- the mockups: everything is drawn in its final state; the animation only plays while the panel is active */
+@keyframes sm-in { from { opacity: 0; transform: translate3d(0, 16px, 0); } to { opacity: 1; transform: none; } }
+@keyframes sm-pop { 0% { opacity: 0; transform: scale(0.8); } 60% { transform: scale(1.05); } 100% { opacity: 1; transform: scale(1); } }
+@keyframes sm-grow { from { width: 0; } to { width: var(--w, 100%); } }
+@keyframes sm-fade-out { to { opacity: 0; visibility: hidden; } }
+@keyframes sm-travel { from { left: 0; opacity: 0; } 12% { opacity: 1; } 88% { opacity: 1; } to { left: calc(100% - 10px); opacity: 0; } }
+@keyframes sm-pulse { 0%, 100% { box-shadow: 0 0 0 0 rgb(18 87 166 / 0.4); } 50% { box-shadow: 0 0 0 7px rgb(18 87 166 / 0); } }
+.story-panel[data-state="active"] .sm-in { animation: sm-in var(--dur-slow) var(--ease-out) both; animation-delay: var(--d, 0ms); }
+.story-panel[data-state="active"] .sm-pop { animation: sm-pop 0.55s var(--ease-out) both; animation-delay: var(--d, 0ms); }
+.story-panel[data-state="active"] .sm-grow { animation: sm-grow 1.1s var(--ease-out) both; animation-delay: var(--d, 0ms); }
+.story-panel[data-state="active"] .sm-out { animation: sm-fade-out 0.3s ease both; animation-delay: var(--d, 0ms); }
+.story-panel[data-state="active"] .sm-dot { animation: sm-travel 1.5s ease-in-out both infinite; animation-delay: var(--d, 0ms); }
+.story-panel[data-state="active"] .sm-pulse { animation: sm-pulse 1.4s ease-out infinite; }
+.sm-line { position: relative; height: 2px; border-radius: 2px; background: repeating-linear-gradient(90deg, rgb(18 87 166 / 0.45) 0 6px, transparent 6px 12px); }
+.sm-dot { position: absolute; top: -4px; left: 0; width: 10px; height: 10px; border-radius: var(--radius-pill); background: var(--color-ocean); }
+
+@media (prefers-reduced-motion: reduce) {
+  .story-track { height: auto; }
+  .story-pin { position: static; height: auto; }
+  .story-sentinel, .story-rail { display: none; }
+  .story-panel { position: relative; inset: auto; opacity: 1; visibility: visible; pointer-events: auto; transform: none; transition: none; margin-bottom: 3.5rem; padding-bottom: 0; }
+  .story-panel .sm-in, .story-panel .sm-pop, .story-panel .sm-grow, .story-panel .sm-out, .story-panel .sm-dot, .story-panel .sm-pulse { animation: none; }
+  .sm-out { display: none; }
+  .sm-grow { width: var(--w, 100%); }
+}
+@media (max-height: 520px) {
+  .story-track { height: auto; }
+  .story-pin { position: static; height: auto; }
+  .story-sentinel, .story-rail { display: none; }
+  .story-panel { position: relative; inset: auto; opacity: 1; visibility: visible; pointer-events: auto; transform: none; transition: none; margin-bottom: 3.5rem; padding-bottom: 0; }
+}

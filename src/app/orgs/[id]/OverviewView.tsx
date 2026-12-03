@@ -1,6 +1,6 @@
 import Link from "next/link";
 import type { ReactNode } from "react";
-import { FaintShape, StatusChip } from "@/components/BrandShapes";
+import { StatusChip } from "@/components/BrandShapes";
 import EmptyState from "@/components/EmptyState";
 import OrgAvatar from "@/components/OrgAvatar";
 import type { ExpenseStatus } from "@/domain/expense";
@@ -19,14 +19,18 @@ export interface OverviewData {
 
 /** The organization dashboard: presentation only. The page prepares every figure and label; this lays them out. */
 export default function OverviewView({ view: v, t, banner }: { view: OverviewData; t: T; banner?: ReactNode }) {
+  // Balance cards: glass with a different wash each, a big number and the asset as a chip.
   const stat = (label: string, value: string, tone = "", hint = "") => (
-    <div className={`card card-pad flex flex-col gap-1 ${tone}`}><div className="label">{label}</div><div className="tabular text-2xl font-semibold tracking-tight sm:text-3xl">{value}</div>{hint && <div className="hint">{hint}</div>}</div>
+    <div className={`card card-pad tex flex flex-col gap-2 ${tone}`}>
+      <div className="flex items-center justify-between gap-2"><div className="label">{label}</div><span className="chip !px-2 !py-0.5 !text-[11px]">{v.assetCode}</span></div>
+      <div className="tabular font-heading text-4xl font-semibold tracking-[-0.04em] sm:text-5xl">{value}</div>
+      {hint && <div className="hint">{hint}</div>}
+    </div>
   );
   const roleName = v.role === "admin" ? t("Admin") : v.role === "solicitante" ? t("Requester") : t("Reader");
   return (
     <div className="page page-fill stagger">
-      <div className="card card-hero relative overflow-hidden p-6 sm:p-8">
-        <FaintShape className="-right-20 -top-8 !opacity-[0.12]" />
+      <div className="card card-hero tex relative overflow-hidden p-6 sm:p-8">
         <div className="relative flex flex-wrap items-end justify-between gap-6">
           <div className="flex min-w-0 flex-col gap-2">
             <div className="label">{t("Solana devnet")} · {v.assetCode} (devnet)</div>
@@ -42,7 +46,7 @@ export default function OverviewView({ view: v, t, banner }: { view: OverviewDat
           </div>
           <div className="flex flex-wrap gap-2">
             {v.canRequest && <Link href={`/orgs/${v.id}/expenses#new-request`} className="btn btn-primary">{t("New request")}</Link>}
-            <Link href={`/orgs/${v.id}/incomes`} className="btn btn-outline !border-white/30 !bg-white/10 !text-white">{t("Incomes and funds")}</Link>
+            <Link href={`/orgs/${v.id}/incomes`} className="btn btn-outline">{t("Incomes and funds")}</Link>
           </div>
         </div>
       </div>
@@ -51,10 +55,10 @@ export default function OverviewView({ view: v, t, banner }: { view: OverviewDat
 
       {v.seesAll ? (
         <section aria-label={t("Balance")} className="grid gap-3 sm:grid-cols-2 xl:grid-cols-4">
-          {stat(t("Free to request"), v.money.free, "card-tint", t("Assigned to funds, not paid or reserved."))}
-          {stat(t("Reserved by requests"), v.money.reserved, "", t("Open requests hold this money."))}
-          {stat(t("Paid"), v.money.paid, "", t("Only payments verified on-chain."))}
-          {stat(t("Received"), v.money.received, "", v.money.hasUnassigned ? t("{amount} still unassigned.", { amount: v.money.unassigned }) : t("Everything is assigned to a fund."))}
+          {stat(t("Free to request"), v.money.free, "card-tint glass-aurora", t("Assigned to funds, not paid or reserved."))}
+          {stat(t("Reserved by requests"), v.money.reserved, "glass-lilac", t("Open requests hold this money."))}
+          {stat(t("Paid"), v.money.paid, "glass-mint", t("Only payments verified on-chain."))}
+          {stat(t("Received"), v.money.received, "glass-blue", v.money.hasUnassigned ? t("{amount} still unassigned.", { amount: v.money.unassigned }) : t("Everything is assigned to a fund."))}
         </section>
       ) : (
         <p className="notice">{t("Balances are shown to administrators and readers. Here you see your own requests.")}</p>

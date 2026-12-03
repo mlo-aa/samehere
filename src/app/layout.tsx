@@ -1,6 +1,7 @@
 import type { Metadata } from "next";
 import { DM_Mono, DM_Sans, Inter_Tight } from "next/font/google";
 import AppHeader from "@/components/AppHeader";
+import PointerFx from "@/components/PointerFx";
 import { ToastProvider } from "@/components/ui/Toaster";
 import { BRAND, SITE_URL } from "@/config/brand";
 import { openGraphBase } from "@/config/seo";
@@ -22,6 +23,7 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
   return (
     <html lang="en" className={`${interTight.variable} ${dmSans.variable} ${dmMono.variable} h-full antialiased`}>
       <body className="min-h-full flex flex-col">
+        <PointerFx />
         <ToastProvider>
           <AppHeader />
           {/* The only <main> of the app: pages render a <div>, so two pages that coexist during a navigation never give two landmarks. */}

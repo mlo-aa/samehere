@@ -3,7 +3,8 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 import { executeOutcomes, verifyOutcome } from "@/lib/expenseUi";
 
-const css = fs.readFileSync("src/app/globals.css", "utf8");
+// globals.css imports the shared token, surface and story sheets: the rules below look at all of them.
+const css = ["src/app/globals.css", ...fs.readdirSync("src/styles").filter((f) => f.endsWith(".css")).map((f) => `src/styles/${f}`)].map((f) => fs.readFileSync(f, "utf8")).join("\n");
 const walk = (dir: string): string[] => fs.readdirSync(dir, { withFileTypes: true }).flatMap((e) => (e.isDirectory() ? walk(path.join(dir, e.name)) : [path.join(dir, e.name)]));
 
 describe("reduced motion", () => {
