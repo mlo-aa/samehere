@@ -60,6 +60,7 @@ export default function NewOrgView(p: NewOrgViewProps) {
                 <button type="button" aria-pressed={p.chain === "stellar"} disabled={!p.stellarAvailable} onClick={() => p.onChain("stellar")} className={`btn btn-sm ${p.chain === "stellar" ? "btn-primary" : "btn-outline"}`}>{t("Stellar testnet")}</button>
                 <button type="button" aria-pressed={solana} onClick={() => p.onChain("solana")} className={`btn btn-sm ${solana ? "btn-primary" : "btn-outline"}`}>{t("Solana devnet")}</button>
               </div>
+              {p.chain === "stellar" && <p className="hint !text-sm" data-testid="stellar-hint">{t("A Stellar account needs test XLM for fees and a USDC trustline. Get both at faucet.circle.com.")}</p>}
               {!p.stellarAvailable && <p className="hint !text-sm">{t("Sign-in with Google or email is not set up on this server, so only Solana is available.")}</p>}
             </div>
             {solana && (

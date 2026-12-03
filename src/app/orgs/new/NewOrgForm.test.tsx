@@ -82,6 +82,19 @@ describe("create community (Stellar by default)", () => {
     expect(body).toMatchObject({ name: "Orbit", displayName: "Ana", chain: "stellar", team: "later", wallet: "GADDR" });
   });
 
+  it("Advanced options carry the Stellar funding hint, and a fee/trustline failure shows it in the error", async () => {
+    pollar.state = { ...pollar.state, email: "a@b.co", stellarAddress: "GADDR", stellarPort: { address: "GADDR" } };
+    signer.createTreasury.mockRejectedValueOnce(new Error("tx_insufficient_balance"));
+    vi.spyOn(console, "error").mockImplementation(() => undefined);
+    await mount();
+    const hint = "A Stellar account needs test XLM for fees and a USDC trustline. Get both at faucet.circle.com.";
+    expect(screen.getByTestId("advanced").contains(screen.getByTestId("stellar-hint"))).toBe(true);
+    expect(screen.getByTestId("stellar-hint").textContent).toBe(hint);
+    type("Community name", "Orbit"); type("Your name", "Ana");
+    await act(async () => { fireEvent.click(createBtn()); });
+    expect((await screen.findByRole("alert")).textContent).toBe(`We could not create it. The account may be short on funds. ${hint}`);
+  });
+
   it("a failure shows one short human sentence and keeps what was typed", async () => {
     pollar.state = { ...pollar.state, email: "a@b.co", stellarAddress: "GADDR", stellarPort: { address: "GADDR" } };
     signer.createTreasury.mockRejectedValueOnce(new Error('Simulation failed: {"err":{"InstructionError":[0,"Custom"]}} at Object.send'));
@@ -90,6 +103,7 @@ describe("create community (Stellar by default)", () => {
     type("Community name", "Orbit"); type("Your name", "Ana");
     await act(async () => { fireEvent.click(createBtn()); });
     expect((await screen.findByRole("alert")).textContent).toBe("We could not create it right now. Try again in a moment.");
+    expect(screen.getByRole("alert").textContent).not.toContain("faucet"); // only funding failures get the hint
     expect((screen.getByLabelText("Community name") as HTMLInputElement).value).toBe("Orbit");
     expect(push).not.toHaveBeenCalled();
   });
