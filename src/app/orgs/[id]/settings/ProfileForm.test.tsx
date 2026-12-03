@@ -45,6 +45,11 @@ describe("community settings form", () => {
     expect(calls()[1][1].method).toBe("POST");
     expect((calls()[1][1].body as FormData).get("file")).toBeInstanceOf(File);
   });
+  it("the file picker offers only PNG, JPG and WebP (no SVG) and says so", () => {
+    mount();
+    expect(screen.getByLabelText("Choose image").getAttribute("accept")).toBe("image/png,image/jpeg,image/webp");
+    expect(screen.getByText("PNG, JPG or WebP, up to 1 MB. We crop it to a square.")).toBeTruthy();
+  });
   it("refuses a file over 1 MB before sending anything", async () => {
     mount();
     fireEvent.change(screen.getByLabelText("Choose image"), { target: { files: [file("big.png", "image/png", 1_048_577)] } });
@@ -54,11 +59,11 @@ describe("community settings form", () => {
   });
   it("shows the server's reason when the upload is refused, in Spanish when the page is Spanish", async () => {
     (fetch as unknown as ReturnType<typeof vi.fn>).mockImplementation(async (url: string) => url.endsWith("/logo")
-      ? { ok: false, json: async () => ({ error: "Use a PNG, JPG, WebP or SVG image." }) } : { ok: true, json: async () => ({}) });
+      ? { ok: false, json: async () => ({ error: "Use a PNG, JPG or WebP image." }) } : { ok: true, json: async () => ({}) });
     mount({ name: "Orbit", description: "", logoUrl: null }, "es");
     fireEvent.change(screen.getByLabelText("Elegir imagen"), { target: { files: [file("x.png", "image/png")] } });
     await act(async () => { fireEvent.click(screen.getByRole("button", { name: "Guardar" })); });
-    expect((await screen.findByRole("alert")).textContent).toBe("Usá una imagen PNG, JPG, WebP o SVG.");
+    expect((await screen.findByRole("alert")).textContent).toBe("Usá una imagen PNG, JPG o WebP.");
   });
   it("Remove logo calls DELETE and goes back to the initials", async () => {
     mount({ name: "Orbit", description: "", logoUrl: "https://x.test/logo.png" });

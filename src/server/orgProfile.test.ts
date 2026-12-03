@@ -61,7 +61,7 @@ describe("saving and removing the logo", () => {
   });
   it("a bad file is refused before anything is stored", async () => {
     const f = fake("admin");
-    await expect(saveLogo(f.ctx, Buffer.from("<script>alert(1)</script>"))).rejects.toThrow("Use a PNG, JPG, WebP or SVG image.");
+    await expect(saveLogo(f.ctx, Buffer.from("<script>alert(1)</script>"))).rejects.toThrow("Use a PNG, JPG or WebP image.");
     expect(f.log).toEqual([]);
   });
   it("if the profile cannot be updated, the file just uploaded is cleaned up", async () => {

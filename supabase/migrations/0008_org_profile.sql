@@ -7,10 +7,11 @@ alter table public.organizations add column if not exists logo_path text;
 alter table public.organizations drop constraint if exists organizations_description_len;
 alter table public.organizations add constraint organizations_description_len
   check (description is null or char_length(description) <= 280);
--- A logo path must live inside the organization's own folder of the bucket: an admin cannot point their profile at another org's file.
+-- A logo path is exactly '<this organization's id>/logo-<12 hex>.png' (what the server writes): no other folder, no '..', no other name.
 alter table public.organizations drop constraint if exists organizations_logo_path_own_folder;
-alter table public.organizations add constraint organizations_logo_path_own_folder
-  check (logo_path is null or (logo_path like id::text || '/%' and char_length(logo_path) <= 200));
+alter table public.organizations drop constraint if exists organizations_logo_path_exact;
+alter table public.organizations add constraint organizations_logo_path_exact
+  check (logo_path is null or logo_path ~ ('^' || id::text || '/logo-[0-9a-f]{12}\.png$'));
 -- (Admins already edit their organization through organizations_update, which is_admin guards; guard_organizations only freezes the chain fields.)
 
 -- ---------------------------------------------------------------- storage: public-read bucket `org-logos`, paths org_id/file

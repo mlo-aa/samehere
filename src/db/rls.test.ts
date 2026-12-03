@@ -866,7 +866,7 @@ describe("passkeys (0006)", () => {
 });
 
 describe("organization profile (0008): description, logo and the org-logos bucket", () => {
-  const logo = (org: string, f = "logo-abc123.png") => `${org}/${f}`;
+  const logo = (org: string, f = "logo-0123456789ab.png") => `${org}/${f}`;
   const putFile = (uid: string | null, name: string) => as(uid ? as_(uid) : { role: "anon" }, () => db.query(`insert into storage.objects (bucket_id, name) values ('org-logos', '${name}')`));
   const names = (uid: string) => as(as_(uid), async () => (await db.query<{ name: string }>(`select name from storage.objects where bucket_id = 'org-logos' order by name`)).rows.map((r) => r.name));
   const clean = () => db.exec(`delete from storage.objects where bucket_id = 'org-logos'`);
@@ -895,6 +895,28 @@ describe("organization profile (0008): description, logo and the org-logos bucke
     await as(as_(U.alice), async () => { expect((await db.query(`delete from storage.objects where bucket_id = 'org-logos' returning name`)).rows.map((r) => (r as { name: string }).name)).toEqual([logo(ORG_A)]); });
     expect(await names(U.dave)).toEqual([logo(ORG_B)]); // B's logo is untouched
     await clean();
+  });
+  it("the logo path must be exactly '<org id>/logo-<12 hex>.png': no other folder, no '..', no other names", async () => {
+    const tryPath = (p: string) => as(as_(U.alice), async () => { try { return (await db.query(`update organizations set logo_path = '${p}' where id = '${ORG_A}' returning id`)).rows.length; } catch { return "denied"; } });
+    expect(await tryPath(`${ORG_A}/logo-0123456789ab.png`)).toBe(1);
+    expect(await tryPath(`${ORG_A}/logo-ABCDEF012345.png`)).toBe("denied");   // upper case hex
+    for (const bad of [
+      `${ORG_B}/logo-0123456789ab.png`,            // another organization's folder
+      `${ORG_A}/../${ORG_B}/logo-0123456789ab.png`, // traversal
+      `${ORG_A}/../logo-0123456789ab.png`,
+      `${ORG_A}/sub/logo-0123456789ab.png`,        // sub-folder
+      `${ORG_A}/logo-0123456789ab.png/extra`,      // trailing path
+      `${ORG_A}/logo-0123456789a.png`,             // 11 hex
+      `${ORG_A}/logo-0123456789abc.png`,            // 13 hex
+      `${ORG_A}/logo-0123456789ab.jpg`,            // wrong extension
+      `${ORG_A}/logo-0123456789ab.png.exe`,
+      `${ORG_A}/evil.png`,
+      `/${ORG_A}/logo-0123456789ab.png`,
+      `${ORG_A}/logo-0123456789ab.png\n`,          // trailing newline
+      `${ORG_A}logo-0123456789ab.png`,
+      "logo-0123456789ab.png", "",
+    ]) expect(await tryPath(bad), JSON.stringify(bad)).toBe("denied");
+    expect(await as(as_(U.alice), async () => (await db.query(`update organizations set logo_path = null where id = '${ORG_A}' returning id`)).rows.length)).toBe(1);
   });
   it("the description is capped at 280 characters and the logo path must be in the organization's own folder", async () => {
     const set = (uid: string, col: string, val: string | null) => as(as_(uid), async () => (await db.query(`update organizations set ${col} = ${val === null ? "null" : `'${val}'`} where id = '${ORG_A}' returning id`)).rows.length);

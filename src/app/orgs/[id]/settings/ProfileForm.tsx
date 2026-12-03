@@ -86,11 +86,11 @@ export default function ProfileForm({ orgId, initial }: { orgId: string; initial
         <div className="flex flex-wrap items-center gap-2">
           <label className="btn btn-outline btn-sm cursor-pointer">
             {t("Choose image")}
-            <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp,image/svg+xml" className="sr-only" aria-label={t("Choose image")} onChange={(e) => choose(e.target.files?.[0] ?? null)} />
+            <input ref={fileInput} type="file" accept="image/png,image/jpeg,image/webp" className="sr-only" aria-label={t("Choose image")} onChange={(e) => choose(e.target.files?.[0] ?? null)} />
           </label>
           {(logoUrl || picked) && <button type="button" className="btn btn-outline btn-sm" disabled={busy} onClick={() => (picked ? choose(null) : removeLogo())}>{picked ? t("Discard") : t("Remove logo")}</button>}
         </div>
-        <p className="hint !text-sm">{t("PNG, JPG, WebP or SVG, up to 1 MB. We crop it to a square.")}</p>
+        <p className="hint !text-sm">{t("PNG, JPG or WebP, up to 1 MB. We crop it to a square.")}</p>
       </div>
 
       <label className="flex flex-col gap-1">
