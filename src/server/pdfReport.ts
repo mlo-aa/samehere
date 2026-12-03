@@ -2,6 +2,7 @@
 // anything else is replaced by "?" instead of failing the export. Links are real PDF link annotations.
 import { PDFDocument, PDFString, StandardFonts, rgb, type PDFFont, type PDFPage } from "pdf-lib";
 import { formatUnits } from "@/domain/money";
+import { initialsOf } from "@/domain/orgProfile";
 import { totalsOf, type ExportHeader, type ExportLabels, type ExportRow } from "@/domain/exportReport";
 
 const W = 842, H = 595, M = 36;                       // A4 landscape, points
@@ -17,6 +18,24 @@ function fit(font: PDFFont, text: string, size: number, width: number): string {
   if (font.widthOfTextAtSize(s, size) <= width) return s;
   while (s.length > 1 && font.widthOfTextAtSize(`${s}…`.replace("…", "..."), size) > width) s = s.slice(0, -1);
   return `${s}...`;
+}
+
+/** Up to `max` lines that fit `width`; whatever does not fit is cut with "...". */
+export function wrapLines(font: PDFFont, textIn: string, size: number, width: number, max: number): string[] {
+  const words = pdfSafe(textIn).trim().split(/\s+/).filter(Boolean);
+  const lines: string[] = [];
+  let cur = "";
+  for (let i = 0; i < words.length; i++) {
+    const next = cur ? `${cur} ${words[i]}` : words[i];
+    if (font.widthOfTextAtSize(next, size) <= width) { cur = next; continue; }
+    if (cur) lines.push(cur);
+    if (lines.length === max) { cur = ""; break; }
+    cur = words[i];
+  }
+  if (cur && lines.length < max) lines.push(cur);
+  const used = lines.join(" ").split(/\s+/).length;
+  if (words.length > used && lines.length) lines[lines.length - 1] = fit(font, `${lines[lines.length - 1]}...`, size, width);
+  return lines.map((l) => fit(font, l, size, width));
 }
 
 export async function buildPdf(h: ExportHeader, rows: readonly ExportRow[], L: ExportLabels): Promise<Uint8Array> {
@@ -36,7 +55,20 @@ export async function buildPdf(h: ExportHeader, rows: readonly ExportRow[], L: E
   };
 
   text("samehere", M, 10, bold, OCEAN); y -= 20;
-  text(h.orgName, M, 18, bold); y -= 20;
+  // Identity: the logo (or the initials on the brand color), the name and a short description beside it.
+  const S = 40, ix = M, iy = y - 14, tx = M + S + 10;
+  let drawn = false;
+  if (h.logoPng) {
+    try { page.drawImage(await doc.embedPng(h.logoPng), { x: ix, y: iy, width: S, height: S }); drawn = true; } catch { drawn = false; }
+  }
+  if (!drawn) {
+    page.drawRectangle({ x: ix, y: iy, width: S, height: S, color: OCEAN });
+    const ini = pdfSafe(initialsOf(h.orgName));
+    page.drawText(ini, { x: ix + (S - bold.widthOfTextAtSize(ini, 16)) / 2, y: iy + S / 2 - 6, size: 16, font: bold, color: rgb(1, 1, 1) });
+  }
+  text(fit(bold, h.orgName, 18, W - M - tx), tx, 18, bold); y -= 15;
+  for (const line of wrapLines(font, h.description ?? "", 9, W - M - tx, 2)) { text(line, tx, 9, font, MUTED); y -= 12; }
+  y = Math.min(y, iy) - 8;
   const meta: [string, string][] = [[L.network, h.network], [L.treasury, h.treasuryAddress], [L.asset, h.assetCode], [L.period, `${h.from} / ${h.to}`], [L.generated, h.generatedAt]];
   for (const [k, v] of meta) { text(`${k}:`, M, 9, bold); text(v, M + 90, 9); y -= 13; }
   y -= 4;

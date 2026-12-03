@@ -1,5 +1,6 @@
 import Link from "next/link";
 import EmptyState from "@/components/EmptyState";
+import OrgAvatar from "@/components/OrgAvatar";
 import { StatusChip } from "@/components/BrandShapes";
 import PageHeader from "@/components/ui/PageHeader";
 import { formatUnits } from "@/domain/money";
@@ -7,7 +8,7 @@ import type { MonthFlow } from "@/domain/opsDashboard";
 import type { T } from "@/i18n";
 import type { DashboardData } from "@/server/opsData";
 
-interface Props { exportError?: string | null; locale: "en" | "es"; orgId: string; org: { name: string; chain: "solana" | "stellar"; code: string; decimals: number }; data: DashboardData; now: Date; t: T }
+interface Props { exportError?: string | null; locale: "en" | "es"; orgId: string; org: { name: string; chain: "solana" | "stellar"; code: string; decimals: number; logoUrl?: string | null; description?: string | null }; data: DashboardData; now: Date; t: T }
 
 const MONTH_NAMES = (locale: string, month: string) => new Intl.DateTimeFormat(locale, { month: "short", timeZone: "UTC" }).format(new Date(`${month}-01T00:00:00Z`));
 
@@ -76,6 +77,10 @@ export default function DashboardView({ exportError, locale, orgId, org, data, n
   );
   return (
     <div className="page page-fill stagger">
+      <div className="flex items-center gap-3" data-testid="org-identity">
+        <OrgAvatar name={org.name} src={org.logoUrl} />
+        <div className="min-w-0"><div className="truncate font-semibold tracking-tight">{org.name}</div>{org.description && <p className="hint line-clamp-2">{org.description}</p>}</div>
+      </div>
       <PageHeader title={t("Treasury dashboard")} help={t("Where the money is, where it goes, what waits for a signature, and reports you can download.")} />
 
       {data.balanceUnits === null || !s || !data.flows ? (

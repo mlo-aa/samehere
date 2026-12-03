@@ -33,4 +33,16 @@ describe("TeamStatus after creating the community", () => {
     const { container } = show({ chain: { members: 3, threshold: 2 } });
     expect(container.textContent).toBe("");
   });
+  it("suggests an optional logo and description after creating, linking to the settings, and only while the profile is empty", () => {
+    show({ profileMissing: true });
+    const link = screen.getByRole("link", { name: "Add a logo and description" });
+    expect(link.getAttribute("href")).toBe("/orgs/o1/settings");
+    expect(screen.getByText("Optional")).toBeTruthy();
+    cleanup();
+    show({ profileMissing: false });
+    expect(screen.queryByRole("link", { name: "Add a logo and description" })).toBeNull();
+    cleanup();
+    show({ profileMissing: true }, "es");
+    expect(screen.getByRole("link", { name: "Agregá logo y descripción" })).toBeTruthy();
+  });
 });

@@ -1,6 +1,8 @@
 import { Suspense } from "react";
 import Tour from "@/components/Tour";
+import { logoUrlOf } from "@/domain/orgProfile";
 import { createSupabaseServer } from "@/lib/supabase/server";
+import { getSupabaseEnv } from "@/lib/supabase/env";
 import OrgFade from "./OrgFade";
 import OrgSidebar from "./OrgSidebar";
 
@@ -22,8 +24,8 @@ async function Sidebar({ id }: { id: string }) {
   const user = supabase ? (await supabase.auth.getUser()).data.user : null;
   if (!supabase || !user) return <div className="app-side" />;
   const [{ data: org }, { data: me }] = await Promise.all([
-    supabase.from("organizations").select("name").eq("id", id).maybeSingle(),
+    supabase.from("organizations").select("*").eq("id", id).maybeSingle(),
     supabase.from("members").select("role").eq("org_id", id).eq("user_id", user.id).maybeSingle(),
   ]);
-  return <OrgSidebar orgId={id} orgName={org?.name ?? ""} isAdmin={me?.role === "admin"} />;
+  return <OrgSidebar orgId={id} orgName={org?.name ?? ""} isAdmin={me?.role === "admin"} logoUrl={logoUrlOf(getSupabaseEnv()?.url, org?.logo_path)} />;
 }

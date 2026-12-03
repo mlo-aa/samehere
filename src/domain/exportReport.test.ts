@@ -65,3 +65,17 @@ describe("parseRange", () => {
     }
   });
 });
+
+describe("buildCsv with the community profile", () => {
+  it("adds the description under the organization when there is one, and nothing when there is not", () => {
+    const withDesc = buildCsv({ ...H, description: "Neighbors, helping neighbors" }, [row()], L).split("\r\n");
+    expect(withDesc[0]).toContain("Organization");
+    expect(withDesc[1]).toBe('Description,"Neighbors, helping neighbors"');
+    const without = buildCsv({ ...H, description: null }, [row()], L).split("\r\n");
+    expect(without[1]).toContain("Network");
+    expect(buildCsv(H, [row()], L)).toBe(buildCsv({ ...H, description: null }, [row()], L));
+  });
+  it("a description that looks like a formula is defused like any other cell", () => {
+    expect(buildCsv({ ...H, description: "=HYPERLINK(\"x\")" }, [row()], L)).toContain("Description,\"'=HYPERLINK(\"\"x\"\")\"");
+  });
+});

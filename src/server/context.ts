@@ -11,6 +11,8 @@ export interface OrgRow {
   asset: { code: string; id: string; decimals: number }; threshold: number; reserve_units: string;
   /** The team the organization promises (migration 0005). Absent before that migration: organizations were always 2 of 3. */
   declared_threshold?: number | null; declared_members?: number | null;
+  /** The optional profile (migration 0008). Absent before that migration: the app then shows initials. */
+  description?: string | null; logo_path?: string | null;
 }
 
 export const declaredTeamOf = (org: Pick<OrgRow, "declared_threshold" | "declared_members">): DeclaredTeam =>

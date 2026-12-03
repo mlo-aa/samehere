@@ -20,6 +20,7 @@ const base: DashboardData = {
     { id: "q2", concept: "Fresh catering", amountUnits: "5000000", requester: "Ben", status: "solicitado", createdAt: new Date("2026-12-15T00:00:00Z"), daysWaiting: 0, stale: false, missing: [], approvals: 0, threshold: null },
   ],
 };
+const renderWithOrg = (org: Record<string, unknown>) => renderToStaticMarkup(<DashboardView locale="en" orgId="o1" org={{ name: "Orbit Community", chain: "stellar", code: "USDC", decimals: 7, ...org }} data={base} now={now} t={translator("en")} />);
 const render = (locale: "en" | "es", data = base) => renderToStaticMarkup(<DashboardView locale={locale} orgId="o1" org={{ name: "Orbit", chain: "stellar", code: "USDC", decimals: 7 }} data={data} now={now} t={translator(locale)} />);
 
 describe("DashboardView", () => {
@@ -74,5 +75,19 @@ describe("trimDecimals", () => {
     expect(trimDecimals("1000", 2)).toBe("1000");
     expect(trimDecimals("0.5", 2)).toBe("0.5");
     expect(trimDecimals("12.0049", 2)).toBe("12");
+  });
+});
+
+describe("DashboardView identity", () => {
+  it("shows the logo and description of the community when it has them", () => {
+    const html = renderWithOrg({ logoUrl: "https://x.test/logo.png", description: "Neighbors helping neighbors" });
+    expect(html).toContain('src="https://x.test/logo.png"');
+    expect(html).toContain("Neighbors helping neighbors");
+  });
+  it("falls back to the initials on the brand color without a logo", () => {
+    const html = renderWithOrg({});
+    expect(html).toContain('data-testid="org-initials"');
+    expect(html).toContain(">OC<");
+    expect(html).not.toContain("org-logo");
   });
 });

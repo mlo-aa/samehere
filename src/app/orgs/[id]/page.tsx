@@ -10,6 +10,8 @@ import { formatUtc } from "@/lib/format";
 import { fetchAllRows } from "@/lib/paginate";
 import OverviewView from "./OverviewView";
 import TeamStatus from "@/components/TeamStatus";
+import { logoUrlOf } from "@/domain/orgProfile";
+import { getSupabaseEnv } from "@/lib/supabase/env";
 import { declaredTeamOf } from "@/server/context";
 import { getOrgContext, treasuryOf } from "@/server/context";
 import { HttpError, readerFor } from "@/server/http";
@@ -74,9 +76,9 @@ async function OrgContent({ params }: { params: PageProps<"/orgs/[id]">["params"
   return (
     <OverviewView
       t={t}
-      banner={<TeamStatus t={t} orgId={id} isAdmin={isAdmin} declared={declaredTeamOf(org)} chain={chain ? { members: chain.members.length, threshold: chain.threshold } : null} />}
+      banner={<TeamStatus t={t} orgId={id} isAdmin={isAdmin} declared={declaredTeamOf(org)} chain={chain ? { members: chain.members.length, threshold: chain.threshold } : null} profileMissing={!org.logo_path && !org.description} />}
       view={{
-        id, orgName: org.name, assetCode: org.asset.code, role: member.role, isAdmin, seesAll, canRequest: isAdmin || member.role === "solicitante",
+        id, orgName: org.name, logoUrl: logoUrlOf(getSupabaseEnv()?.url, org.logo_path), description: org.description ?? null, assetCode: org.asset.code, role: member.role, isAdmin, seesAll, canRequest: isAdmin || member.role === "solicitante",
         multisigUrl: reader2.explorerUrl("address", org.multisig_ref), vaultUrl: reader2.explorerUrl("address", org.treasury_address), vaultAddress: org.treasury_address,
         chain: chain ? { threshold: chain.threshold, members: chain.members.map((w) => ({ wallet: w, name: (members ?? []).find((m) => m.wallet === w)?.display_name })) } : null,
         verifiedAdmin, waitingOnMe: waitingOnMe === null ? null : waitingOnMe.length,
