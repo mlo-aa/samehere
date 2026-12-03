@@ -2,7 +2,7 @@
 
 import { browserSupportsWebAuthn, startAuthentication, startRegistration } from "@simplewebauthn/browser";
 import { useRouter } from "next/navigation";
-import { useState, useSyncExternalStore } from "react";
+import { useEffect, useState, useSyncExternalStore } from "react";
 import { useToast } from "@/components/ui/Toaster";
 import { useT } from "@/i18n/client";
 import { safeNext } from "@/lib/authForm";
@@ -27,6 +27,13 @@ export function PasskeyLoginButton() {
   const supported = useSupportsPasskeys();
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
+  // After a successful sign-in the page navigates away with `busy` still on. Coming back (Back button, bfcache) restores that frozen state:
+  // a "Working..." button that nothing is working on. `pageshow` fires on every restore, so clear it there.
+  useEffect(() => {
+    const reset = (e: PageTransitionEvent) => { if (e.persisted) setBusy(false); };
+    window.addEventListener("pageshow", reset);
+    return () => window.removeEventListener("pageshow", reset);
+  }, []);
   if (!supported) return null;
   async function go() {
     setBusy(true); setError("");

@@ -29,7 +29,7 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/invite">["par
     <div className="page">
       <Link href={`/orgs/${id}`} className="back-link">{t("Back")}</Link>
       <AdminsPanel orgId={id} treasury={treasuryOf(org as unknown as OrgRow)} />
-      <PageHeader title={t("Invitations")} help={t("Add an email and a role for {name}. Nothing is sent: when that person opens a sign-in link sent to the email, they join automatically.", { name: org.name })} />
+      <PageHeader title={t("Invitations")} help={t("Add an email and a role for {name}. You get a link to copy or share on WhatsApp, and we email it when emails are set up. The person joins when they open the sign-in link sent to their address.", { name: org.name })} />
       <InvitePanel orgId={id} invites={(invites ?? []).map((i) => ({ id: i.id, email: i.email, role: i.role, mine: i.invited_by === user.id }))} />
     </div>
   );

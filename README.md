@@ -159,6 +159,8 @@ Only names are listed: values are requested from each service and never written 
 | `NEXT_PUBLIC_STELLAR_TREASURY_WASM_HASH` | hash of the uploaded treasury contract that new Stellar organizations deploy (public; value in `contracts/README.md`) | client |
 | `NEXT_PUBLIC_POLLAR_PUBLISHABLE_KEY` | **publishable** Pollar key in Test mode (`pub_testnet_...`) for email wallets. Optional: without it only Phantom works. A `pub_mainnet_` key is ignored | public by design |
 | `POLLAR_SECRET_KEY` | **secret** Pollar key in Test mode (`sec_testnet_...`): the server asks Pollar which Solana wallet belongs to a verified email. A `sec_mainnet_` key is refused | server only, never `NEXT_PUBLIC_` |
+| `RESEND_API_KEY` | **secret** Resend key. With `INVITE_EMAIL_FROM` it turns on the invitation email ("Te invitaron a un nuevo espacio en samehere"); without them nothing is emailed and the admin copies or shares the link | server only, never `NEXT_PUBLIC_` |
+| `INVITE_EMAIL_FROM` | sender of that email, an address on a domain verified in Resend, e.g. `samehere <hola@your-domain>` | server only |
 
 In Supabase:
 

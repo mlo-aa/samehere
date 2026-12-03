@@ -1,5 +1,6 @@
 "use client";
 
+import Image from "next/image";
 import { Suspense, useState } from "react";
 import { useToast } from "@/components/ui/Toaster";
 import { useT } from "@/i18n/client";
@@ -139,8 +140,10 @@ function LoginForm() {
         </div>
       </div>
 
-      <aside aria-hidden="true" className="field field-dark relative hidden min-h-[30rem] overflow-hidden rounded-[2rem] bg-gradient-to-b from-ocean-900 via-ocean-700 to-ocean-900 text-white lg:block">
-        <div className="field-bg" />
+      <aside aria-hidden="true" className="relative isolate hidden min-h-[30rem] overflow-hidden rounded-[2rem] bg-ocean-900 text-white lg:block">
+        <Image src="/images/sky-3.jpg" alt="" fill sizes="(min-width: 1024px) 560px, 0px" quality={70} className="-z-20 object-cover object-[50%_30%]" />
+        {/* Overlay keeps the white headline above AA contrast whatever part of the photo sits under it. */}
+        <div className="absolute inset-0 -z-10 bg-gradient-to-b from-ocean-900/80 via-ocean-900/45 to-ocean-900/80" />
         <div className="relative flex h-full flex-col justify-between p-8">
           <p className="text-[clamp(1.8rem,3vw,2.6rem)] font-semibold leading-[1.05] tracking-[-0.04em] [font-family:var(--font-inter-tight)]">{t("Shared money.")}<br />{t("Shared decisions.")}</p>
           <div className="flex flex-col gap-3">
