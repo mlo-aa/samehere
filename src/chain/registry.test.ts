@@ -1,6 +1,5 @@
 import { describe, expect, it } from "vitest";
 import { getChainReader, getChainSigner } from "./registry";
-import { NotImplementedError } from "./stellar";
 
 describe("adapter registry", () => {
   const cfg = { solana: { rpcUrl: "https://api.devnet.solana.com", cluster: "devnet" as const } };
@@ -18,14 +17,14 @@ describe("adapter registry", () => {
     expect(() => getChainReader("nope" as never)).toThrow(/Unknown chain/);
     expect(() => getChainSigner("nope" as never)).toThrow(/Unknown chain/);
   });
-  it("the Stellar skeleton throws NotImplemented from every method", async () => {
-    const r = getChainReader("stellar") as unknown as Record<string, () => unknown>;
-    const s = getChainSigner("stellar") as unknown as Record<string, () => unknown>;
-    for (const m of ["getTreasuryConfig", "getTreasuryBalance", "listIncomingTransfers", "getProposalState", "getProposalDetails", "verifyPayment", "verifyMessageSignature", "validateAddress", "explorerUrl"]) {
-      expect(() => r[m](), m).toThrow(NotImplementedError);
-    }
-    for (const m of ["createTreasury", "createPaymentProposal", "approve", "reject", "execute"]) {
-      expect(() => s[m](), m).toThrow(/NotImplemented/);
-    }
+  it("the Stellar adapter is real: it validates G and C addresses and builds testnet explorer links", () => {
+    const r = getChainReader("stellar");
+    expect(r.validateAddress("GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5")).toBe(true);
+    expect(r.validateAddress("CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA")).toBe(true);
+    expect(r.validateAddress("not an address")).toBe(false);
+    expect(r.validateAddress("7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU")).toBe(false); // a Solana address
+    expect(r.explorerUrl("tx", "abc")).toBe("https://stellar.expert/explorer/testnet/tx/abc");
+    expect(r.explorerUrl("address", "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA")).toContain("/contract/");
+    expect(r.explorerUrl("address", "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5")).toContain("/account/");
   });
 });

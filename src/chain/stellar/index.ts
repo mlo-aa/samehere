@@ -1,34 +1,11 @@
-// Skeleton only: every method throws. A real Stellar adapter is out of scope for the MVP (CLAUDE.md section 11).
-import type { ChainReader, ChainSigner, IncomingTransfer, ProposalDetails, ProposalRef, ProposalState, TreasuryConfig, TreasuryRef, Units, VerifiedPayment } from "../port";
+// Stellar (Soroban, TESTNET only). The treasury is our own contract (contracts/treasury): admins approve, nobody moves money alone.
+import type { ChainReader, ChainSigner } from "../port";
+import type { StellarConfig } from "./common";
+import { StellarReader } from "./reader";
+import { StellarSigner } from "./signer";
 
-export class NotImplementedError extends Error {
-  constructor(what: string) {
-    super(`NotImplemented: stellar.${what}`);
-    this.name = "NotImplementedError";
-  }
-}
-const ni = (what: string): never => { throw new NotImplementedError(what); };
-
-// Methods omit their parameters on purpose: a method with fewer parameters still satisfies the port.
-export class StellarReader implements ChainReader {
-  readonly chain = "stellar" as const;
-  getTreasuryConfig(): Promise<TreasuryConfig> { return ni("getTreasuryConfig"); }
-  getTreasuryBalance(): Promise<Units> { return ni("getTreasuryBalance"); }
-  listIncomingTransfers(): Promise<IncomingTransfer[]> { return ni("listIncomingTransfers"); }
-  getProposalState(): Promise<ProposalState> { return ni("getProposalState"); }
-  getProposalDetails(): Promise<ProposalDetails> { return ni("getProposalDetails"); }
-  verifyPayment(): Promise<VerifiedPayment> { return ni("verifyPayment"); }
-  validateAddress(): boolean { return ni("validateAddress"); }
-  verifyMessageSignature(): Promise<boolean> { return ni("verifyMessageSignature"); }
-  explorerUrl(): string { return ni("explorerUrl"); }
-}
-
-export class StellarSigner implements ChainSigner {
-  readonly chain = "stellar" as const;
-  createTreasury(): Promise<TreasuryRef> { return ni("createTreasury"); }
-  createPaymentProposal(): Promise<ProposalRef> { return ni("createPaymentProposal"); }
-  approve(): Promise<void> { return ni("approve"); }
-  reject(): Promise<void> { return ni("reject"); }
-  execute(): Promise<{ signature: string }> { return ni("execute"); }
-  addMember(): Promise<{ members: string[]; threshold: number }> { return ni("addMember"); }
-}
+export type { StellarConfig } from "./common";
+export { USDC_TESTNET, usdcTestnetAsset, DEFAULT_SOROBAN_RPC } from "./common";
+export { StellarReader, StellarSigner };
+export const createStellarReader = (cfg: StellarConfig): ChainReader => new StellarReader(cfg);
+export const createStellarSigner = (cfg: StellarConfig): ChainSigner => new StellarSigner(cfg);
