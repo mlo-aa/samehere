@@ -71,3 +71,26 @@ describe("getPollarDirectory", () => {
     expect((await down.solanaWalletForEmail("a@b.co")).status).toBe("unavailable");
   });
 });
+
+describe("pickStellarWallet", async () => {
+  const { pickStellarWallet } = await import("./pollar");
+  const G = "GAMTSZTTFACUXEXD2ACDF3Y745TPWA3S4ZUWYEEBMNC6635T2JWMIQZD";
+  const okG = (a: string) => a === G;
+  const u = (over: Record<string, unknown> = {}) => ({ id: "u1", email: "ana@example.com", providers: ["google"], wallets: [{ network: "stellar-testnet", public_key: G }, { network: "solana-devnet", public_key: "7xKXtg2CW87d97TXJSDpbD5jBkheTqA83TZRuJosgAsU" }], ...over });
+  const env = (...items: unknown[]) => ({ success: true, content: { items } });
+  it("returns the Stellar testnet wallet of a verified email, with the same provider rule as Solana", () => {
+    expect(pickStellarWallet(env(u()), "Ana@Example.com", okG)).toEqual({ status: "found", wallet: G, userId: "u1" });
+    expect(pickStellarWallet(env(u({ providers: ["google", "github"] })), "ana@example.com", okG)).toEqual({ status: "not_found" });
+  });
+  it("never accepts mainnet/public networks, Solana wallets or contract addresses", () => {
+    expect(pickStellarWallet(env(u({ wallets: [{ network: "stellar-mainnet", public_key: G }] })), "ana@example.com", okG)).toEqual({ status: "not_found" });
+    expect(pickStellarWallet(env(u({ wallets: [{ network: "stellar-public", public_key: G }] })), "ana@example.com", okG)).toEqual({ status: "not_found" });
+    expect(pickStellarWallet(env(u({ wallets: [{ network: "stellar-testnet", public_key: "CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA" }] })), "ana@example.com", () => true)).toEqual({ status: "not_found" });
+  });
+  it("the directory exposes both chains and dispatches by chain", async () => {
+    const f = (async () => new Response(JSON.stringify(env(u())), { status: 200 })) as unknown as typeof fetch;
+    const dir = getPollarDirectory((a) => a === G || a.length === 44, { POLLAR_SECRET_KEY: "sec_testnet_abc" }, f)!;
+    expect(await dir.walletForEmail("stellar", "ana@example.com")).toMatchObject({ status: "found", wallet: G });
+    expect((await dir.walletForEmail("solana", "ana@example.com")).status).toBe("found");
+  });
+});

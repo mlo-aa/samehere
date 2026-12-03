@@ -6,6 +6,7 @@ import { getChainSigner } from "@/chain/registry";
 import type { TreasuryRef } from "@/chain/port";
 import { ApprovalStepper, Shape } from "@/components/BrandShapes";
 import { ConnectWalletButton, SolanaWalletProvider, useWalletPort } from "@/chain/solana/wallet";
+import { CHAIN_CONFIG } from "@/lib/chainConfig";
 import { PollarWalletProvider, pollarConfigured, usePollarWallet } from "@/chain/solana/pollarWallet";
 import type { ExpenseStatus } from "@/domain/expense";
 import { formatUnits } from "@/domain/money";
@@ -25,15 +26,16 @@ interface Props {
 }
 
 const short = (a: string) => `${a.slice(0, 4)}…${a.slice(-4)}`;
-const CONFIG = { solana: { rpcUrl: SOLANA_RPC_URL, cluster: "devnet" as const } };
+const CONFIG = CHAIN_CONFIG;
 
 function Panel(p: Props) {
   const router = useRouter();
   const phantom = useWalletPort();
   const pollar = usePollarWallet();
   // Phantom when connected; otherwise the email wallet (Pollar), if this person signed in with it.
-  const wallet = phantom ?? pollar.port;
-  const signer = useMemo(() => getChainSigner("solana", CONFIG), []);
+  const stellar = p.treasury.chain === "stellar";
+  const wallet = stellar ? pollar.stellarPort : (phantom ?? pollar.port);
+  const signer = useMemo(() => getChainSigner(p.treasury.chain, CONFIG), [p.treasury.chain]);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
   const [note, setNote] = useState("");
@@ -175,10 +177,10 @@ function Panel(p: Props) {
 
       {(p.status === "propuesto" || p.status === "aprobado") && (
         <div className="flex flex-col gap-2">
-          <ConnectWalletButton />
+          {!stellar && <ConnectWalletButton />}
           {p.paymentsOff && <p role="status" className="notice notice-warn">{p.paymentsOff}</p>}
-          {pollarConfigured && !phantom && (pollar.address
-            ? <p className="hint !text-sm">{t("Signed in with your email wallet:")} <span className="font-mono">{short(pollar.address)}</span></p>
+          {pollarConfigured && (stellar || !phantom) && ((stellar ? pollar.stellarAddress : pollar.address)
+            ? <p className="hint !text-sm">{t("Signed in with your email wallet:")} <span className="font-mono">{short((stellar ? pollar.stellarAddress : pollar.address)!)}</span></p>
             : <button onClick={pollar.openLogin} className="btn btn-outline btn-sm self-start">{t("Sign in with email instead")}</button>)}
           {wallet && p.chainMembers && !isMember && <p className="hint !text-sm">{t("This wallet is not a member of the multisig, so it cannot vote.")}</p>}
           <div className="flex flex-wrap gap-3">

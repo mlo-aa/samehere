@@ -14,6 +14,7 @@ export const POLLAR_NO_PROGRAM_CALLS =
 function Reporter({ onState }: { onState: (s: PollarWalletState) => void }) {
   const p = usePollar();
   const address = useMemo(() => p.wallets.find((w) => w.chain === "SOLANA")?.address ?? null, [p.wallets]);
+  const stellarAddress = useMemo(() => p.wallets.find((w) => w.chain === "STELLAR")?.address ?? null, [p.wallets]);
   const email = p.isAuthenticated ? p.getClient().getUserProfile()?.mail?.trim().toLowerCase() || null : null;
   const value = useMemo<PollarWalletState>(() => {
     const port: WalletPort | null = address ? {
@@ -29,8 +30,22 @@ function Reporter({ onState }: { onState: (s: PollarWalletState) => void }) {
         throw new Error(out.status === "error" ? `The wallet service refused the action${"code" in out && out.code ? ` (${String(out.code)})` : ""}.` : "The action needs one more confirmation in the wallet.");
       },
     } : null;
-    return { configured: true, ready: true, signedIn: p.isAuthenticated, address, email, openLogin: () => p.openLoginModal(), logout: () => p.logout(), port };
-  }, [p, address, email]);
+    // Stellar: the transaction SOURCE is the wallet itself, so the contract's require_auth is satisfied by the transaction signature
+    // (no separate auth entry). Pollar signs custodial Stellar transactions with signTx; samehere submits them to Soroban RPC.
+    const stellarPort: WalletPort | null = stellarAddress ? {
+      address: stellarAddress,
+      async signTransaction(xdrBase64) {
+        const out = await p.getClient().signTx(String(xdrBase64), { skipSponsorship: true });
+        if (out.status === "signed") return out.signedXdr;
+        throw new Error(out.status === "error" ? `The wallet service refused to sign${out.code ? ` (${out.code})` : ""}.` : "The action needs one more confirmation in the wallet.");
+      },
+      async signMessage(message) {
+        const proof = await p.getClient().stellar.sep53.signMessage(new TextDecoder().decode(message));
+        return Uint8Array.from(Buffer.from((proof as unknown as { signature: string }).signature, "base64"));
+      },
+    } : null;
+    return { configured: true, ready: true, signedIn: p.isAuthenticated, address, email, openLogin: () => p.openLoginModal(), logout: () => p.logout(), port, stellarAddress, stellarPort };
+  }, [p, address, email, stellarAddress]);
   useEffect(() => { onState(value); }, [value, onState]);
   return null;
 }

@@ -1,6 +1,7 @@
 import { NextResponse } from "next/server";
 import { getChainReader } from "@/chain/registry";
-import { SOLANA_RPC_URL } from "@/lib/supabase/env";
+import type { ChainName } from "@/chain/port";
+import { CHAIN_CONFIG } from "@/lib/chainConfig";
 import { TeamError } from "./adminTeam";
 import { ChainUnavailableError, ForbiddenError } from "./auth";
 import { OrgVerificationError } from "./orgs";
@@ -15,7 +16,9 @@ export class HttpError extends Error {
   }
 }
 
-export const solanaReader = () => getChainReader("solana", { solana: { rpcUrl: SOLANA_RPC_URL, cluster: "devnet" } });
+export const solanaReader = () => getChainReader("solana", CHAIN_CONFIG);
+/** The reader of the organization's chain (solana or stellar). */
+export const readerFor = (chain: ChainName) => getChainReader(chain, CHAIN_CONFIG);
 
 /** The domain the wallet is asked to sign for: the host this server is actually serving. */
 export function requestDomain(request: Request): string {

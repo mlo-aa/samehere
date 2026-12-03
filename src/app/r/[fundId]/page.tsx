@@ -6,7 +6,7 @@ import ReportView from "@/components/ReportView";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 import { describeReport } from "@/domain/reportText";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
-import { solanaReader } from "@/server/http";
+import { readerFor } from "@/server/http";
 import { getLocale, getT } from "@/i18n/server";
 import { loadPublicReport, publicFigures, supabasePublicSource, type PublicDb } from "@/server/publicReport";
 
@@ -30,7 +30,10 @@ async function Content({ params }: { params: PageProps<"/r/[fundId]">["params"] 
   if (!UUID.test(fundId)) notFound();
   const admin = createSupabaseAdmin();
   if (!admin) return <div className="page"><p className="notice">{t("This report is not available right now.")}</p></div>;
-  const reader = solanaReader();
+  // Which chain the fund's organization lives on (only used to build the explorer links).
+  const { data: chainRow } = await admin.from("funds").select("organizations(chain)").eq("id", fundId).maybeSingle();
+  const chain = ((chainRow?.organizations as unknown as { chain?: string } | null)?.chain === "stellar" ? "stellar" : "solana") as "solana" | "stellar";
+  const reader = readerFor(chain);
   // A private fund and a fund that does not exist give the same 404.
   const report = await loadPublicReport(supabasePublicSource(admin as unknown as PublicDb), fundId, (s) => reader.explorerUrl("tx", s));
   if (!report) notFound();

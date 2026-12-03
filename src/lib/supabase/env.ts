@@ -5,4 +5,8 @@ export function getSupabaseEnv(): { url: string; anonKey: string } | null {
   return url && anonKey ? { url, anonKey } : null;
 }
 
+export const STELLAR_RPC_URL = process.env.NEXT_PUBLIC_STELLAR_RPC_URL || "https://soroban-testnet.stellar.org";
+/** Hash of the uploaded treasury contract WASM (testnet). Public: it only says WHICH code a new treasury deploys. */
+export const STELLAR_TREASURY_WASM_HASH = process.env.NEXT_PUBLIC_STELLAR_TREASURY_WASM_HASH || "";
+
 export const SOLANA_RPC_URL = process.env.NEXT_PUBLIC_SOLANA_RPC_URL || "https://api.devnet.solana.com";

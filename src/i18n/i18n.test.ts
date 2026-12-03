@@ -92,7 +92,7 @@ describe("Spanish coverage", () => {
   });
   it("Spanish never leaves an entry empty or identical by accident (except proper nouns)", () => {
     const same = Object.entries(es).filter(([k, v]) => k === v).map(([k]) => k);
-    expect(same.filter((k) => !["Solana devnet", "Multisig"].includes(k))).toEqual([]);
+    expect(same.filter((k) => !["Solana devnet", "Stellar testnet", "Blockchain", "Multisig"].includes(k))).toEqual([]);
     expect(Object.values(es).every((v) => v.trim().length > 0)).toBe(true);
   });
 });

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { createSupabaseServer } from "@/lib/supabase/server";
-import { errorResponse, requestDomain, solanaReader } from "@/server/http";
+import { errorResponse, readerFor, requestDomain } from "@/server/http";
 import { verifyNewOrganization } from "@/server/orgs";
 import { supabaseNonceStore, verifyWalletOwnership } from "@/server/walletProof";
 
@@ -13,6 +13,7 @@ const Body = z.object({
   wallet: z.string().min(1).max(64),
   asset: z.object({ code: z.string().trim().min(1).max(12), id: z.string().min(1).max(64), decimals: z.number().int().min(0).max(18) }),
   team: z.enum(["full", "later"]).default("full"),
+  chain: z.enum(["solana", "stellar"]).default("solana"),
   proof: z.object({ nonce: z.string().min(1).max(200), signature: z.string().min(1).max(400) }),
 });
 
@@ -31,17 +32,17 @@ export async function POST(request: Request) {
   if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
   const input = parsed.data;
 
-  const reader = solanaReader();
+  const reader = readerFor(input.chain);
   try {
     // Read-only chain check first: if the multisig is not readable yet, the one-time nonce is not burnt and the client can retry.
-    const verified = await verifyNewOrganization(reader, input);
+    const verified = await verifyNewOrganization(reader, { ...input, chain: input.chain });
     await verifyWalletOwnership(reader, supabaseNonceStore(admin), {
       domain: requestDomain(request), userId: user.id, wallet: input.wallet, purpose: "register-organization",
       nonce: input.proof.nonce, signature: input.proof.signature,
     });
 
     const { data, error } = await admin.rpc("create_organization", {
-      _user: user.id, _name: input.name, _chain: "solana", _multisig_ref: input.multisigRef, _treasury_address: verified.treasuryAddress,
+      _user: user.id, _name: input.name, _chain: input.chain, _multisig_ref: input.multisigRef, _treasury_address: verified.treasuryAddress,
       _asset: input.asset, _threshold: verified.threshold, _display_name: input.displayName, _wallet: input.wallet,
     });
     if (error) {

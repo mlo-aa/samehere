@@ -5,7 +5,7 @@ import { getReportSummarizer, summaryFor } from "@/ai/reportSummarizer";
 import ReportView from "@/components/ReportView";
 import { describeReport } from "@/domain/reportText";
 import { getOrgContext } from "@/server/context";
-import { HttpError, solanaReader } from "@/server/http";
+import { HttpError, readerFor } from "@/server/http";
 import { loadPublicReport, publicFigures, supabasePublicSource, type PublicDb } from "@/server/publicReport";
 import PublicToggle from "./PublicToggle";
 import { getLocale, getT } from "@/i18n/server";
@@ -25,14 +25,14 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/funds/[fundId
   const locale = await getLocale();
   let ctx;
   try { ctx = await getOrgContext(id); } catch (e) { if (e instanceof HttpError) notFound(); throw e; }
-  const { supabase, member } = ctx;
+  const { supabase, member, org } = ctx;
   // Admins and readers can read every request of the organization, so only they get a complete report.
   if (member.role !== "admin" && member.role !== "lector") {
     return <div className="page"><p className="notice">{t("Fund reports are shown to administrators and readers.")}</p></div>;
   }
   const { data: fund } = await supabase.from("funds").select("id, public_report").eq("id", fundId).eq("org_id", id).maybeSingle();
   if (!fund) notFound();
-  const reader = solanaReader();
+  const reader = readerFor(org.chain);
   // This source runs under the member's own session (RLS); the public flag is ignored because members may see it either way.
   const report = await loadPublicReport(supabasePublicSource(supabase as unknown as PublicDb), fundId, (s) => reader.explorerUrl("tx", s), { ignorePublicFlag: true });
   if (!report) notFound();

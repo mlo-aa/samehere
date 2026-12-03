@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { declaredTeamOf, getAdminContext } from "@/server/context";
-import { errorResponse, solanaReader } from "@/server/http";
+import { errorResponse, readerFor } from "@/server/http";
 import { inviteStage } from "@/server/adminTeam";
 import { loadInvites, pollarFor, readChainTeam } from "@/server/adminTeamIo";
 import { paymentReadiness } from "@/domain/readiness";
@@ -14,7 +14,7 @@ export async function POST(_req: Request, ctx: RouteContext<"/api/orgs/[id]/admi
     const admin = createSupabaseAdmin();
     if (!admin) return NextResponse.json({ error: "Server is not configured" }, { status: 503 });
     const c = await getAdminContext(id);
-    const reader = solanaReader();
+    const reader = readerFor(c.org.chain);
     const chain = await readChainTeam(reader, c.org.multisig_ref);
     if (chain.threshold !== c.org.threshold) await admin.from("organizations").update({ threshold: chain.threshold }).eq("id", id);
 
@@ -23,7 +23,7 @@ export async function POST(_req: Request, ctx: RouteContext<"/api/orgs/[id]/admi
     let walletService: "off" | "ok" | "unavailable" = directory ? "ok" : "off";
     if (directory) {
       for (const inv of invites.filter((x) => !x.wallet)) {
-        const r = await directory.solanaWalletForEmail(inv.email);
+        const r = await directory.walletForEmail(c.org.chain, inv.email);
         if (r.status === "found") await admin.from("admin_invites").update({ wallet: r.wallet, wallet_linked_at: new Date().toISOString() }).eq("id", inv.id).is("wallet", null);
         else if (r.status === "unavailable") walletService = "unavailable";
       }
