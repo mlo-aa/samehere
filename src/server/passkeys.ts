@@ -47,7 +47,7 @@ export async function registrationOptions(deps: Deps, rp: Rp, user: { id: string
     attestationType: "none", timeout: 60_000,
     excludeCredentials: existing.map((p) => ({ id: p.credentialId, transports: p.transports })),
     // discoverable credential: the login button needs no email
-    authenticatorSelection: { residentKey: "required", userVerification: "preferred" },
+    authenticatorSelection: { residentKey: "required", userVerification: "required" },
   });
   await deps.challenges.save(options.challenge, "register", user.id, CHALLENGE_TTL_MS);
   return options;
@@ -58,7 +58,7 @@ export async function registerPasskey(deps: Deps, rp: Rp, user: { id: string }, 
   let verification;
   try {
     verification = await verifyRegistrationResponse({
-      response, expectedOrigin: rp.origin, expectedRPID: rp.id, requireUserVerification: false,
+      response, expectedOrigin: rp.origin, expectedRPID: rp.id, requireUserVerification: true,
       expectedChallenge: (c) => deps.challenges.consume(c, "register", user.id),
     });
   } catch {
@@ -77,7 +77,7 @@ export async function registerPasskey(deps: Deps, rp: Rp, user: { id: string }, 
 
 /** Step 1 of signing in: no email, no allow-list (discoverable credentials): the authenticator offers the passkeys it holds for this site. */
 export async function loginOptions(deps: Deps, rp: Rp): Promise<PublicKeyCredentialRequestOptionsJSON> {
-  const options = await generateAuthenticationOptions({ rpID: rp.id, userVerification: "preferred", timeout: 60_000 });
+  const options = await generateAuthenticationOptions({ rpID: rp.id, userVerification: "required", timeout: 60_000 });
   await deps.challenges.save(options.challenge, "login", null, CHALLENGE_TTL_MS);
   return options;
 }
@@ -92,7 +92,7 @@ export async function loginWithPasskey(deps: Deps, rp: Rp, response: Authenticat
   let verification;
   try {
     verification = await verifyAuthenticationResponse({
-      response, expectedOrigin: rp.origin, expectedRPID: rp.id, requireUserVerification: false,
+      response, expectedOrigin: rp.origin, expectedRPID: rp.id, requireUserVerification: true,
       expectedChallenge: (c) => deps.challenges.consume(c, "login", null),
       credential: { id: row.credentialId, publicKey: isoBase64URL.toBuffer(row.publicKey) as Uint8Array<ArrayBuffer>, counter: row.counter, transports: row.transports },
     });

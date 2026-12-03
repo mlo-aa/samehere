@@ -8,7 +8,7 @@ export async function POST(request: Request) {
   const supabase = await createSupabaseServer();
   const user = supabase ? (await supabase.auth.getUser()).data.user : null;
   if (!user?.email) return NextResponse.json({ error: "Sign in first" }, { status: 401 });
-  const ctx = passkeyContext(request, `user:${user.id}`);
+  const ctx = await passkeyContext(request, `user:${user.id}`);
   if (ctx instanceof NextResponse) return ctx;
   try {
     return NextResponse.json(await registrationOptions(ctx.deps, ctx.rp, { id: user.id, email: user.email }));

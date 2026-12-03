@@ -64,7 +64,7 @@ beforeAll(async () => {
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
     alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
   `);
-  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql", "0006_passkeys.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
+  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql", "0006_passkeys.sql", "0007_passkey_sessions_rate_limits.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
   await db.query(`select set_config('request.jwt.claim.role', 'service_role', false)`);
   await db.exec(`
     insert into auth.users (id, email) values
@@ -834,6 +834,30 @@ describe("passkeys (0006)", () => {
     expect(await use("c-reg", "register", U.alice)).toBe(true);
     expect(await use("c-reg", "register", U.alice)).toBe(false);
     await as(as_(U.alice), () => expectDenied(db.query(`select consume_webauthn_challenge('x', 'login')`)));
+  });
+  it("0007: passkey_sessions and rate_limits are server-only (service role), closed to anon and signed-in users", async () => {
+    const sid = "70000000-0000-4000-8000-000000000001";
+    await as({ role: "service_role" }, async () => { await db.query(`select record_passkey_session('${sid}', '${U.alice}')`); await db.query(`select record_passkey_session('${sid}', '${U.alice}')`); }); // twice: no error
+    expect(await as({ role: "service_role" }, async () => (await db.query(`select 1 from passkey_sessions where session_id = '${sid}'`)).rows.length)).toBe(1);
+    for (const who of [as_(U.alice), { role: "anon" as const }]) {
+      await as(who, () => expectDenied(db.query(`select 1 from passkey_sessions`)));
+      await as(who, () => expectDenied(db.query(`insert into passkey_sessions (session_id, user_id) values (gen_random_uuid(), '${U.alice}')`)));
+      await as(who, () => expectDenied(db.query(`select record_passkey_session(gen_random_uuid(), '${U.alice}')`)));
+      await as(who, () => expectDenied(db.query(`select 1 from rate_limits`)));
+      await as(who, () => expectDenied(db.query(`select take_rate_limit('k', 5, 60)`)));
+    }
+    await as({ role: "service_role" }, () => db.query(`delete from passkey_sessions where session_id = '${sid}'`));
+    expect(await as({ role: "service_role" }, async () => (await db.query(`select 1 from passkey_sessions`)).rows.length)).toBe(0);
+  });
+  it("0007: take_rate_limit allows exactly the limit per key and window, counts keys separately, and rejects bad input", async () => {
+    const take = (k: string, max = 3) => as({ role: "service_role" }, async () => (await db.query<{ ok: boolean }>(`select take_rate_limit('${k}', ${max}, 3600) as ok`)).rows[0].ok);
+    expect([await take("a"), await take("a"), await take("a"), await take("a"), await take("a")]).toEqual([true, true, true, false, false]);
+    expect(await take("b")).toBe(true); // another key has its own budget
+    await as({ role: "service_role" }, () => expectDenied(db.query(`select take_rate_limit('a', 0, 60)`)));
+  });
+  it("0007 can be applied twice (idempotent)", async () => {
+    const sql = fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations/0007_passkey_sessions_rate_limits.sql"), "utf8");
+    await db.exec(sql); await db.exec(sql);
   });
   it("0006 can be applied twice (idempotent)", async () => {
     const sql = fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations/0006_passkeys.sql"), "utf8");

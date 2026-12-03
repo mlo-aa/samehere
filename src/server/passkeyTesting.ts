@@ -59,10 +59,10 @@ export class SoftAuthenticator {
   }
 
   /** `advance` false = reuse the current counter (a replayed/cloned authenticator); `counter` forces a value. */
-  get(opts: { challenge: string; rpId: string; origin: string; advance?: boolean; counter?: number; userHandle?: string }): AuthenticationResponseJSON {
+  get(opts: { challenge: string; rpId: string; origin: string; advance?: boolean; counter?: number; userHandle?: string; flags?: number }): AuthenticationResponseJSON {
     if (opts.counter !== undefined) this.counter = opts.counter; else if (opts.advance !== false && this.counter >= 0 && !this.zeroCounter) this.counter += 1;
     const counter = Buffer.alloc(4); counter.writeUInt32BE(this.counter);
-    const authData = Buffer.concat([sha256(opts.rpId), Buffer.from([0x05]), counter]); // UP | UV
+    const authData = Buffer.concat([sha256(opts.rpId), Buffer.from([opts.flags ?? 0x05]), counter]); // UP | UV
     const clientDataJSON = this.clientData("webauthn.get", opts.challenge, opts.origin);
     const signature = crypto.sign("sha256", Buffer.concat([authData, sha256(clientDataJSON)]), this.keys.privateKey); // DER, as ES256 authenticators send
     return {

@@ -12,7 +12,7 @@ export async function POST(request: Request) {
   if (!user) return NextResponse.json({ error: "Sign in first" }, { status: 401 });
   const parsed = Body.safeParse(await request.json().catch(() => null));
   if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-  const ctx = passkeyContext(request, `user:${user.id}`);
+  const ctx = await passkeyContext(request, `user:${user.id}`);
   if (ctx instanceof NextResponse) return ctx;
   try {
     await registerPasskey(ctx.deps, ctx.rp, { id: user.id }, parsed.data.response as never);
