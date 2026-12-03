@@ -9,6 +9,7 @@ import { getSupabaseEnv } from "@/lib/supabase/env";
 import { getOrgContext } from "@/server/context";
 import { HttpError } from "@/server/http";
 import ProfileForm from "./ProfileForm";
+import PublicPageCard from "./PublicPageCard";
 
 export default function SettingsPage(props: PageProps<"/orgs/[id]/settings">) {
   return <Suspense fallback={<PageSkeleton narrow />}><Content params={props.params} /></Suspense>;
@@ -25,6 +26,7 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/settings">["p
       <Link href={`/orgs/${id}`} className="back-link">{t("Back")}</Link>
       <PageHeader title={t("Community settings")} help={t("Optional. Your name, a short description and a logo appear on the overview, the finance dashboard and the reports.")} />
       <ProfileForm orgId={id} initial={{ name: ctx.org.name, description: ctx.org.description ?? "", logoUrl: logoUrlOf(getSupabaseEnv()?.url, ctx.org.logo_path) }} />
+      <PublicPageCard orgId={id} orgName={ctx.org.name} initial={{ enabled: ctx.org.public_page === true, slug: ctx.org.slug ?? null }} />
     </div>
   );
 }
