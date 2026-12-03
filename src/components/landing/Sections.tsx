@@ -201,23 +201,24 @@ const GRAD = (id: string) => (
 );
 const ideas = (t: T) => [
   { t: t("No one holds the money alone"), d: t("Funds live in a multisig. Every payment needs the approvals the group agreed on."), g: (
-    <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">{GRAD("g1")}<path d="M6 58 L6 30 Q6 24 12 22 L52 6 Q58 4 58 10 L58 52 Q58 58 52 58 Z" fill="url(#g1)" /></svg>) },
+    <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">{GRAD("idea-g1")}<path d="M6 58 L6 30 Q6 24 12 22 L52 6 Q58 4 58 10 L58 52 Q58 58 52 58 Z" fill="url(#idea-g1)" /></svg>) },
   { t: t("Every expense has a receipt"), d: t("The file is hashed with SHA-256 and kept private. What was approved is what gets paid."), g: (
-    <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">{GRAD("g2")}<circle cx="32" cy="32" r="26" fill="none" stroke="url(#g2)" strokeWidth="14" /></svg>) },
+    <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">{GRAD("idea-g2")}<circle cx="32" cy="32" r="26" fill="none" stroke="url(#idea-g2)" strokeWidth="14" /></svg>) },
   { t: t("Paid means proven"), d: t("A request only turns Paid after the server verifies the transfer on the blockchain."), g: (
-    <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">{GRAD("g3")}<path d="M24 4h16v20h20v16H40v20H24V40H4V24h20z" fill="url(#g3)" /></svg>) },
+    <svg viewBox="0 0 64 64" width="56" height="56" aria-hidden="true">{GRAD("idea-g3")}<path d="M24 4h16v20h20v16H40v20H24V40H4V24h20z" fill="url(#idea-g3)" /></svg>) },
 ];
 
 export function IdeasWithPattern({ t }: { t: T }) {
   return (
     <section aria-labelledby="ideas-title" className="pb-10">
-      <PatternField className="mx-3 rounded-[2rem] bg-gradient-to-b from-ocean-900 via-ocean to-off sm:mx-6">
-        <div className="mx-auto flex min-h-[26rem] w-full max-w-4xl flex-col items-center justify-center px-6 pb-40 pt-28 text-center text-white">
+      <PatternField className="mx-3 rounded-[2rem] bg-gradient-to-b from-ocean-900 to-ocean sm:mx-6">
+        <div className="mx-auto flex min-h-[22rem] w-full max-w-4xl flex-col items-center justify-center px-6 py-24 text-center text-white">
           <Reveal><h2 id="ideas-title" className="text-balance" style={{ fontSize: "clamp(2.3rem, 7vw, 4.5rem)", lineHeight: 1.02 }}>{t("On what to expect")}</h2></Reveal>
           <Reveal delay={100}><p className="mt-4 max-w-md text-lg text-white/85">{t("Run shared funds the way a good treasurer would, without the spreadsheet.")}</p></Reveal>
         </div>
       </PatternField>
-      <ul className="mx-auto -mt-16 grid w-full max-w-5xl gap-10 px-6 md:grid-cols-3">
+      {/* Below the card, never overlapping it: a positioned, clipped sibling paints over non-positioned content, which hid the icons. */}
+      <ul className="mx-auto mt-14 grid w-full max-w-5xl gap-10 px-6 md:grid-cols-3">
         {ideas(t).map((i, n) => (
           <li key={i.t}><Reveal delay={n * 110}>
             <div className="flex flex-col gap-4">{i.g}<h3 className="text-xl">{i.t}</h3><p className="text-ink-500">{i.d}</p></div>

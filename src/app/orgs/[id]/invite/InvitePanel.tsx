@@ -4,6 +4,7 @@ import { useState } from "react";
 import { useRouter } from "next/navigation";
 import { useToast } from "@/components/ui/Toaster";
 import { useT } from "@/i18n/client";
+import InviteLinkCard, { type InviteLinkInfo } from "@/components/InviteLinkCard";
 
 type Invite = { id: string; email: string; role: string; mine: boolean };
 const field = "input input-sm";
@@ -14,15 +15,17 @@ export default function InvitePanel({ orgId, invites }: { orgId: string; invites
   const [role, setRole] = useState<"solicitante" | "lector">("solicitante");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [shown, setShown] = useState<InviteLinkInfo | null>(null);
   const toast = useToast();
   const t = useT();
 
-  async function call(key: string, url: string, init: RequestInit, done: string) {
+  async function call(key: string, url: string, init: RequestInit, done: string, forEmail?: string) {
     setBusy(key); setError("");
     try {
       const res = await fetch(url, init);
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
+      const body = (await res.json().catch(() => ({}))) as { error?: string; link?: string; org?: string; emailed?: InviteLinkInfo["emailed"] };
       if (!res.ok) throw new Error(t(body.error ?? "Something went wrong."));
+      if (body.link && forEmail) setShown({ link: body.link, org: body.org ?? "", emailed: body.emailed ?? "disabled", email: forEmail });
       toast.success(done);
       router.refresh();
       return true;
@@ -36,7 +39,7 @@ export default function InvitePanel({ orgId, invites }: { orgId: string; invites
 
   async function add(e: React.FormEvent) {
     e.preventDefault();
-    if (await call("add", `/api/orgs/${orgId}/invites`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, role }) }, t("Invitation added"))) setEmail("");
+    if (await call("add", `/api/orgs/${orgId}/invites`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ email, role }) }, t("Invitation added"), email.trim().toLowerCase())) setEmail("");
   }
 
   return (
@@ -48,8 +51,8 @@ export default function InvitePanel({ orgId, invites }: { orgId: string; invites
           <option value="lector">{t("Reader (can only read)")}</option>
         </select>
         <button disabled={busy !== "" || !email.trim()} aria-busy={busy === "add"} className="btn btn-primary">{busy === "add" ? t("Adding...") : t("Add invitation")}</button>
-        <p className="hint">{t("Admins are not invited here: they join by proving they control a multisig wallet.")}</p>
       </form>
+      {shown && <InviteLinkCard info={shown} onClose={() => setShown(null)} />}
       {error && <p role="alert" className="notice notice-danger">{error}</p>}
 
       <section className="section-gap">
@@ -63,7 +66,10 @@ export default function InvitePanel({ orgId, invites }: { orgId: string; invites
                   <span className="label">{i.role === "lector" ? t("Reader") : t("Requester")}</span>
                 </div>
                 {i.mine ? (
-                  <div className="flex gap-2">
+                  <div className="flex flex-wrap gap-2">
+                    <button onClick={() => call(`l${i.id}`, `/api/orgs/${orgId}/invites/${i.id}`, { method: "PATCH" }, t("New link created"), i.email)} disabled={busy !== ""} aria-busy={busy === `l${i.id}`} className="btn btn-outline btn-sm">
+                      {busy === `l${i.id}` ? t("Working...") : t("New link")}
+                    </button>
                     <button onClick={() => call(`r${i.id}`, `/api/orgs/${orgId}/invites/${i.id}`, { method: "DELETE" }, t("Invitation revoked"))} disabled={busy !== ""} aria-busy={busy === `r${i.id}`} className="btn btn-outline btn-sm">
                       {busy === `r${i.id}` ? t("Revoking...") : t("Revoke")}
                     </button>
