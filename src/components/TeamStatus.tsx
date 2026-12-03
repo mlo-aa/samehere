@@ -15,6 +15,7 @@ export default function TeamStatus({ orgId, isAdmin, declared, chain, t }: {
   }
   const r = paymentReadiness(declared, chain);
   if (r.ready) return null;
+  if (isAdmin && r.reason === "needs_members") return <InviteChecklist orgId={orgId} have={chain.members} need={declared.members} t={t} />;
   return (
     <section role="status" aria-label={t("Team status")} className="card card-pad flex flex-col gap-3">
       <div className="flex flex-wrap items-center gap-2">
@@ -23,9 +24,30 @@ export default function TeamStatus({ orgId, isAdmin, declared, chain, t }: {
         <span className="chip tabular">{t("This organization requires: {threshold} of {members}", { threshold: declared.threshold, members: declared.members })}</span>
       </div>
       <p className="font-medium">{readinessText(r, chain, declared, t)}</p>
-      {isAdmin && r.reason === "needs_members" && (
-        <div><Link href={`/orgs/${orgId}/invite#admins`} className="btn btn-primary">{t("Add the other admins")}</Link></div>
-      )}
+    </section>
+  );
+}
+
+/** The first thing an admin sees after creating the community: how many admins are in (1/3) and the one button that moves it forward. */
+function InviteChecklist({ orgId, have, need, t }: { orgId: string; have: number; need: number; t: T }) {
+  const missing = Math.max(1, need - have);
+  return (
+    <section role="status" aria-label={t("Team status")} className="card card-pad flex flex-col gap-3">
+      <div className="flex flex-wrap items-center justify-between gap-2">
+        <h2 className="text-xl">{missing === 1 ? t("Invite 1 admin to turn on payments") : t("Invite {n} admins to turn on payments", { n: missing })}</h2>
+        <span className="chip tabular" data-testid="progress-label">{have}/{need}</span>
+      </div>
+      <div role="progressbar" aria-label={t("Admins on the shared account")} aria-valuemin={0} aria-valuemax={need} aria-valuenow={have} className="h-2 w-full overflow-hidden rounded-full bg-stone">
+        <div className="h-full rounded-full bg-ink" style={{ width: `${Math.min(100, Math.round((have / need) * 100))}%` }} />
+      </div>
+      <ol className="flex flex-col gap-1 text-sm">
+        {Array.from({ length: need }, (_, i) => (
+          <li key={i} className={i < have ? "text-ink" : "text-ink-500"}>
+            <span aria-hidden>{i < have ? "✓" : "○"}</span> {i === 0 ? t("You") : t("Admin {n}", { n: i + 1 })}
+          </li>
+        ))}
+      </ol>
+      <div><Link href={`/orgs/${orgId}/invite#admins`} className="btn btn-primary">{t("Invite by email")}</Link></div>
     </section>
   );
 }
