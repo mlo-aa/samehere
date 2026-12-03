@@ -5,6 +5,7 @@
 import type { ReactNode } from "react";
 import type { ChainName } from "@/chain/port";
 import { useT } from "@/i18n/client";
+import type { Activation } from "./createOrgFlow";
 
 export interface NewOrgViewProps {
   name: string; onName: (v: string) => void;
@@ -17,7 +18,7 @@ export interface NewOrgViewProps {
   adminAddress: string | null;
   /** Step 2 state: `account` is a human label (an email) or null while nobody signed in. */
   account: { active: boolean; label: string | null };
-  onActivate: () => void; activating?: boolean;
+  onActivate: () => void; activation: Activation;
   /** Phantom's own button; it is only ever rendered inside "Advanced options". */
   phantomSlot: ReactNode;
   problem: { kind: "name" | "wallet" | "advanced"; text: string } | null;
@@ -31,6 +32,24 @@ const StepTitle = ({ n, children }: { n: number; children: ReactNode }) => (
     <h2 className="text-xl">{children}</h2>
   </div>
 );
+
+const Spinner = () => <span aria-hidden="true" className="inline-block h-4 w-4 shrink-0 rounded-full border-2 border-current border-t-transparent motion-safe:animate-spin" />;
+
+/** Step 2 on Stellar. Every state says something: nothing is ever a button that silently does nothing. */
+function Activate({ activation, onActivate }: { activation: Activation; onActivate: () => void }) {
+  const t = useT();
+  if (activation === "creating") return <p className="notice flex items-center gap-2" role="status"><Spinner />{t("Creating your account…")}</p>;
+  if (activation === "unavailable") return <p className="notice notice-warn" role="alert">{t("Stellar accounts are not available in this app yet. Choose Solana in Advanced options.")}</p>;
+  const loading = activation === "loading";
+  return (
+    <div className="flex flex-col gap-2">
+      {activation === "failed" && <p className="notice notice-danger" role="alert">{t("We could not set up your Stellar account. Try again.")}</p>}
+      <button type="button" onClick={onActivate} disabled={loading} aria-busy={loading} className="btn btn-outline inline-flex items-center gap-2 self-start">
+        {loading && <Spinner />}{activation === "failed" ? t("Try again") : t("Continue with Google or email")}
+      </button>
+    </div>
+  );
+}
 
 export default function NewOrgView(p: NewOrgViewProps) {
   const t = useT();
@@ -101,7 +120,7 @@ export default function NewOrgView(p: NewOrgViewProps) {
         ) : solana ? (
           <p className="hint !text-sm">{t("Connect your wallet in Advanced options.")}</p>
         ) : (
-          <button type="button" onClick={p.onActivate} disabled={p.activating} className="btn btn-outline self-start">{t("Continue with Google or email")}</button>
+          <Activate activation={p.activation} onActivate={p.onActivate} />
         )}
       </section>
 
