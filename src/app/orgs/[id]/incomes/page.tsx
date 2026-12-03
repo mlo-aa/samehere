@@ -49,7 +49,7 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/incomes">["pa
   const rows = incomes ?? [];
   const reader = readerFor(org.chain);
   const dec = org.asset.decimals;
-  const money = (u: string) => `${formatUnits(u, dec)} ${org.asset.code} (devnet)`;
+  const money = (u: string) => `${formatUnits(u, dec)} ${org.asset.code}`;
   const when = (iso: string) => formatUtc(iso, locale);
   const budgetRows: IncomeRow[] = rows.map((i) => ({ fundId: i.fund_id, amountUnits: i.amount_units }));
   const expenseLedger = (expenseRows ?? []).map((x) => ({ fundId: x.fund_id, status: x.status, amountUnits: x.amount_units })) as ExpenseRow[];

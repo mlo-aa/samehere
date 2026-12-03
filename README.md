@@ -47,7 +47,7 @@ Communities, associations, startups and DAOs handle shared money with tools that
 - **Incomes and funds**: the server detects deposits to the vault, an administrator assigns them to a fund, and the app shows Assigned, Paid, Reserved and Free. A proposal that would exceed what is free is blocked.
 - **Invitations**: an administrator invites an email as requester or reader. The invitation is claimed only when that person opens a link sent to their email (signing up is not enough). No automatic emails and no custom tokens.
 - **Requests with an AI-read receipt**: upload a JPG, PNG or PDF (up to 5 MB); an Anthropic model **suggests** provider, amount, currency, date and category, and the person confirms or corrects. If the amount read differs from the amount requested, there is an alert. If the AI fails, the manual form works the same.
-- **Payments in USDC (devnet)**: proposal, approvals and execution signed with each administrator's wallet (Phantom or the Pollar wallet), and on-chain verification before marking "Paid". With an incomplete team the server records no proposals and moves nothing to "approved" or "paid".
+- **Payments in USDC**: proposal, approvals and execution signed with each administrator's wallet (Phantom or the Pollar wallet), and on-chain verification before marking "Paid". With an incomplete team the server records no proposals and moves nothing to "approved" or "paid".
 - **Fund report**, internal, and a **public read-only page** (`/r/<fund>`), with totals, categories, links to the transactions and receipt fingerprints. It never shows files, names, concepts or personal wallets.
 - **Landing** and **UI** that are responsive and accessible, honoring `prefers-reduced-motion`.
 - **`/app` dashboard:** when signed in, `/` and `/orgs` go to `/app`, which lists the organizations; inside each one there is a sidebar, a full-screen overview and an optional first-run tour.
@@ -118,7 +118,7 @@ Watch the **demo video** first (3-minute pitch): <https://youtu.be/K04pfDCQuAI>.
 
 ### Full path (with Phantom on devnet)
 
-You need Phantom on **Solana Devnet**, a few cents of devnet SOL (<https://faucet.solana.com>) and the organization's test token (6 decimals, shown as "USDC (devnet)").
+You need Phantom on **Solana Devnet**, a few cents of devnet SOL (<https://faucet.solana.com>) and the organization's test token (6 decimals, shown as "USDC").
 
 1. **Create your organization**: connect Phantom (admin 1). Choose **"I have all three wallets"**, paste the addresses of two other admins and the test token mint, and sign the creation of the 2-of-3 multisig; or leave **"Just me for now"** and add admins 2 and 3 by email from *Invitations* (payments turn on once the team is complete).
 2. Deposit test tokens to the vault address the organization shows. In **Incomes and funds** they appear within seconds as an unassigned income.
@@ -149,7 +149,7 @@ Only names are listed: values are requested from each service and never written 
 | `NEXT_PUBLIC_SUPABASE_URL` | Supabase project URL | client and server |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | public (anon) key | client and server |
 | `SUPABASE_SERVICE_ROLE_KEY` | service key. **Server only**: registers organizations, syncs incomes, verifies payments, claims invitations, public pages | server |
-| `NEXT_PUBLIC_DEFAULT_ASSET_MINT` | mint of the test token shown as "USDC (devnet)" | client |
+| `NEXT_PUBLIC_DEFAULT_ASSET_MINT` | mint of the test token shown as "USDC" | client |
 | `DEMO_ADMIN_EMAIL` | only for `seed:demo`: the email you sign in with | scripts |
 | `NEXT_PUBLIC_APP_URL` | optional: the base URL the seed prints (defaults to <https://samehereapp.vercel.app>) | scripts |
 | `ANTHROPIC_API_KEY`, `AI_MODEL` | receipt reading with AI. Without a key the form is filled by hand; `AI_MODEL` defaults to `claude-sonnet-5-5`. The AI summary of the report is still disabled | server only, never `NEXT_PUBLIC_` |
@@ -211,7 +211,7 @@ Tests against devnet (optional, they spend test SOL): `RUN_DEVNET_INTEGRATION=1 
 
 ## Guided demo
 
-The story: a **sponsor** pays 3000 USDC (devnet) to an **organization** for an event. The app detects the income and it is assigned to the **Community Event** fund. A **requester** paid 1000 USDC for the venue and files a request with a receipt. Two of three administrators approve, it is executed, verified, and the report updates. All names are generic and fictional (no real people, companies or emails) and carry the "(demo)" mark: Orbit Community (demo), Acme Sponsor (demo), Community Event (demo), Requester (demo), Admin A, B and C (demo).
+The story: a **sponsor** pays 3000 USDC to an **organization** for an event. The app detects the income and it is assigned to the **Community Event** fund. A **requester** paid 1000 USDC for the venue and files a request with a receipt. Two of three administrators approve, it is executed, verified, and the report updates. All names are generic and fictional (no real people, companies or emails) and carry the "(demo)" mark: Orbit Community (demo), Acme Sponsor (demo), Community Event (demo), Requester (demo), Admin A, B and C (demo).
 
 ### Prepare (once per rehearsal, no manual steps)
 
@@ -231,20 +231,20 @@ What each screen shows, with the exact figure. The quoted texts are the interfac
 | Time | What you do | What should be visible |
 | --- | --- | --- |
 | 0:00 | Open the organization **Orbit Community (demo)** | "Approvals needed: **2 of 3**"; three members read from the chain; "Admin verified" |
-| 0:20 | Terminal: `pnpm demo:deposit` (the sponsor pays). Open **Incomes and funds** | within seconds an **unassigned** income of **3000 USDC (devnet)** appears, with a link to the explorer |
-| 0:45 | Look at the fund **Community Event (demo)** and go to **Spending requests → the requester's request** → **Propose the payment** | Fund: Assigned **0 USDC (devnet)**, Reserved by requests **1000 USDC (devnet)**, Free **-1000 USDC (devnet)**. The proposal is **blocked**: "Not enough free money in this fund (free after this request: -1000 USDC (devnet))" |
-| 1:05 | In **Incomes and funds**, assign the income to the fund (label "Acme Sponsor (demo)") | Assigned **3000 USDC (devnet)**, Paid **0 USDC (devnet)**, Reserved **1000 USDC (devnet)**, Free **2000 USDC (devnet)** |
-| 1:25 | Open the request | **1000 USDC (devnet)**, receipt from "Venue Demo SA" (2026-01-15, venue), SHA-256 **ca5d7bf29a0dcf8365f99c70ef2625605a79dc56333d7b939fa6538aa5e23ca8**, "Open the receipt file" opens the PDF |
+| 0:20 | Terminal: `pnpm demo:deposit` (the sponsor pays). Open **Incomes and funds** | within seconds an **unassigned** income of **3000 USDC** appears, with a link to the explorer |
+| 0:45 | Look at the fund **Community Event (demo)** and go to **Spending requests → the requester's request** → **Propose the payment** | Fund: Assigned **0 USDC**, Reserved by requests **1000 USDC**, Free **-1000 USDC**. The proposal is **blocked**: "Not enough free money in this fund (free after this request: -1000 USDC)" |
+| 1:05 | In **Incomes and funds**, assign the income to the fund (label "Acme Sponsor (demo)") | Assigned **3000 USDC**, Paid **0 USDC**, Reserved **1000 USDC**, Free **2000 USDC** |
+| 1:25 | Open the request | **1000 USDC**, receipt from "Venue Demo SA" (2026-01-15, venue), SHA-256 **adedf02992a11efbca34f71e19dd218483ee35480d28498bef4314aad7f0583f**, "Open the receipt file" opens the PDF |
 | 1:45 | **Propose the payment** and sign in Phantom (1st signature) | "Awaiting approvals", "On-chain proposal #…", **0 of 2 approvals** |
 | 2:10 | **Approve** and sign in Phantom (2nd signature). Terminal: `pnpm demo:cosign` (admin-a) | **1 of 2 approvals** and then **2 of 2 approvals**; status "Approved · ready to pay" |
 | 2:30 | **Execute the payment** and sign in Phantom (3rd signature) | "Executed. Verifying the payment on the chain..." and then **"Paid · verified on-chain"** with the verification time and the link to the transaction |
-| 2:50 | Back in **Incomes and funds**, open **Report** → **Make public** → open the link in a private window | Fund: Assigned **3000 USDC (devnet)**, Paid **1000 USDC (devnet)**, Reserved **0 USDC (devnet)**, Free **2000 USDC (devnet)**. Public report: Received **3000**, Paid **1000**, Reserved **0**, Balance **2000**, Free to request **2000** (all in USDC (devnet)); no names or files |
+| 2:50 | Back in **Incomes and funds**, open **Report** → **Make public** → open the link in a private window | Fund: Assigned **3000 USDC**, Paid **1000 USDC**, Reserved **0 USDC**, Free **2000 USDC**. Public report: Received **3000**, Paid **1000**, Reserved **0**, Balance **2000**, Free to request **2000** (all in USDC); no names or files |
 
 Summary the report shows (computed from the figures, **not** AI-generated, so without the AI label):
 
-> This fund received 3000 USDC (devnet) and has paid 1000 USDC (devnet) in 1 verified payment. No money is reserved by open requests. 2000 USDC (devnet) is still free. The largest spending category is venue (1000 USDC (devnet)).
+> This fund received 3000 USDC and has paid 1000 USDC in 1 verified payment. No money is reserved by open requests. 2000 USDC is still free. The largest spending category is venue (1000 USDC).
 
-The vault ends with **2000 USDC (devnet)**. It takes 3 Phantom signatures (propose, approve, execute) and 2 terminal commands (`demo:deposit`, `demo:cosign`). If you'd rather not use the terminal for the second approval, also import `.keys/admin-a.json` into another Phantom profile and approve from there.
+The vault ends with **2000 USDC**. It takes 3 Phantom signatures (propose, approve, execute) and 2 terminal commands (`demo:deposit`, `demo:cosign`). If you'd rather not use the terminal for the second approval, also import `.keys/admin-a.json` into another Phantom profile and approve from there.
 
 If the demo breaks: `pnpm reset:demo && pnpm seed:demo` and start over (a new multisig is created each time).
 

@@ -23,7 +23,7 @@ export function summaryFigures(r: FundReport, asset: { code: string; decimals: n
 }
 
 /** The same figures as text, formatted the way a person reads them. */
-export const fmt = (units: string, f: Pick<SummaryFigures, "decimals" | "assetCode">) => `${formatUnits(units, f.decimals)} ${f.assetCode} (devnet)`;
+export const fmt = (units: string, f: Pick<SummaryFigures, "decimals" | "assetCode">) => `${formatUnits(units, f.decimals)} ${f.assetCode}`;
 
 type Tr = (key: string, vars?: Record<string, string | number>) => string;
 const plain: Tr = (k, v) => (v ? k.replace(/\{(\w+)\}/g, (m, n: string) => String(v[n] ?? m)) : k);

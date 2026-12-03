@@ -56,7 +56,7 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/expenses/[eid
   if (prop) { try { chain = await reader.getProposalState(treasury, { chainRef: prop.chain_ref }); } catch { /* shown as unavailable */ } }
   const names = Object.fromEntries((people ?? []).filter((m) => m.wallet).map((m) => [m.wallet as string, m.display_name]));
   const statusLabel: Record<ExpenseStatus, string> = { solicitado: t("Requested"), propuesto: t("Awaiting approvals"), aprobado: t("Approved · ready to pay"), pagado: t("Paid · verified on-chain"), rechazado: t("Rejected") };
-  const money = (u: string) => `${formatUnits(u, org.asset.decimals)} ${org.asset.code} (devnet)`;
+  const money = (u: string) => `${formatUnits(u, org.asset.decimals)} ${org.asset.code}`;
   const r = (e.ai_extraction ?? {}) as { provider?: string; amountUnits?: string; currency?: string; date?: string; category?: string; amount_matches_request?: boolean };
 
   return (

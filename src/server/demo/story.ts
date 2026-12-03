@@ -19,7 +19,7 @@ export const STORY = {
   category: "venue",
   receiptDate: "2026-01-15",
   invoiceNo: "DEMO-0001",
-  incomeUnits: "3000000000", // The sponsor pays 3000 USDC (devnet)
+  incomeUnits: "3000000000", // The sponsor pays 3000 USDC
   requestUnits: "1000000000", // the requester asks for 1000
   decimals: 6,
   asset: { code: "USDC", decimals: 6 },
@@ -30,7 +30,7 @@ export const STORY = {
   ],
 } as const;
 
-export const usdc = (units: string | bigint) => `${formatUnits(units, STORY.decimals)} ${STORY.asset.code} (devnet)`;
+export const usdc = (units: string | bigint) => `${formatUnits(units, STORY.decimals)} ${STORY.asset.code}`;
 
 export const demoReceiptPdf = () => buildDemoReceiptPdf({ provider: STORY.provider, concept: STORY.concept, amountText: usdc(STORY.requestUnits), date: STORY.receiptDate, invoiceNo: STORY.invoiceNo });
 export const DEMO_RECEIPT_SHA256 = () => receiptSha256(demoReceiptPdf());

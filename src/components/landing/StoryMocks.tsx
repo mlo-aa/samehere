@@ -1,6 +1,6 @@
 "use client";
 
-// The five screens of the "How it works" story. They are drawings of the real screens with example data (testnet), not live data.
+// The five screens of the "How it works" story. They are drawings of the real screens with example data, not live data.
 // Everything is rendered in its final state; the CSS in src/styles/story.css animates it while its step is active. Light glass cards,
 // ink text, the palette's blue / lilac / mint washes: the same vocabulary as the app.
 import { useEffect, useRef } from "react";
@@ -38,7 +38,7 @@ export function BalanceMock({ active }: { active: boolean }) {
   const t = useT();
   return (
     <div className={`${frame} glass-aurora flex flex-col gap-4`}>
-      <div className="flex items-center justify-between gap-2"><span className="label">{t("Community balance")}</span><Chip>{t("Stellar testnet")}</Chip></div>
+      <div className="flex items-center justify-between gap-2"><span className="label">{t("Community balance")}</span><Chip>USDC</Chip></div>
       <div>
         <div className="tabular font-heading text-5xl font-semibold tracking-[-0.045em] sm:text-6xl"><AnimatedNumber to={3000} active={active} format={usd} /> <span className="text-2xl text-ink-500 sm:text-3xl">USDC</span></div>
         <div className="hint mt-1">{t("Free to request")}</div>
@@ -106,7 +106,7 @@ export function PayMock() {
   const t = useT();
   return (
     <div className={`${frame} glass-mint flex flex-col gap-4`}>
-      <div className="flex items-center justify-between gap-2"><span className="label">{t("Payment")}</span><Chip>{t("Stellar testnet")}</Chip></div>
+      <div className="flex items-center justify-between gap-2"><span className="label">{t("Payment")}</span><Chip>USDC</Chip></div>
       <div className="grid grid-cols-[auto_1fr_auto] items-center gap-3 text-sm">
         <span className="rounded-2xl border border-white/80 bg-white/75 px-2.5 py-2 text-xs font-medium sm:px-3 sm:text-sm">{t("Shared account")}</span>
         <span className="sm-line" aria-hidden="true"><i className="sm-dot" /></span>

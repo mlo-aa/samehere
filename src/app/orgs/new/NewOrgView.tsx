@@ -59,8 +59,8 @@ export default function NewOrgView(p: NewOrgViewProps) {
             <div className="flex flex-col gap-2" role="group" aria-label={t("Network")}>
               <span className="label">{t("Network")}</span>
               <div className="flex flex-wrap gap-2">
-                <button type="button" aria-pressed={p.chain === "stellar"} disabled={!p.stellarAvailable} onClick={() => p.onChain("stellar")} className={`btn btn-sm ${p.chain === "stellar" ? "btn-primary" : "btn-outline"}`}>{t("Stellar testnet")}</button>
-                <button type="button" aria-pressed={solana} onClick={() => p.onChain("solana")} className={`btn btn-sm ${solana ? "btn-primary" : "btn-outline"}`}>{t("Solana devnet")}</button>
+                <button type="button" aria-pressed={p.chain === "stellar"} disabled={!p.stellarAvailable} onClick={() => p.onChain("stellar")} className={`btn btn-sm ${p.chain === "stellar" ? "btn-primary" : "btn-outline"}`}>{t("Stellar")}</button>
+                <button type="button" aria-pressed={solana} onClick={() => p.onChain("solana")} className={`btn btn-sm ${solana ? "btn-primary" : "btn-outline"}`}>{t("Solana")}</button>
               </div>
               {p.chain === "stellar" && <p className="hint !text-sm" data-testid="stellar-hint">{t("A Stellar account needs test XLM for fees and a USDC trustline. Get both at faucet.circle.com.")}</p>}
               {!p.stellarAvailable && <p className="hint !text-sm">{t("Sign-in with Google or email is not set up on this server, so only Solana is available.")}</p>}
@@ -70,7 +70,7 @@ export default function NewOrgView(p: NewOrgViewProps) {
                 <span className="label">{t("Wallet (Phantom)")}</span>
                 {p.phantomSlot}
                 <label className="flex flex-col gap-1">
-                  <span className="label">{t("USDC (devnet) mint")}</span>
+                  <span className="label">{t("USDC mint")}</span>
                   <input className="input font-mono text-xs" value={p.mint} onChange={(e) => p.onMint(e.target.value)} />
                 </label>
               </div>

@@ -21,15 +21,15 @@ describe("summary figures and the deterministic description", () => {
   });
   it("describes exactly the figures", () => {
     const t = describeReport(figures);
-    expect(t).toContain("received 50 USDC (devnet)");
-    expect(t).toContain("paid 5 USDC (devnet) in 1 verified payment.");
-    expect(t).toContain("2 USDC (devnet) is reserved");
-    expect(t).toContain("43 USDC (devnet) is still free");
-    expect(t).toContain("category is venue (5 USDC (devnet))");
+    expect(t).toContain("received 50 USDC");
+    expect(t).toContain("paid 5 USDC in 1 verified payment.");
+    expect(t).toContain("2 USDC is reserved");
+    expect(t).toContain("43 USDC is still free");
+    expect(t).toContain("category is venue (5 USDC)");
   });
   it("handles an empty fund and pluralization", () => {
     const empty = describeReport(summaryFigures(buildFundReport({ fundId: "x", incomes: [], expenses: [], payments: [] }), { code: "USDC", decimals: 6 }));
-    expect(empty).toContain("received 0 USDC (devnet)");
+    expect(empty).toContain("received 0 USDC");
     expect(empty).toContain("0 verified payments");
     expect(empty).toContain("No money is reserved");
   });

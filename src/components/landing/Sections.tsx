@@ -247,7 +247,7 @@ export function Security({ t }: { t: T }) {
           <Reveal><p className="label !text-ink">{t("Security and transparency")}</p></Reveal>
           <Reveal delay={80}><h2 id="security-title" style={{ fontSize: "clamp(2rem, 5vw, 3rem)" }}>{t("Trust that you can check.")}</h2></Reveal>
           <Reveal delay={160}><p className="max-w-md text-lg text-ink">{t("Everything important is verifiable: approvals and payments live on the blockchain, and receipts carry a fingerprint.")}</p></Reveal>
-          <Reveal delay={240}><p className="glass-card w-fit !rounded-2xl px-4 py-3 text-sm text-ink"><b>{t("Heads up:")}</b> {t("this is a devnet demo. No real money moves, and it is not tax or accounting advice.")}</p></Reveal>
+          <Reveal delay={240}><p className="glass-card w-fit !rounded-2xl px-4 py-3 text-sm text-ink"><b>{t("Heads up:")}</b> {t("this is a test-mode demo. No real money moves, and it is not tax or accounting advice.")}</p></Reveal>
         </div>
         <ul className="grid gap-3 sm:grid-cols-2">
           {safe(t).map((s, i) => (
@@ -269,7 +269,7 @@ export function Stack({ t }: { t: T }) {
   return (
     <section aria-label={t("Under the hood")} className="mx-auto w-full max-w-5xl px-6 pt-20">
       <p className="label">{t("Under the hood")}</p>
-      <p className="mt-3 font-mono text-sm text-ink-500">Solana devnet <span aria-hidden="true">/</span> Squads v4 multisig <span aria-hidden="true">/</span> USDC <span aria-hidden="true">/</span> Supabase <span aria-hidden="true">/</span> Next.js</p>
+      <p className="mt-3 font-mono text-sm text-ink-500">Solana <span aria-hidden="true">/</span> Squads v4 multisig <span aria-hidden="true">/</span> USDC <span aria-hidden="true">/</span> Supabase <span aria-hidden="true">/</span> Next.js</p>
     </section>
   );
 }
@@ -303,7 +303,7 @@ export function SiteFooter({ t }: { t: T }) {
             <LangToggle landing />
           </nav>
         </div>
-        <p className="max-w-2xl text-sm text-ink-500">{t(BRAND.tagline)} {t("Built for the dev3pack hackathon on Solana devnet. Not custody, not tax or accounting advice.")}</p>
+        <p className="max-w-2xl text-sm text-ink-500">{t(BRAND.tagline)} {t("Built for the dev3pack hackathon. Test mode: not custody, not tax or accounting advice.")}</p>
         <p className="max-w-3xl text-xs text-ink-500">
           {t("Sky photos:")} <a className="underline" href="https://www.pexels.com/photo/serene-blue-sky-with-soft-white-clouds-39037835/" target="_blank" rel="noreferrer">Kaiya Inouye</a> ({t("Pexels License")}),{" "}
           <a className="underline" href="https://unsplash.com/photos/a-blue-sky-with-white-clouds-X7vdFoPvtj0" target="_blank" rel="noreferrer">CHUTTERSNAP</a> ({t("Unsplash License")}) {t("and")}{" "}

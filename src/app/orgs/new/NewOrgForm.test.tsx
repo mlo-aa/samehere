@@ -52,7 +52,7 @@ describe("create community (Stellar by default)", () => {
     const outside = document.body.cloneNode(true) as HTMLElement;
     outside.querySelector("[data-testid=advanced]")?.remove();
     for (const word of [/mint/i, /issuer/i, /trustline/i, /XLM/, /faucet/i, /Circle/i, /Phantom/, /USDC/, /Wallets? de los administradores/i, /already have all three/i, /G[A-Z0-9]{20,}/]) expect(outside.textContent, String(word)).not.toMatch(word);
-    expect(within(advanced, "Stellar testnet").getAttribute("aria-pressed")).toBe("true");
+    expect(within(advanced, "Stellar").getAttribute("aria-pressed")).toBe("true");
   });
 
   it("the button stays off until there is a name, your name and an active account; then it creates and goes to the org", async () => {
@@ -191,17 +191,17 @@ describe("create community (Solana still works, from Advanced options)", () => {
     phantomPort.value = { address: "PHANTOMADDR" };
     await mount();
     const advanced = screen.getByTestId("advanced") as HTMLDetailsElement;
-    fireEvent.click(within(advanced, "Solana devnet"));
+    fireEvent.click(within(advanced, "Solana"));
     expect(screen.getByText("Account active")).toBeTruthy(); // Phantom is connected; no Google/email button for Solana
     expect(screen.queryByRole("button", { name: "Continue with Google or email" })).toBeNull();
     expect(advanced.contains(screen.getByRole("button", { name: "Select Wallet" }))).toBe(true);
-    expect((screen.getByLabelText("USDC (devnet) mint") as HTMLInputElement).value).toBe("MINT123");
+    expect((screen.getByLabelText("USDC mint") as HTMLInputElement).value).toBe("MINT123");
     type("Community name", "Orbit"); type("Your name", "Ana");
     expect(createBtn().disabled).toBe(false); // Phantom connected: name + wallet
-    type("USDC (devnet) mint", "no"); // invalid mint blocks, and says why inside Advanced options
+    type("USDC mint", "no"); // invalid mint blocks, and says why inside Advanced options
     expect(createBtn().disabled).toBe(true);
     expect(advanced.textContent).toContain("The USDC mint is not valid.");
-    type("USDC (devnet) mint", "VALIDMINT");
+    type("USDC mint", "VALIDMINT");
     await act(async () => { fireEvent.click(createBtn()); });
     await waitFor(() => expect(push).toHaveBeenCalledWith("/orgs/org-1"));
     const body = JSON.parse(((fetch as unknown as ReturnType<typeof vi.fn>).mock.calls[0][1] as { body: string }).body);
@@ -210,7 +210,7 @@ describe("create community (Solana still works, from Advanced options)", () => {
 
   it("on Solana with no wallet connected, step 2 points to Advanced options", async () => {
     await mount();
-    fireEvent.click(within(screen.getByTestId("advanced"), "Solana devnet"));
+    fireEvent.click(within(screen.getByTestId("advanced"), "Solana"));
     expect(screen.getByText("Connect your wallet in Advanced options.")).toBeTruthy();
     expect(createBtn().disabled).toBe(true);
   });
@@ -220,8 +220,8 @@ describe("create community (Solana still works, from Advanced options)", () => {
     await mount();
     const advanced = screen.getByTestId("advanced") as HTMLDetailsElement;
     expect(advanced.open).toBe(true);
-    expect((within(advanced, "Stellar testnet") as HTMLButtonElement).disabled).toBe(true);
-    expect(within(advanced, "Solana devnet").getAttribute("aria-pressed")).toBe("true");
+    expect((within(advanced, "Stellar") as HTMLButtonElement).disabled).toBe(true);
+    expect(within(advanced, "Solana").getAttribute("aria-pressed")).toBe("true");
   });
 
   it("'I already have all three wallets' lives in Advanced options and asks for the other two addresses", async () => {
