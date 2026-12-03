@@ -1,7 +1,6 @@
 "use client";
 
 import { Suspense, useState } from "react";
-import Image from "next/image";
 import { useToast } from "@/components/ui/Toaster";
 import { useT } from "@/i18n/client";
 import { Shape } from "@/components/BrandShapes";
@@ -140,13 +139,12 @@ function LoginForm() {
         </div>
       </div>
 
-      <aside aria-hidden="true" className="relative hidden min-h-[30rem] overflow-hidden rounded-[2rem] text-white lg:block">
-        <Image src="/images/sky-3.jpg" alt="" fill sizes="(min-width: 1024px) 45vw, 0px" quality={65} className="object-cover" />
-        <div className="absolute inset-0 bg-gradient-to-b from-ocean-900/70 via-ocean-700/30 to-ocean-900/60" />
+      <aside aria-hidden="true" className="field field-dark relative hidden min-h-[30rem] overflow-hidden rounded-[2rem] bg-gradient-to-b from-ocean-900 via-ocean-700 to-ocean-900 text-white lg:block">
+        <div className="field-bg" />
         <div className="relative flex h-full flex-col justify-between p-8">
           <p className="text-[clamp(1.8rem,3vw,2.6rem)] font-semibold leading-[1.05] tracking-[-0.04em] [font-family:var(--font-inter-tight)]">{t("Shared money.")}<br />{t("Shared decisions.")}</p>
           <div className="flex flex-col gap-3">
-            <div className="rounded-3xl bg-off p-4 text-ink shadow-2xl">
+            <div className="glass-card glass-aurora tex p-4 text-ink">
               <div className="label">{t("Proposal · 2 of 3")}</div>
               <div className="my-3 flex gap-1.5"><Shape width={34} fill="var(--color-ink)" /><Shape width={34} fill="var(--color-ink)" /><Shape width={34} stroke="var(--color-ink)" /></div>
               <div className="text-sm text-ink-500">{t("Two admins approve. The payment is checked on-chain.")}</div>

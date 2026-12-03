@@ -1,4 +1,5 @@
-// Landing sections. Photos are decorative backgrounds (alt=""), always under an overlay so text stays readable.
+// Landing sections. The only photo is the sky in the hero (decorative, alt="", under an overlay so text stays readable). Every other
+// section is built from the shared tokens: diffuse palette light, a dot grid and grain (`.field`), and glass cards.
 // No technology badges over the hero: the stack is mentioned once, quietly, near the footer.
 import Image from "next/image";
 import Link from "next/link";
@@ -22,7 +23,7 @@ const v = (o: Record<string, string | number>) => o as unknown as React.CSSPrope
 function HeroCards({ t }: { t: T }) {
   // Mobile: narrower cards, and the side cards keep their text away from the edge the centre card overlaps, so every visible
   // line is complete (the 3D overlap stays). Labels are small and short; "2 of 3" never splits.
-  const card = "rounded-2xl bg-off p-3 text-ink shadow-[0_30px_60px_-20px_rgb(10_47_92/0.55)] md:rounded-3xl md:p-4";
+  const card = "glass-card glass-aurora !rounded-2xl p-3 text-ink shadow-[0_30px_60px_-20px_rgb(10_47_92/0.55)] md:!rounded-3xl md:p-4";
   const label = "label !text-[10px] !leading-3 md:!text-xs md:!leading-4";
   return (
     <div className="stage-wrap" aria-hidden="true">
@@ -131,7 +132,7 @@ export function Bento({ t }: { t: T }) {
     <section aria-labelledby="bento-title" className="mx-auto w-full max-w-5xl px-6 pb-24 sm:pb-32">
       <Reveal><h2 id="bento-title" className="max-w-xl" style={{ fontSize: "clamp(2rem, 5vw, 3rem)" }}>{t("Rules you can read. Numbers you can check.")}</h2></Reveal>
       <div className="mt-10 grid gap-3 md:grid-cols-4 md:grid-rows-[auto_auto_auto]">
-        <Reveal className="md:col-span-2 md:row-span-2"><Tilt className="h-full rounded-3xl border border-stone bg-gradient-to-br from-sky-100 via-white to-sky-100/50">
+        <Reveal className="md:col-span-2 md:row-span-2"><Tilt className="glass-blue tex h-full !rounded-3xl">
           <div className={`${card} flex h-full flex-col gap-5`}>
             <div><div className="label">{t("Funds with rules")}</div><h3 className="mt-2 text-2xl">{t("A request can't spend more than the fund has free.")}</h3></div>
             <div className="mt-auto flex flex-col gap-3 rounded-2xl border border-white/70 bg-white/70 p-4 backdrop-blur">
@@ -143,21 +144,21 @@ export function Bento({ t }: { t: T }) {
           </div>
         </Tilt></Reveal>
 
-        <Reveal delay={80}><Tilt className="h-full rounded-3xl bg-gradient-to-br from-ocean-900 to-ocean text-white">
+        <Reveal delay={80}><Tilt className="tex h-full !rounded-3xl !border-0 !bg-[image:var(--grad-action)] text-white">
           <div className={`${card} flex h-full min-h-44 flex-col justify-between`}>
             <div className="text-5xl font-semibold tracking-tight"><CountUp to={100} suffix="%" /></div>
             <p className="text-sm text-white/85">{t("of requests marked Paid were verified on the blockchain first.")}</p>
           </div>
         </Tilt></Reveal>
 
-        <Reveal delay={140}><Tilt className="h-full rounded-3xl bg-lime text-ink">
+        <Reveal delay={140}><Tilt className="h-full !rounded-3xl !border-0 !bg-none !bg-lime text-ink">
           <div className={`${card} flex h-full min-h-44 flex-col justify-between`}>
             <div className="text-5xl font-semibold tracking-tight"><CountUp to={256} /></div>
             <p className="text-sm">{t("bit SHA-256 fingerprint on every receipt. Change a byte and it no longer matches.")}</p>
           </div>
         </Tilt></Reveal>
 
-        <Reveal delay={100} className="md:col-span-2"><Tilt className="h-full rounded-3xl border border-white/60 bg-gradient-to-br from-white to-sky-100">
+        <Reveal delay={100} className="md:col-span-2"><Tilt className="glass-lilac tex h-full !rounded-3xl">
           <div className={`${card} flex h-full flex-col gap-4`}>
             <div><div className="label">{t("AI that only suggests")}</div><h3 className="mt-2 text-2xl">{t("Reads the receipt. Never acts on it.")}</h3></div>
             <div className="rounded-2xl border border-white/80 bg-white/70 p-3 text-sm backdrop-blur">
@@ -167,21 +168,21 @@ export function Bento({ t }: { t: T }) {
           </div>
         </Tilt></Reveal>
 
-        <Reveal delay={60}><Tilt className="h-full rounded-3xl border border-stone bg-off">
+        <Reveal delay={60}><Tilt className="glass-mint tex h-full !rounded-3xl">
           <div className={`${card} flex h-full min-h-40 flex-col justify-between`}>
             <div className="text-5xl font-semibold tracking-tight"><CountUp to={8} /></div>
             <p className="text-sm text-ink-500">{t("expense categories keep reports readable.")}</p>
           </div>
         </Tilt></Reveal>
 
-        <Reveal delay={120}><Tilt className="h-full rounded-3xl bg-ink text-white">
+        <Reveal delay={120}><Tilt className="h-full !rounded-3xl !border-0 !bg-none !bg-ink text-white">
           <div className={`${card} flex h-full min-h-40 flex-col justify-between`}>
             <div className="text-5xl font-semibold tracking-tight"><CountUp to={3} /></div>
             <p className="text-sm text-white/80">{t("roles: admins decide, requesters ask, readers follow along.")}</p>
           </div>
         </Tilt></Reveal>
 
-        <Reveal delay={160} className="md:col-span-2"><Tilt className="h-full rounded-3xl border border-stone bg-gradient-to-br from-sky-100 via-white to-sky-100">
+        <Reveal delay={160} className="md:col-span-2"><Tilt className="glass-aurora tex h-full !rounded-3xl">
           <div className={`${card} flex h-full flex-col gap-3`}>
             <div className="label">{t("Public report")}</div>
             <h3 className="text-2xl">{t("A read-only page for the community.")}</h3>
@@ -238,20 +239,19 @@ const safe = (t: T) => [
 
 export function Security({ t }: { t: T }) {
   return (
-    <section id="security" aria-labelledby="security-title" className="relative isolate mx-3 mt-24 overflow-hidden rounded-[2rem] sm:mx-6">
-      <Image src="/images/sky-1.jpg" alt="" fill sizes="100vw" quality={60} className="-z-20 object-cover" />
-      <div aria-hidden="true" className="absolute inset-0 -z-10 bg-gradient-to-b from-white/10 to-off/55" />
+    <section id="security" aria-labelledby="security-title" className="field mx-3 mt-24 overflow-hidden rounded-[2rem] sm:mx-6">
+      <div aria-hidden="true" className="field-bg" />
       <div className="mx-auto grid w-full max-w-5xl gap-10 px-6 py-20 sm:py-28 lg:grid-cols-[0.9fr_1.1fr]">
         <div className="flex flex-col gap-4">
           <Reveal><p className="label !text-ink">{t("Security and transparency")}</p></Reveal>
           <Reveal delay={80}><h2 id="security-title" style={{ fontSize: "clamp(2rem, 5vw, 3rem)" }}>{t("Trust that you can check.")}</h2></Reveal>
           <Reveal delay={160}><p className="max-w-md text-lg text-ink">{t("Everything important is verifiable: approvals and payments live on the blockchain, and receipts carry a fingerprint.")}</p></Reveal>
-          <Reveal delay={240}><p className="w-fit rounded-2xl bg-white/80 px-4 py-3 text-sm text-ink backdrop-blur"><b>{t("Heads up:")}</b> {t("this is a devnet demo. No real money moves, and it is not tax or accounting advice.")}</p></Reveal>
+          <Reveal delay={240}><p className="glass-card w-fit !rounded-2xl px-4 py-3 text-sm text-ink"><b>{t("Heads up:")}</b> {t("this is a devnet demo. No real money moves, and it is not tax or accounting advice.")}</p></Reveal>
         </div>
         <ul className="grid gap-3 sm:grid-cols-2">
           {safe(t).map((s, i) => (
             <li key={s.t}><Reveal delay={i * 90} className="h-full">
-              <Tilt className="h-full rounded-3xl border border-white/70 bg-white/80 shadow-xl backdrop-blur-md">
+              <Tilt className="tex h-full !rounded-3xl">
                 <div className="h-full p-5"><h3 className="text-lg">{s.t}</h3><p className="mt-2 text-sm text-ink-500">{s.d}</p></div>
               </Tilt>
             </Reveal></li>

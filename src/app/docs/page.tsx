@@ -59,12 +59,12 @@ async function Content() {
         </ol>
       </section>
 
-      <section aria-labelledby="pollar" className="card card-hero relative overflow-hidden p-6 sm:p-10">
+      <section aria-labelledby="pollar" className="card card-hero tex relative overflow-hidden p-6 sm:p-10">
         <div className="relative flex flex-col gap-6">
           <div>
             <p className="label">{t("Admins 2 and 3")}</p>
             <h2 id="pollar" className="mt-2" style={{ fontSize: "clamp(1.9rem, 5vw, 3rem)", lineHeight: 1.05 }}>{t("Wallets with Pollar")}</h2>
-            <p className="mt-3 max-w-3xl text-lg text-white/90">{t("Signing in to samehere is email and password, or a magic link. The wallet is a separate thing. For admins 2 and 3, Pollar creates an embedded Solana wallet when they sign in with Google or an email code: no browser extension and no seed phrase.")}</p>
+            <p className="mt-3 max-w-3xl text-lg text-ink">{t("Signing in to samehere is email and password, or a magic link. The wallet is a separate thing. For admins 2 and 3, Pollar creates an embedded Solana wallet when they sign in with Google or an email code: no browser extension and no seed phrase.")}</p>
           </div>
           <div className="grid gap-3 md:grid-cols-2">
             <div className="rounded-3xl bg-off p-5 text-ink">

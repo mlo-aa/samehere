@@ -45,4 +45,27 @@ describe("landing in two languages", () => {
     }
   });
   it("offers the language switch in the footer", () => expect(es).toContain("Language / Idioma"));
+  it("the only photo on the landing is the hero sky: every other section is built from the shared textures and glass", () => {
+    for (const html of [en, es]) {
+      expect((html.match(/<img/g) ?? []).length).toBe(1);
+      expect(html).toContain("sky-3.jpg");
+      expect(html).not.toMatch(/sky-[12]\.jpg/);
+      expect(html).toContain("field-bg");     // diffuse light + dots + grain
+      expect(html).toContain("glass-card");   // the cards
+    }
+  });
+  it("tells the story in five pinned steps, with an accessible plain-text version", () => {
+    for (const [html, titles] of [
+      [en, ["The community receives USDC", "Someone asks, with a receipt", "Two of three approve", "The payment goes out on Stellar", "Everything is traceable"]],
+      [es, ["La comunidad recibe USDC", "Alguien pide, con recibo", "Dos de tres aprueban", "El pago sale por Stellar", "Todo se puede rastrear"]],
+    ] as const) {
+      expect((html.match(/class="story-panel"/g) ?? []).length).toBe(5);
+      expect((html.match(/class="story-sentinel"/g) ?? []).length).toBe(5);
+      expect(html).toMatch(/<ol class="sr-only">/);
+      for (const title of titles) expect(html).toContain(title);
+      expect(html).toContain('data-state="active"');                       // the first step is the one shown on the server
+      expect((html.match(/data-state="active"/g) ?? []).length).toBe(1);
+      expect(html).toContain("<noscript><style>.story-track");            // no JavaScript: panels stack, fully drawn
+    }
+  });
 });

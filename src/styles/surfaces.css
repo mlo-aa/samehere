@@ -1,0 +1,49 @@
+/* ================================================================ surfaces: glass cards, textures, pointer reactivity
+   Built only from tokens.css. Used by the landing and by the app (.card and .card-hero are glass too). */
+
+@layer components {
+
+/* A light glass card. Modifiers pick which wash tints it; they never change contrast: text stays ink on a near-white base. */
+.glass-card { position: relative; isolation: isolate; overflow: hidden; border-radius: var(--radius-card); border: 1px solid var(--edge-glass); background: var(--grad-glass), #fff; box-shadow: var(--shadow-glass); -webkit-backdrop-filter: blur(var(--blur-glass)); backdrop-filter: blur(var(--blur-glass)); }
+.glass-card.glass-blue, .card.glass-blue { background: var(--wash-blue), var(--grad-glass), #fff; }
+.glass-card.glass-lilac, .card.glass-lilac { background: var(--wash-lilac), var(--grad-glass), #fff; }
+.glass-card.glass-mint, .card.glass-mint { background: var(--wash-mint), var(--grad-glass), #fff; }
+.glass-card.glass-aurora, .card.glass-aurora { background: var(--grad-aurora), var(--grad-glass), #fff; }
+/* Texture under the content (z-index -1 inside the isolated card), so text is never dimmed. `.tex` = quiet dot grid fading out + grain. */
+.tex::before, .tex-grain::before { content: ""; position: absolute; inset: 0; z-index: -1; pointer-events: none; border-radius: inherit; }
+.tex::before { background-image: var(--tex-dots), var(--tex-grain); background-size: var(--tex-dots-size), 160px 160px; opacity: 0.5; -webkit-mask-image: linear-gradient(160deg, #000 0%, rgb(0 0 0 / 0.25) 80%); mask-image: linear-gradient(160deg, #000 0%, rgb(0 0 0 / 0.25) 80%); }
+.tex-grain::before { background-image: var(--tex-grain); background-size: 160px 160px; opacity: 0.07; }
+
+/* A section background: diffuse palette light, a dot grid and grain, all behind the content. */
+.field { position: relative; isolation: isolate; }
+/* The feather keeps a section without its own edge from ending in a hard line. */
+.field > .field-bg { position: absolute; inset: 0; z-index: -1; pointer-events: none; overflow: hidden; border-radius: inherit; -webkit-mask-image: linear-gradient(to bottom, transparent 0, #000 14%, #000 86%, transparent 100%); mask-image: linear-gradient(to bottom, transparent 0, #000 14%, #000 86%, transparent 100%); }
+.field-bg::before { content: ""; position: absolute; inset: -20%; background: radial-gradient(45% 40% at calc(15% + var(--fx-x, 0) * 10%) 20%, rgb(141 188 227 / 0.55), transparent 70%), radial-gradient(40% 40% at calc(85% - var(--fx-x, 0) * 10%) 30%, rgb(185 169 242 / 0.45), transparent 70%), radial-gradient(50% 45% at 55% 90%, rgb(159 224 195 / 0.5), transparent 70%); }
+.field-bg::after { content: ""; position: absolute; inset: 0; background-image: var(--tex-dots), var(--tex-grain); background-size: var(--tex-dots-size), 160px 160px; background-blend-mode: normal; opacity: 0.4; -webkit-mask-image: radial-gradient(80% 70% at 50% 40%, #000, transparent 100%); mask-image: radial-gradient(80% 70% at 50% 40%, #000, transparent 100%); }
+.field-dark > .field-bg::before { background: radial-gradient(50% 45% at 20% 10%, rgb(74 138 200 / 0.55), transparent 70%), radial-gradient(45% 45% at 85% 20%, rgb(185 169 242 / 0.35), transparent 70%), radial-gradient(50% 50% at 50% 100%, rgb(159 224 195 / 0.25), transparent 70%); }
+.field-dark > .field-bg::after { background-image: radial-gradient(circle at 1px 1px, rgb(255 255 255 / 0.28) 1px, transparent 1.4px), var(--tex-grain); opacity: 0.35; }
+
+/* Pointer reactivity. The PointerFx layer writes --mx/--my (0-100%) and --tx/--ty (degrees) on the element under the finger or mouse,
+   and data-fx="on" while it is touched or hovered, data-pressed while it is pressed. Everything here only reads those. */
+.glass-card::after, .card::after { content: ""; position: absolute; inset: 0; z-index: 1; pointer-events: none; border-radius: inherit; opacity: 0; transition: opacity var(--dur-base) var(--ease-out); mix-blend-mode: soft-light; background: radial-gradient(circle var(--glow-size) at var(--mx, 50%) var(--my, 50%), var(--glow-color), transparent 70%); }
+.glass-card[data-fx="on"]::after, .card[data-fx="on"]::after { opacity: 1; }
+.fx-tilt { transform: perspective(900px) rotateX(var(--tx, 0deg)) rotateY(var(--ty, 0deg)) scale(var(--sc, 1)); transition: transform var(--dur-base) var(--ease-out), box-shadow var(--dur-base) var(--ease-out); }
+.fx-tilt[data-fx="on"] { --sc: 1.01; will-change: transform; transition-duration: 0.12s; box-shadow: var(--shadow-lift); }
+/* Buttons: a highlight that follows the pointer, and a real press state (also for touch, where :active is unreliable). */
+.btn-primary[data-fx="on"] { background: radial-gradient(circle 110px at var(--mx, 50%) var(--my, 50%), rgb(255 255 255 / 0.6), transparent 70%), var(--color-lime); }
+.btn-ocean[data-fx="on"] { background: radial-gradient(circle 110px at var(--mx, 50%) var(--my, 50%), rgb(255 255 255 / 0.28), transparent 70%), var(--color-ocean); }
+.btn-outline[data-fx="on"] { background: radial-gradient(circle 110px at var(--mx, 50%) var(--my, 50%), var(--color-sky-100), transparent 75%), #fff; }
+[data-pressed="true"].btn { transform: translateY(0) scale(0.97); box-shadow: none; transition-duration: 0.08s; }
+[data-pressed="true"].fx-tilt { --sc: 0.985; }
+/* The section light follows the pointer: --fx-x goes from -1 to 1 across the element. */
+.field[data-fx="on"] { --fx-x: 1; }
+.field-bg::before { transition: transform var(--dur-slow) var(--ease-out); transform: translate3d(calc((var(--mx, 50%) - 50%) * 0.12), calc((var(--my, 50%) - 50%) * 0.08), 0); }
+
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .glass-card::after, .card::after { display: none; }
+  .fx-tilt, .fx-tilt[data-fx="on"] { transform: none; transition: none; }
+  .field-bg::before { transition: none; transform: none; }
+  [data-pressed="true"].btn { transform: none; }
+}

@@ -1,7 +1,7 @@
 import Link from "next/link";
 import { I18nProvider } from "@/i18n/client";
 import { translator, type Locale } from "@/i18n";
-import HowItWorks from "./HowItWorks";
+import Story from "./Story";
 import { Bento, DemoVideo, FinalCta, Hero, IdeasWithPattern, Security, SiteFooter, Stack, Statement } from "./Sections";
 
 /** The whole landing for one language. Static: nothing here reads the request. */
@@ -19,10 +19,14 @@ export default function LandingPage({ locale }: { locale: Locale }) {
       <noscript><style>{".reveal{opacity:1!important;transform:none!important}"}</style></noscript>
       <Hero actions={actions} t={t} />
       <DemoVideo t={t} />
-      <Statement t={t} />
-      <Bento t={t} />
+      {/* One diffuse field behind the statement and the bento, so the two read as a single zone. */}
+      <div className="field mt-8">
+        <div aria-hidden="true" className="field-bg" />
+        <Statement t={t} />
+        <Bento t={t} />
+      </div>
       <IdeasWithPattern t={t} />
-      <HowItWorks />
+      <Story />
       <Security t={t} />
       <Stack t={t} />
       <FinalCta actions={actions} t={t} />
