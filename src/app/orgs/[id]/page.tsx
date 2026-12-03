@@ -12,7 +12,7 @@ import OverviewView from "./OverviewView";
 import TeamStatus from "@/components/TeamStatus";
 import { declaredTeamOf } from "@/server/context";
 import { getOrgContext, treasuryOf } from "@/server/context";
-import { HttpError, solanaReader } from "@/server/http";
+import { HttpError, readerFor } from "@/server/http";
 
 export default function OrgPage(props: PageProps<"/orgs/[id]">) {
   return <Suspense fallback={<PageSkeleton />}><OrgContent params={props.params} /></Suspense>;
@@ -45,7 +45,7 @@ async function OrgContent({ params }: { params: PageProps<"/orgs/[id]">["params"
   const counts = countByStatus(ledger);
 
   // Read from the chain (read only): who the signers are and which open proposals still wait for THIS admin's vote.
-  const reader = solanaReader();
+  const reader = readerFor(org.chain);
   let chain: Awaited<ReturnType<typeof reader.getTreasuryConfig>> | null = null;
   try { chain = await reader.getTreasuryConfig(org.multisig_ref); } catch { chain = null; }
   const mine = (members ?? []).find((m) => m.user_id === ctx.user.id);
@@ -70,7 +70,7 @@ async function OrgContent({ params }: { params: PageProps<"/orgs/[id]">["params"
     ...(!seesAll ? rows.filter((e) => (OPEN_STATUSES as readonly string[]).includes(e.status)).slice(0, 6).map((e) => ({ key: `m${e.id}`, to: `/orgs/${id}/expenses/${e.id}`, title: e.concept, meta: money(e.amount_units), cta: t("Open"), status: e.status })) : []),
   ];
   const statusLabel: Record<ExpenseStatus, string> = { solicitado: t("Requested"), propuesto: t("Awaiting approvals"), aprobado: t("Approved · ready to pay"), pagado: t("Paid · verified on-chain"), rechazado: t("Rejected") };
-  const reader2 = solanaReader();
+  const reader2 = readerFor(org.chain);
   return (
     <OverviewView
       t={t}

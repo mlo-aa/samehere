@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { declaredTeamOf, getAdminContext, loadExpense, loadLedger, treasuryOf } from "@/server/context";
-import { errorResponse, solanaReader } from "@/server/http";
+import { errorResponse, readerFor } from "@/server/http";
 import { registerProposal, supabaseProposalStore, type RpcClient } from "@/server/proposals";
 
 const Body = z.object({ chainRef: z.string().regex(/^[0-9]{1,12}$/) });
@@ -18,7 +18,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orgs/[id]/e
     const c = await getAdminContext(id);
     const { expense, proposal } = await loadExpense(c, eid);
     await registerProposal(
-      { reader: solanaReader(), store: supabaseProposalStore(admin as unknown as RpcClient, id) },
+      { reader: readerFor(c.org.chain), store: supabaseProposalStore(admin as unknown as RpcClient, id) },
       { treasury: treasuryOf(c.org), expense, ledger: await loadLedger(c), hasProposal: !!proposal, chainRef: parsed.data.chainRef, createdBy: c.member.id, declared: declaredTeamOf(c.org) },
     );
     return NextResponse.json({ ok: true }, { status: 201 });

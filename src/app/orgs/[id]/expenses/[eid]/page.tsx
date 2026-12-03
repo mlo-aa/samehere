@@ -7,7 +7,7 @@ import { StatusChip } from "@/components/BrandShapes";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 import type { ProposalState } from "@/chain/port";
 import { getOrgContext, treasuryOf } from "@/server/context";
-import { HttpError, solanaReader } from "@/server/http";
+import { HttpError, readerFor } from "@/server/http";
 import ExpenseActions from "./ExpenseActions";
 import { getT } from "@/i18n/server";
 import { paymentReadiness } from "@/domain/readiness";
@@ -40,7 +40,7 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/expenses/[eid
   const signed = e.receipt_path ? (await supabase.storage.from("receipts").createSignedUrl(e.receipt_path, 120)).data?.signedUrl : undefined;
   const { data: prop } = await supabase.from("proposals").select("chain_ref, status, execute_signature, verified_at").eq("expense_id", eid).maybeSingle();
   const { data: people } = await supabase.from("members").select("display_name, wallet").eq("org_id", id);
-  const reader = solanaReader();
+  const reader = readerFor(org.chain);
   const treasury = treasuryOf(org);
   // The state shown here is read from the chain, not from our database.
   let chain: ProposalState | null = null;

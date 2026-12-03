@@ -5,7 +5,7 @@ import { resolveMyInvites, type ActivationStore, type MyInvite } from "./adminAc
 import type { PollarDirectory, WalletLookup } from "./pollar";
 
 const asset = { code: "USDC", id: "FakeMint1111", decimals: 6 };
-const dir = (r: WalletLookup): PollarDirectory => ({ solanaWalletForEmail: async () => r });
+const dir = (r: WalletLookup): PollarDirectory => ({ solanaWalletForEmail: async () => r, stellarWalletForEmail: async () => r, walletForEmail: async () => r });
 
 async function world() {
   const chain = new FakeOnchainAdapter();

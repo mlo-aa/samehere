@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { getOrgContext, treasuryOf } from "@/server/context";
-import { errorResponse, solanaReader } from "@/server/http";
+import { errorResponse, readerFor } from "@/server/http";
 import { SingleFlight } from "@/server/singleFlight";
 import { supabaseIncomeStore, syncIncomes, type IncomesTable, type SyncResult } from "@/server/syncIncomes";
 
@@ -17,7 +17,7 @@ export async function POST(_request: Request, ctx: RouteContext<"/api/orgs/[id]/
     const admin = createSupabaseAdmin();
     if (!admin) return NextResponse.json({ error: "Server is not configured" }, { status: 503 });
     const store = supabaseIncomeStore(admin as unknown as IncomesTable);
-    const { value, cached } = await flight.run(id, () => syncIncomes(solanaReader(), store, { id, treasury: treasuryOf(org) }));
+    const { value, cached } = await flight.run(id, () => syncIncomes(readerFor(org.chain), store, { id, treasury: treasuryOf(org) }));
     return NextResponse.json({ ...value, cached, at: new Date().toISOString() });
   } catch (e) {
     return errorResponse(e);

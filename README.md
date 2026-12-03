@@ -40,6 +40,7 @@ Communities, associations, startups and DAOs handle shared money with tools that
 - **Email and password sign-in** (at least 8 characters) with sign-up on the same screen, and a magic link as a secondary option. With "Confirm email" turned off in Supabase, sign-up goes straight in.
 - **Organizations with a 2-of-3 multisig (Squads v4)**: admin 1 creates it with **Phantom**. The default is **"Just me for now"**: the multisig starts with a single member, the organization declares 2-of-3 and **payments stay off** until the team is complete; with **"I have all three wallets"** it is created with all three from the start. Someone who is already a member of an existing multisig can also **join** (Join as admin), proving control of their wallet with a one-time signature. Members are read from the chain and re-checked on every admin action.
 - **Admins 2 and 3 by email, with Pollar wallets**: an administrator invites the email; the person signs in to samehere with that same email and chooses "Create my wallet": Pollar (Google or an email code, no extension, no seed phrase) creates an **embedded Solana wallet** for them. An existing administrator adds that wallet to the multisig on-chain; once the team is complete the threshold becomes 2 and payments turn on. Pollar **Test** mode only (`pub_testnet_`/`sec_testnet_`): a Live key is ignored or refused. Pollar holds an embedded wallet's keys: easy access, not self-custody. Phantom remains an option. Details and caveats at <https://samehereapp.vercel.app/docs>.
+- **Stellar testnet (second chain)**: when creating an organization you can choose **Stellar testnet** instead of Solana devnet. The shared account is **our own Soroban contract** (`contracts/treasury`): admins propose, approve and reject, `execute` pays through the asset contract, and the contract itself refuses payments until the declared 2-of-3 team is in place. The asset is Circle's testnet USDC (`USDC-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`, 7 decimals, trustline required, faucet <https://faucet.circle.com/>). Wallets are Pollar embedded Stellar (G) wallets in **Test** mode; admins 2 and 3 are invited by email exactly like on Solana. Deposits to the treasury (a `C...` contract) go through the asset's SAC, **not** a classic Payment. Contract id, WASM hash and interface: [`contracts/README.md`](contracts/README.md).
 - **Incomes and funds**: the server detects deposits to the vault, an administrator assigns them to a fund, and the app shows Assigned, Paid, Reserved and Free. A proposal that would exceed what is free is blocked.
 - **Invitations**: an administrator invites an email as requester or reader. The invitation is claimed only when that person opens a link sent to their email (signing up is not enough). No automatic emails and no custom tokens.
 - **Requests with an AI-read receipt**: upload a JPG, PNG or PDF (up to 5 MB); an Anthropic model **suggests** provider, amount, currency, date and category, and the person confirms or corrects. If the amount read differs from the amount requested, there is an alert. If the AI fails, the manual form works the same.
@@ -98,7 +99,7 @@ Design decisions the code enforces (with tests):
 
 ## Stack
 
-Next.js 16 (App Router, strict TypeScript) and Tailwind v4 on Vercel · Supabase (Auth, Postgres with RLS, private Storage) · Solana devnet with `@solana/web3.js` 1.x, `@solana/spl-token`, Squads v4 (`@sqds/multisig`) and wallet-adapter (Phantom) · Pollar (`@pollar/core` and `@pollar/react`, Test mode only) for the embedded wallets of admins 2 and 3 · Anthropic SDK for receipt reading · `zod`, Vitest, ESLint, pnpm · Inter Tight, DM Sans and DM Mono typefaces.
+Next.js 16 (App Router, strict TypeScript) and Tailwind v4 on Vercel · Supabase (Auth, Postgres with RLS, private Storage) · Stellar testnet with a Soroban contract (Rust, `soroban-sdk`) and `@stellar/stellar-sdk` · Solana devnet with `@solana/web3.js` 1.x, `@solana/spl-token`, Squads v4 (`@sqds/multisig`) and wallet-adapter (Phantom) · Pollar (`@pollar/core` and `@pollar/react`, Test mode only) for the embedded wallets of admins 2 and 3 · Anthropic SDK for receipt reading · `zod`, Vitest, ESLint, pnpm · Inter Tight, DM Sans and DM Mono typefaces.
 
 ## How to try it as a judge
 
@@ -149,6 +150,8 @@ Only names are listed: values are requested from each service and never written 
 | `DEMO_ADMIN_EMAIL` | only for `seed:demo`: the email you sign in with | scripts |
 | `NEXT_PUBLIC_APP_URL` | optional: the base URL the seed prints (defaults to <https://samehereapp.vercel.app>) | scripts |
 | `ANTHROPIC_API_KEY`, `AI_MODEL` | receipt reading with AI. Without a key the form is filled by hand; `AI_MODEL` defaults to `claude-sonnet-5-5`. The AI summary of the report is still disabled | server only, never `NEXT_PUBLIC_` |
+| `NEXT_PUBLIC_STELLAR_RPC_URL` | Soroban RPC for Stellar **testnet** (defaults to `https://soroban-testnet.stellar.org`) | client and server |
+| `NEXT_PUBLIC_STELLAR_TREASURY_WASM_HASH` | hash of the uploaded treasury contract that new Stellar organizations deploy (public; value in `contracts/README.md`) | client |
 | `NEXT_PUBLIC_POLLAR_PUBLISHABLE_KEY` | **publishable** Pollar key in Test mode (`pub_testnet_...`) for email wallets. Optional: without it only Phantom works. A `pub_mainnet_` key is ignored | public by design |
 | `POLLAR_SECRET_KEY` | **secret** Pollar key in Test mode (`sec_testnet_...`): the server asks Pollar which Solana wallet belongs to a verified email. A `sec_mainnet_` key is refused | server only, never `NEXT_PUBLIC_` |
 
@@ -250,6 +253,7 @@ If the demo breaks: `pnpm reset:demo && pnpm seed:demo` and start over (a new mu
 
 - It is **devnet** with test keys: there is no audit or independent security review, and it must not be used with real money.
 - With "Confirm email" turned off, having a confirmed email proves nothing: that is why invitations require an email link. A requester or reader who came in through an invitation has no wallet; being an administrator requires being in the multisig on the chain (with a wallet signature through Phantom, or with the Pollar wallet of a verified email).
+- **Stellar testnet:** Pollar must have **Stellar** enabled and the contract and the USDC asset contract allow-listed (see `contracts/README.md`); this was exercised end to end against the testnet with throwaway keys and a throwaway asset, **not** with Pollar wallets or Circle's USDC. Soroban RPC keeps about a week of events and the app scans about a day of them to find deposits.
 - **Pollar wallets:** they are held by Pollar (in Test mode, encrypted in its services; Live uses a different scheme that samehere does not use). With threshold 1 (incomplete team) that key could move funds directly on the chain without going through samehere: it is best not to receive funds until the team is complete. It has not been tested against real Pollar with production keys, and samehere has no Live mode.
 - The AI read cap lives in each Vercel instance's memory: it is a cost brake, not a strict limit.
 - If a payment's verification fails, the request stays "approved" and the reason is recorded, but there is no screen to resolve it. A registered and rejected proposal is left orphaned on the chain.
@@ -261,7 +265,8 @@ If the demo breaks: `pnpm reset:demo && pnpm seed:demo` and start over (a new mu
 ```
 src/config/              name and tagline (brand.ts) and metadata (seo.ts): a single place
 src/domain/              pure TS: money, liquidity, states, hash, report, invitations (no chain imports)
-src/chain/               port + adapters (real solana, stellar skeleton, two fakes and the contract suite)
+src/chain/               port + adapters (solana and stellar, both real; two fakes and the contract suite)
+contracts/               the Soroban treasury contract (Rust) and its tests
 src/server/              income syncer, proposals, verifier, public report, invitations, demo seed
 src/ai/                  receipt reading with Anthropic and summary (interfaces; the summary has no provider)
 src/app/                 Next.js screens and routes (App Router)

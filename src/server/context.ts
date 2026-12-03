@@ -3,7 +3,7 @@ import type { TreasuryRef } from "@/chain/port";
 import { DEFAULT_TEAM, type DeclaredTeam } from "@/domain/readiness";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { assertOnChainAdmin, type MemberRow } from "./auth";
-import { HttpError, solanaReader } from "./http";
+import { HttpError, readerFor } from "./http";
 import type { ExpenseRec, Ledger } from "./proposals";
 
 export interface OrgRow {
@@ -37,7 +37,7 @@ export async function getOrgContext(orgId: string): Promise<OrgContext> {
 /** Same as getOrgContext, and additionally re-checks on the CHAIN that the admin's proven wallet is still a multisig member. */
 export async function getAdminContext(orgId: string): Promise<OrgContext> {
   const ctx = await getOrgContext(orgId);
-  await assertOnChainAdmin(solanaReader(), ctx.org, ctx.member);
+  await assertOnChainAdmin(readerFor(ctx.org.chain), ctx.org, ctx.member);
   return ctx;
 }
 

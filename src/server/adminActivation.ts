@@ -5,7 +5,7 @@ import type { ChainReader } from "@/chain/port";
 import { TeamError } from "./adminTeam";
 import type { PollarDirectory } from "./pollar";
 
-export interface MyInvite { id: string; orgId: string; multisigRef: string; wallet: string | null; addedOnChain: boolean }
+export interface MyInvite { id: string; orgId: string; chain?: "solana" | "stellar"; multisigRef: string; wallet: string | null; addedOnChain: boolean }
 export interface ActivationStore {
   invitesForEmail(email: string): Promise<MyInvite[]>;
   linkWallet(inviteId: string, wallet: string): Promise<void>;
@@ -18,7 +18,7 @@ export type MyInviteStatus =
   | { orgId: string; stage: "needs_wallet" | "waiting_for_admin" | "wallet_service_unavailable" | "chain_unavailable"; wallet?: string };
 
 export async function resolveMyInvites(
-  deps: { directory: PollarDirectory | null; reader: ChainReader; store: ActivationStore },
+  deps: { directory: PollarDirectory | null; reader: ChainReader | ((chain: "solana" | "stellar") => ChainReader); store: ActivationStore },
   user: { email: string },
   proof: { emailLinkSession: boolean },
 ): Promise<MyInviteStatus[]> {
@@ -27,12 +27,12 @@ export async function resolveMyInvites(
   const out: MyInviteStatus[] = [];
   for (const inv of await deps.store.invitesForEmail(user.email.trim().toLowerCase())) {
     if (!deps.directory) { out.push({ orgId: inv.orgId, stage: "wallet_service_unavailable" }); continue; }
-    const found = await deps.directory.solanaWalletForEmail(user.email);
+    const found = await deps.directory.walletForEmail(inv.chain ?? "solana", user.email);
     if (found.status === "unavailable") { out.push({ orgId: inv.orgId, stage: "wallet_service_unavailable" }); continue; }
     if (found.status === "not_found") { out.push({ orgId: inv.orgId, stage: "needs_wallet" }); continue; }
     if (inv.wallet !== found.wallet) await deps.store.linkWallet(inv.id, found.wallet);
     let members: string[];
-    try { members = (await deps.reader.getTreasuryConfig(inv.multisigRef)).members; } catch { out.push({ orgId: inv.orgId, stage: "chain_unavailable", wallet: found.wallet }); continue; }
+    try { members = (await (typeof deps.reader === "function" ? deps.reader(inv.chain ?? "solana") : deps.reader).getTreasuryConfig(inv.multisigRef)).members; } catch { out.push({ orgId: inv.orgId, stage: "chain_unavailable", wallet: found.wallet }); continue; }
     if (!members.includes(found.wallet)) { out.push({ orgId: inv.orgId, stage: "waiting_for_admin", wallet: found.wallet }); continue; }
     await deps.store.activate(inv.orgId, found.wallet);
     out.push({ orgId: inv.orgId, stage: "active" });

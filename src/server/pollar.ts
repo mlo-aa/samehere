@@ -12,6 +12,10 @@ export type WalletLookup =
 export interface PollarDirectory {
   /** The Solana wallet of the Pollar user that signed in with this email through Google or an email code. */
   solanaWalletForEmail(email: string): Promise<WalletLookup>;
+  /** Same for the Stellar (G) wallet. TESTNET only. */
+  stellarWalletForEmail(email: string): Promise<WalletLookup>;
+  /** By the organization's chain. */
+  walletForEmail(chain: "solana" | "stellar", email: string): Promise<WalletLookup>;
 }
 
 const BASE_URL = "https://server.api.pollar.xyz/v3";
@@ -45,6 +49,15 @@ function emailIsVerified(u: z.infer<typeof User>): boolean {
 }
 
 export function pickSolanaWallet(payload: unknown, email: string, validateAddress: (a: string) => boolean): WalletLookup {
+  return pickWallet(payload, email, (w) => /sol/i.test(w.network) && !/main/i.test(w.network) && validateAddress(w.public_key), "Solana");
+}
+
+/** Stellar: a G account on a testnet network. Mainnet ("public"/"mainnet") wallets never count. */
+export function pickStellarWallet(payload: unknown, email: string, validateAddress: (a: string) => boolean): WalletLookup {
+  return pickWallet(payload, email, (w) => /stell/i.test(w.network) && !/main|public/i.test(w.network) && w.public_key.startsWith("G") && validateAddress(w.public_key), "Stellar");
+}
+
+function pickWallet(payload: unknown, email: string, accept: (w: { network: string; public_key: string }) => boolean, label: string): WalletLookup {
   const parsed = Envelope.safeParse(payload);
   if (!parsed.success) return { status: "unavailable", reason: "Unexpected answer from the wallet service" };
   const wanted = email.trim().toLowerCase();
@@ -53,12 +66,12 @@ export function pickSolanaWallet(payload: unknown, email: string, validateAddres
   const found = new Map<string, string>(); // wallet -> userId
   for (const u of users) {
     for (const w of u.wallets) {
-      // Devnet only (CLAUDE.md rule 4): anything that says mainnet is ignored.
-      if (/sol/i.test(w.network) && !/main/i.test(w.network) && validateAddress(w.public_key)) found.set(w.public_key, u.id);
+      // Testnet/devnet only (CLAUDE.md rule 4): the `accept` rule ignores anything that says mainnet.
+      if (accept(w)) found.set(w.public_key, u.id);
     }
   }
   if (found.size === 0) return { status: "not_found" };
-  if (found.size > 1) return { status: "unavailable", reason: "More than one Solana wallet matches this email" };
+  if (found.size > 1) return { status: "unavailable", reason: `More than one ${label} wallet matches this email` };
   const [[wallet, userId]] = [...found];
   return { status: "found", wallet, userId };
 }
@@ -74,17 +87,21 @@ export function getPollarDirectory(
     console.error("pollar: POLLAR_SECRET_KEY is not a Test mode key (sec_testnet_...). This app is devnet only: refusing to use it.");
     return null;
   }
-  return {
-    async solanaWalletForEmail(email) {
-      try {
-        const res = await fetchFn(`${BASE_URL}/users?q=${encodeURIComponent(email.trim().toLowerCase())}`, {
-          headers: { "x-pollar-api-key": key }, cache: "no-store", signal: AbortSignal.timeout(10_000),
-        });
-        if (!res.ok) return { status: "unavailable", reason: `The wallet service answered ${res.status}` };
-        return pickSolanaWallet(await res.json(), email, validateAddress);
-      } catch {
-        return { status: "unavailable", reason: "The wallet service could not be reached" };
-      }
-    },
+  const lookup = async (email: string, pick: typeof pickSolanaWallet): Promise<WalletLookup> => {
+    try {
+      const res = await fetchFn(`${BASE_URL}/users?q=${encodeURIComponent(email.trim().toLowerCase())}`, {
+        headers: { "x-pollar-api-key": key }, cache: "no-store", signal: AbortSignal.timeout(10_000),
+      });
+      if (!res.ok) return { status: "unavailable", reason: `The wallet service answered ${res.status}` };
+      return pick(await res.json(), email, validateAddress);
+    } catch {
+      return { status: "unavailable", reason: "The wallet service could not be reached" };
+    }
   };
+  const dir: PollarDirectory = {
+    solanaWalletForEmail: (email) => lookup(email, pickSolanaWallet),
+    stellarWalletForEmail: (email) => lookup(email, pickStellarWallet),
+    walletForEmail: (chain, email) => (chain === "stellar" ? dir.stellarWalletForEmail(email) : dir.solanaWalletForEmail(email)),
+  };
+  return dir;
 }

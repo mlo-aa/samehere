@@ -3,9 +3,9 @@ import { signedInByEmailLink } from "@/domain/invites";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { getSessionAmr } from "@/server/invites";
-import { errorResponse, solanaReader } from "@/server/http";
+import { errorResponse, readerFor } from "@/server/http";
+import { getPollarDirectory } from "@/server/pollar";
 import { resolveMyInvites, type ActivationStore, type MyInvite } from "@/server/adminActivation";
-import { pollarFor } from "@/server/adminTeamIo";
 
 // The invited person asks "where do I stand?". The server links their Pollar wallet, checks the chain and, if the wallet is already a
 // member of the shared account, makes them an admin. Everything is decided here: the browser sends nothing but the session.
@@ -19,13 +19,15 @@ export async function POST() {
     if (!user.email_confirmed_at) return NextResponse.json({ error: "Confirm your email first", code: "invalid_email" }, { status: 403 });
     const emailLinkSession = signedInByEmailLink(await getSessionAmr(supabase));
 
-    const reader = solanaReader();
+    const sol = readerFor("solana");
+    const xlm = readerFor("stellar");
     const store: ActivationStore = {
       async invitesForEmail(email) {
-        const { data } = await admin.from("admin_invites").select("id, org_id, wallet, added_on_chain_at, organizations!inner(multisig_ref)").eq("email", email);
+        const { data } = await admin.from("admin_invites").select("id, org_id, wallet, added_on_chain_at, organizations!inner(multisig_ref, chain)").eq("email", email);
         return (data ?? []).map((r) => ({
           id: r.id as string, orgId: r.org_id as string, wallet: r.wallet as string | null, addedOnChain: !!r.added_on_chain_at,
           multisigRef: (r.organizations as unknown as { multisig_ref: string }).multisig_ref,
+          chain: (r.organizations as unknown as { chain: "solana" | "stellar" }).chain,
         } satisfies MyInvite));
       },
       async linkWallet(inviteId, wallet) {
@@ -36,7 +38,7 @@ export async function POST() {
         if (error) throw new Error("Could not activate the admin");
       },
     };
-    const statuses = await resolveMyInvites({ directory: pollarFor(reader), reader, store }, { email: user.email }, { emailLinkSession });
+    const statuses = await resolveMyInvites({ directory: getPollarDirectory((a) => sol.validateAddress(a) || xlm.validateAddress(a)), reader: (c) => (c === "stellar" ? xlm : sol), store }, { email: user.email }, { emailLinkSession });
     return NextResponse.json({ statuses });
   } catch (e) {
     return errorResponse(e);

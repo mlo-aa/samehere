@@ -69,7 +69,11 @@ export interface WalletPort {
 }
 export interface ChainSigner {
   readonly chain: ChainName;
-  createTreasury(input: { members: string[]; threshold: number; asset: AssetRef }, wallet: WalletPort): Promise<TreasuryRef>;
+  /**
+   * `declared` is the team the organization promises (default 2 of 3). Solana ignores it (the app enforces readiness itself); the
+   * Stellar contract stores it and refuses payments until the chain matches it.
+   */
+  createTreasury(input: { members: string[]; threshold: number; asset: AssetRef; declared?: { threshold: number; members: number } }, wallet: WalletPort): Promise<TreasuryRef>;
   createPaymentProposal(t: TreasuryRef, req: PaymentRequest, wallet: WalletPort): Promise<ProposalRef>;
   approve(t: TreasuryRef, p: ProposalRef, wallet: WalletPort): Promise<void>;
   reject(t: TreasuryRef, p: ProposalRef, wallet: WalletPort): Promise<void>;

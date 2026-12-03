@@ -75,8 +75,11 @@ function Flow({ email }: { email: string }) {
               <button onClick={pollar.logout} className="btn btn-outline btn-sm self-start">{t("Sign out of the wallet service")}</button>
             </div>
           )}
-          {pollar.signedIn && pollar.address && !wrongEmail ? (
-            <span>{t("Wallet ready:")} <span className="break-all font-mono text-xs">{pollar.address}</span></span>
+          {pollar.signedIn && (pollar.address || pollar.stellarAddress) && !wrongEmail ? (
+            <span className="flex flex-col gap-1">
+              {pollar.address && <span>{t("Wallet ready:")} <span className="break-all font-mono text-xs">{pollar.address}</span> <span className="chip">Solana</span></span>}
+              {pollar.stellarAddress && <span>{t("Wallet ready:")} <span className="break-all font-mono text-xs">{pollar.stellarAddress}</span> <span className="chip">Stellar</span></span>}
+            </span>
           ) : (
             <>
               <span>{t("Sign in with {email}. Use the same email as this invitation.", { email })}</span>

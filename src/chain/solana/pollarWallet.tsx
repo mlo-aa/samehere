@@ -30,9 +30,13 @@ export interface PollarWalletState {
   logout: () => void;
   /** A WalletPort that signs through Pollar. Null until the Solana wallet exists. */
   port: WalletPort | null;
+  /** The Stellar (G) wallet Pollar created, when the Stellar chain is enabled in the Pollar dashboard. Testnet only. */
+  stellarAddress: string | null;
+  /** A WalletPort for Stellar: signs Soroban transactions (XDR in, XDR out) and SEP-53 messages through Pollar. */
+  stellarPort: WalletPort | null;
 }
 
-const OFF: PollarWalletState = { configured: false, ready: true, signedIn: false, address: null, email: null, openLogin: () => undefined, logout: () => undefined, port: null };
+const OFF: PollarWalletState = { configured: false, ready: true, signedIn: false, address: null, email: null, openLogin: () => undefined, logout: () => undefined, port: null, stellarAddress: null, stellarPort: null };
 const LOADING: PollarWalletState = { ...OFF, configured: true, ready: false };
 const Ctx = createContext<PollarWalletState>(OFF);
 export const usePollarWallet = (): PollarWalletState => useContext(Ctx);

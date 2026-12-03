@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { z } from "zod";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { declaredTeamOf, getAdminContext } from "@/server/context";
-import { errorResponse, solanaReader } from "@/server/http";
+import { errorResponse, readerFor } from "@/server/http";
 import { checkInvite, inviteStage } from "@/server/adminTeam";
 import { loadInvites, readChainTeam } from "@/server/adminTeamIo";
 
@@ -19,7 +19,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orgs/[id]/a
     const c = await getAdminContext(id);
     const parsed = Invite.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-    const chain = await readChainTeam(solanaReader(), c.org.multisig_ref);
+    const chain = await readChainTeam(readerFor(c.org.chain), c.org.multisig_ref);
     const invites = await loadInvites(admin, id);
     const email = parsed.data.email.toLowerCase();
     const { data: isMember } = await admin.rpc("email_is_member", { _org: id, _email: email });
@@ -41,7 +41,7 @@ export async function DELETE(request: Request, ctx: RouteContext<"/api/orgs/[id]
     const c = await getAdminContext(id);
     const parsed = Revoke.safeParse(await request.json().catch(() => null));
     if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-    const chain = await readChainTeam(solanaReader(), c.org.multisig_ref);
+    const chain = await readChainTeam(readerFor(c.org.chain), c.org.multisig_ref);
     const inv = (await loadInvites(admin, id)).find((x) => x.id === parsed.data.inviteId);
     if (!inv) return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
     if (["on_chain", "active"].includes(inviteStage(inv, chain))) return NextResponse.json({ error: "This person is already on the shared account." }, { status: 409 });

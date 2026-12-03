@@ -5,7 +5,7 @@ import { fundSummary, type ExpenseRow, type IncomeRow } from "@/domain/liquidity
 import { formatUnits } from "@/domain/money";
 import { formatUtc } from "@/lib/format";
 import { getOrgContext } from "@/server/context";
-import { HttpError, solanaReader } from "@/server/http";
+import { HttpError, readerFor } from "@/server/http";
 import EmptyState from "@/components/EmptyState";
 import PageHeader from "@/components/ui/PageHeader";
 import { getLocale, getT } from "@/i18n/server";
@@ -47,7 +47,7 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/incomes">["pa
     seesAllRequests ? supabase.from("expenses").select("fund_id, status, amount_units").eq("org_id", id) : Promise.resolve({ data: [] as { fund_id: string; status: string; amount_units: string }[] }),
   ]);
   const rows = incomes ?? [];
-  const reader = solanaReader();
+  const reader = readerFor(org.chain);
   const dec = org.asset.decimals;
   const money = (u: string) => `${formatUnits(u, dec)} ${org.asset.code} (devnet)`;
   const when = (iso: string) => formatUtc(iso, locale);

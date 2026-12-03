@@ -89,6 +89,25 @@ async function Content() {
         </div>
       </section>
 
+      <section aria-labelledby="stellar" className="flex flex-col gap-4">
+        <h2 id="stellar" style={{ fontSize: "clamp(1.6rem, 4vw, 2.2rem)" }}>{t("Stellar testnet")}</h2>
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="card card-pad">
+            <h3 className="text-xl">{t("A treasury contract of our own")}</h3>
+            <p className="mt-2 text-ink-500">{t("On Stellar, the shared account is a Soroban contract written for samehere. Admins propose, approve and reject; the contract itself refuses to pay until the declared 2-of-3 team is in place.")}</p>
+          </div>
+          <div className="card card-pad">
+            <h3 className="text-xl">{t("Circle's testnet USDC")}</h3>
+            <p className="mt-2 text-ink-500">{t("The asset is Circle's USDC on Stellar testnet (issuer GBBD47IF…LFLA5, 7 decimals). The recipient needs a trustline. Test USDC comes from the Circle faucet.")}</p>
+            <p className="mt-2 text-sm"><a className="underline underline-offset-4" href="https://faucet.circle.com/" target="_blank" rel="noreferrer">{t("Circle faucet")}</a></p>
+          </div>
+          <div className="card card-pad md:col-span-2">
+            <h3 className="text-xl">{t("Deposits go through the asset contract")}</h3>
+            <p className="mt-2 text-ink-500">{t("The treasury is a contract address (C…), not a classic account. Deposits to it are transfers of the asset's Stellar Asset Contract, not a classic Payment, and samehere finds them by reading those events. Wallets are Pollar embedded Stellar wallets in Test mode, and admins 2 and 3 join by email as on Solana.")}</p>
+          </div>
+        </div>
+      </section>
+
       <section aria-labelledby="try" className="flex flex-col items-start gap-4">
         <h2 id="try" style={{ fontSize: "clamp(1.6rem, 4vw, 2.2rem)" }}>{t("Try it")}</h2>
         <p className="max-w-2xl text-ink-500">{t("Create an account, open the dashboard and start an organization. Everything runs on devnet with test tokens.")}</p>

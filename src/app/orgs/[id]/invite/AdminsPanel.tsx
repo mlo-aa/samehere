@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useMemo, useState } from "react";
 import { getChainSigner } from "@/chain/registry";
 import type { TreasuryRef } from "@/chain/port";
+import { CHAIN_CONFIG } from "@/lib/chainConfig";
 import { PollarWalletProvider, pollarConfigured, usePollarWallet } from "@/chain/solana/pollarWallet";
 import { ConnectWalletButton, SolanaWalletProvider, useWalletPort } from "@/chain/solana/wallet";
 import { useToast } from "@/components/ui/Toaster";
@@ -19,7 +20,7 @@ interface TeamState {
   walletService: "off" | "ok" | "unavailable";
   invites: { id: string; email: string; stage: Stage }[];
 }
-const CONFIG = { solana: { rpcUrl: SOLANA_RPC_URL, cluster: "devnet" as const } };
+const CONFIG = CHAIN_CONFIG;
 const STAGE_TEXT: Record<Stage, string> = {
   needs_wallet: "Waiting for them to sign in with this email and create their wallet",
   ready_to_add: "Wallet ready. Add them to the shared account",
@@ -32,8 +33,9 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
   const t = useT();
   const phantom = useWalletPort();
   const pollar = usePollarWallet();
-  const wallet = phantom ?? pollar.port;
-  const signer = useMemo(() => getChainSigner("solana", CONFIG), []);
+  const stellar = treasury.chain === "stellar";
+  const wallet = stellar ? pollar.stellarPort : (phantom ?? pollar.port);
+  const signer = useMemo(() => getChainSigner(treasury.chain, CONFIG), [treasury.chain]);
   const [state, setState] = useState<TeamState | null>(null);
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState("");
@@ -97,7 +99,7 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
       {stuck && (
         <div className="flex flex-col gap-2">
           <p className="notice notice-warn">{t("Every admin is on the shared account, but it still asks for {have} approvals. One signature sets it to {need}.", { have: state.chain.threshold, need: state.declared.threshold })}</p>
-          <ConnectWalletButton />
+          {!stellar && <ConnectWalletButton />}
           <button onClick={finish} disabled={!!busy || !wallet} className="btn btn-primary self-start" aria-busy={busy === "finish"}>{busy === "finish" ? t("Working...") : t("Set approvals to {n}", { n: state.declared.threshold })}</button>
         </div>
       )}
@@ -126,8 +128,8 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
       )}
       {state && state.invites.some((i) => i.stage === "ready_to_add") && (
         <div className="flex flex-col gap-2">
-          <ConnectWalletButton />
-          {pollarConfigured && !phantom && !pollar.address && <button onClick={pollar.openLogin} className="btn btn-outline btn-sm self-start">{t("Sign in with email instead")}</button>}
+          {!stellar && <ConnectWalletButton />}
+          {pollarConfigured && (stellar ? !pollar.stellarAddress : !phantom && !pollar.address) && <button onClick={pollar.openLogin} className="btn btn-outline btn-sm self-start">{t("Sign in with email instead")}</button>}
           <p className="hint !text-sm">{t("The wallet you sign with must already be on the shared account. Adding a person is one signature, and it takes effect right away.")}</p>
         </div>
       )}
