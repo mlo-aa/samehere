@@ -17,6 +17,14 @@ describe("landing in two languages", () => {
     expect(es).not.toContain("Create an account");
     expect(es).not.toContain("Shared decisions.");
   });
+  it("the three feature icons live below the blue card (no overlap that paints the card over them) with their own gradient ids", () => {
+    for (const html of [en, es]) {
+      const ideas = html.slice(html.indexOf('aria-labelledby="ideas-title"'));
+      const list = ideas.slice(ideas.indexOf("<ul"), ideas.indexOf("</ul>"));
+      expect(list).not.toMatch(/-mt-\d/);
+      for (const n of [1, 2, 3]) { expect(list).toContain(`id="idea-g${n}"`); expect(list).toContain(`url(#idea-g${n})`); }
+    }
+  });
   it("the brand is lower case in both, and both pages link to sign-in without showing the dashboard", () => {
     for (const html of [en, es]) {
       expect(html).toContain("samehere");

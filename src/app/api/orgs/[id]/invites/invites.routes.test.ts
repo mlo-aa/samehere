@@ -28,7 +28,9 @@ const admin = {
   }),
 };
 vi.mock("@/lib/supabase/admin", () => ({ createSupabaseAdmin: () => admin }));
-vi.mock("@/server/context", () => ({ getAdminContext: vi.fn(async (org: string) => ({ user: { id: "admin-1" }, org: { id: org } })) }));
+vi.mock("@/server/context", () => ({ getAdminContext: vi.fn(async (org: string) => ({ user: { id: "admin-1" }, org: { id: org, name: "Casa" } })) }));
+vi.mock("@/i18n/server", () => ({ getLocale: async () => "es" }));
+vi.mock("@/server/inviteEmail", () => ({ sendInviteEmail: vi.fn(async () => "disabled") }));
 
 const { POST } = await import("./route");
 const { DELETE } = await import("./[inviteId]/route");
@@ -56,7 +58,16 @@ describe("POST /invites", () => {
     const res = await post("orgA", { email: "New@X.co", role: "lector" });
     expect(res.status).toBe(200);
     expect(rows.at(-1)).toMatchObject({ org_id: "orgA", invited_by: "admin-1", email: "new@x.co" });
-    expect(calls).toContain("insert:email,invited_by,org_id,role");
+    expect(calls).toContain("insert:email,invited_by,org_id,role,token_hash");
+  });
+  it("returns a link built from the request origin and stores only its hash, never the token", async () => {
+    const body = await (await post("orgA", { email: "new@x.co", role: "lector" })).json() as { link: string; org: string; emailed: string };
+    const token = body.link.split("/invite/")[1];
+    expect(body.link.startsWith("http://x/invite/")).toBe(true);
+    expect(body).toMatchObject({ org: "Casa", emailed: "disabled" });
+    const stored = (rows.at(-1) as unknown as { token_hash: string }).token_hash;
+    expect(stored).toMatch(/^[0-9a-f]{64}$/);
+    expect(JSON.stringify(rows)).not.toContain(token);
   });
   it("someone who already belongs: 409 'Already a member', and nothing is created", async () => {
     isMember = true;

@@ -13,6 +13,7 @@ import { SOLANA_RPC_URL } from "@/lib/supabase/env";
 import { paymentReadiness } from "@/domain/readiness";
 import { readinessText } from "@/lib/readinessText";
 import { useT } from "@/i18n/client";
+import InviteLinkCard, { type InviteLinkInfo } from "@/components/InviteLinkCard";
 
 type Stage = "needs_wallet" | "ready_to_add" | "on_chain" | "active";
 interface TeamState {
@@ -42,6 +43,7 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
   const [email, setEmail] = useState("");
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
+  const [shown, setShown] = useState<InviteLinkInfo | null>(null);
 
   const sync = useCallback(async () => {
     const res = await fetch(`/api/orgs/${orgId}/admins/sync`, { method: "POST" });
@@ -67,12 +69,21 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
   }
   const post = async (url: string, method: string, body: unknown) => {
     const res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    const json = (await res.json().catch(() => ({}))) as { error?: string; plan?: { member?: string; newThreshold?: number } };
+    const json = (await res.json().catch(() => ({}))) as { error?: string; plan?: { member?: string; newThreshold?: number }; link?: string; org?: string; emailed?: InviteLinkInfo["emailed"] };
     if (!res.ok) throw new Error(t(json.error ?? "Something went wrong."));
     return json;
   };
 
-  const invite = () => act("invite", async () => { await post(`/api/orgs/${orgId}/admins`, "POST", { email }); setEmail(""); }, t("Invitation saved"));
+  const invite = () => act("invite", async () => {
+    const sent = email.trim().toLowerCase();
+    const r = await post(`/api/orgs/${orgId}/admins`, "POST", { email });
+    if (r.link) setShown({ link: r.link, org: r.org ?? "", emailed: r.emailed ?? "disabled", email: sent });
+    setEmail("");
+  }, t("Invitation saved"));
+  const renew = (inviteId: string, to: string) => act(`link:${inviteId}`, async () => {
+    const r = await post(`/api/orgs/${orgId}/admins`, "PATCH", { inviteId });
+    if (r.link) setShown({ link: r.link, org: r.org ?? "", emailed: r.emailed ?? "disabled", email: to });
+  }, t("New link created"));
   const revoke = (inviteId: string) => act(`revoke:${inviteId}`, async () => { await post(`/api/orgs/${orgId}/admins`, "DELETE", { inviteId }); }, t("Invitation removed"));
   const add = (inviteId: string) => act(`add:${inviteId}`, async () => {
     if (!wallet) throw new Error(t("Connect your admin wallet first."));
@@ -94,7 +105,7 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
       <div>
         <div className="label">{t("Team")}</div>
         <h2 className="mt-1 text-xl font-semibold tracking-tight">{t("Admins of the shared account")}</h2>
-        {state && <p className="hint mt-1 tabular">{t("Now: {admins} admins, {approvals} approvals. Required: {threshold} of {members}.", { admins: state.chain.members, approvals: state.chain.threshold, threshold: state.declared.threshold, members: state.declared.members })}</p>}
+        {state && <p className="hint mt-1 tabular">{state.declared.threshold === 1 ? t("{ready} of {members} admins ready · 1 approval needed", { ready: state.chain.members, members: state.declared.members }) : t("{ready} of {members} admins ready · {need} approvals needed", { ready: state.chain.members, members: state.declared.members, need: state.declared.threshold })}</p>}
       </div>
       {state && !state.readiness.ready && <p role="status" className="notice notice-warn">{readinessText(paymentReadiness(state.declared, { threshold: state.chain.threshold, members: state.chain.members }), state.chain, state.declared, t)}</p>}
       {state?.readiness.ready && <p role="status" className="notice">{t("The team is complete. Payments are on.")}</p>}
@@ -115,6 +126,7 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
               <span className="min-w-0"><span className="block break-all font-medium">{i.email}</span><span className="hint">{t(STAGE_TEXT[i.stage])}</span></span>
               <span className="flex gap-2">
                 {i.stage === "ready_to_add" && <button onClick={() => add(i.id)} disabled={!!busy || !wallet} className="btn btn-primary btn-sm" aria-busy={busy === `add:${i.id}`}>{busy === `add:${i.id}` ? t("Working...") : t("Add to the shared account")}</button>}
+                {(i.stage === "needs_wallet" || i.stage === "ready_to_add") && <button onClick={() => renew(i.id, i.email)} disabled={!!busy} className="btn btn-outline btn-sm" aria-busy={busy === `link:${i.id}`}>{busy === `link:${i.id}` ? t("Working...") : t("New link")}</button>}
                 {(i.stage === "needs_wallet" || i.stage === "ready_to_add") && <button onClick={() => revoke(i.id)} disabled={!!busy} className="btn btn-outline btn-sm">{t("Remove")}</button>}
               </span>
             </li>
@@ -128,6 +140,7 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
           <button disabled={!!busy || !email.trim()} className="btn btn-outline btn-sm" aria-busy={busy === "invite"}>{t("Invite admin")}</button>
         </form>
       )}
+      {shown && <InviteLinkCard info={shown} onClose={() => setShown(null)} />}
       {state && state.invites.some((i) => i.stage === "ready_to_add") && (
         <div className="flex flex-col gap-2">
           {!stellar && <ConnectWalletButton />}
