@@ -21,4 +21,16 @@ describe("OrgSidebar on phones", () => {
     const links = screen.getAllByRole("link").map((a) => a.textContent);
     expect(links[0]).toBe("All organizations");
   });
+
+  it("shows the logo (or the initials) and gives admins a Community settings tab", () => {
+    Element.prototype.scrollIntoView = vi.fn() as never;
+    globalThis.ResizeObserver = class { observe() {} disconnect() {} unobserve() {} } as never;
+    const { unmount } = render(<I18nProvider locale="en"><OrgSidebar orgId="o1" orgName="Orbit Community" isAdmin logoUrl="https://x.test/l.png" /></I18nProvider>);
+    expect(screen.getByTestId("org-logo").getAttribute("src")).toBe("https://x.test/l.png");
+    expect(screen.getByRole("link", { name: "Community settings" }).getAttribute("href")).toBe("/orgs/o1/settings");
+    unmount();
+    render(<I18nProvider locale="en"><OrgSidebar orgId="o1" orgName="Orbit Community" isAdmin={false} /></I18nProvider>);
+    expect(screen.getByTestId("org-initials").textContent).toBe("OC");
+    expect(screen.queryByRole("link", { name: "Community settings" })).toBeNull();
+  });
 });

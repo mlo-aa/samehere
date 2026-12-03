@@ -15,6 +15,8 @@ export interface ExportRow {
 export interface ExportHeader {
   orgName: string; network: string; treasuryAddress: string; assetCode: string; decimals: number;
   from: string; to: string; generatedAt: string; depositsUnits: string;
+  /** The community's optional profile: its description goes in the CSV and PDF header; the logo (PNG bytes) only in the PDF. */
+  description?: string | null; logoPng?: Uint8Array | null;
 }
 export interface ExportTotals { count: number; requested: bigint; paid: bigint; pending: bigint; rejected: bigint }
 export interface ExportLabels {
@@ -51,7 +53,7 @@ export function buildCsv(h: ExportHeader, rows: readonly ExportRow[], L: ExportL
   const money = (u: bigint | string) => formatUnits(u, h.decimals);
   const t = totalsOf(rows);
   const out: string[] = [
-    line([L.organization, h.orgName]), line([L.network, h.network]), line([L.treasury, h.treasuryAddress]), line([L.asset, h.assetCode]),
+    line([L.organization, h.orgName]), ...(h.description ? [line([L.description, h.description])] : []), line([L.network, h.network]), line([L.treasury, h.treasuryAddress]), line([L.asset, h.assetCode]),
     line([L.period, `${h.from} / ${h.to}`]), line([L.generated, h.generatedAt]), line([L.deposits, money(h.depositsUnits)]),
     line([L.totalRequests, t.count]), line([L.totalRequested, money(t.requested)]), line([L.totalPaid, money(t.paid)]),
     line([L.totalPending, money(t.pending)]), line([L.totalRejected, money(t.rejected)]),

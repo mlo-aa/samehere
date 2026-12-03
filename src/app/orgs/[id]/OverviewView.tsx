@@ -2,12 +2,13 @@ import Link from "next/link";
 import type { ReactNode } from "react";
 import { FaintShape, StatusChip } from "@/components/BrandShapes";
 import EmptyState from "@/components/EmptyState";
+import OrgAvatar from "@/components/OrgAvatar";
 import type { ExpenseStatus } from "@/domain/expense";
 import type { T } from "@/i18n";
 
 export interface AttentionItem { key: string; to: string; title: string; meta: string; cta: string; status: ExpenseStatus; statusLabel: string }
 export interface OverviewData {
-  id: string; orgName: string; assetCode: string; role: string; isAdmin: boolean; seesAll: boolean; canRequest: boolean;
+  id: string; orgName: string; logoUrl?: string | null; description?: string | null; assetCode: string; role: string; isAdmin: boolean; seesAll: boolean; canRequest: boolean;
   multisigUrl: string; vaultUrl: string; vaultAddress: string;
   chain: { threshold: number; members: { wallet: string; name?: string }[] } | null;
   verifiedAdmin: boolean; waitingOnMe: number | null;
@@ -29,7 +30,11 @@ export default function OverviewView({ view: v, t, banner }: { view: OverviewDat
         <div className="relative flex flex-wrap items-end justify-between gap-6">
           <div className="flex min-w-0 flex-col gap-2">
             <div className="label">{t("Solana devnet")} · {v.assetCode} (devnet)</div>
-            <h1 className="page-title">{v.orgName}</h1>
+            <div className="flex items-center gap-3">
+              <OrgAvatar name={v.orgName} src={v.logoUrl} size="lg" />
+              <h1 className="page-title min-w-0 break-words">{v.orgName}</h1>
+            </div>
+            {v.description && <p className="max-w-xl text-ink-500">{v.description}</p>}
             <div className="mt-1 flex flex-wrap gap-2 text-sm">
               <span className="chip">{t("Approvals needed")}: <b className="tabular">{v.chain ? t("{n} of {total}", { n: v.chain.threshold, total: v.chain.members.length }) : t("unavailable")}</b></span>
               <span className="chip">{t("Your role")}: {roleName}</span>

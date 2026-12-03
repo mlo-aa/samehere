@@ -64,7 +64,7 @@ beforeAll(async () => {
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
     alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
   `);
-  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql", "0006_passkeys.sql", "0007_passkey_sessions_rate_limits.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
+  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql", "0006_passkeys.sql", "0007_passkey_sessions_rate_limits.sql", "0008_org_profile.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
   await db.query(`select set_config('request.jwt.claim.role', 'service_role', false)`);
   await db.exec(`
     insert into auth.users (id, email) values
@@ -861,6 +861,81 @@ describe("passkeys (0006)", () => {
   });
   it("0006 can be applied twice (idempotent)", async () => {
     const sql = fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations/0006_passkeys.sql"), "utf8");
+    await db.exec(sql); await db.exec(sql);
+  });
+});
+
+describe("organization profile (0008): description, logo and the org-logos bucket", () => {
+  const logo = (org: string, f = "logo-0123456789ab.png") => `${org}/${f}`;
+  const putFile = (uid: string | null, name: string) => as(uid ? as_(uid) : { role: "anon" }, () => db.query(`insert into storage.objects (bucket_id, name) values ('org-logos', '${name}')`));
+  const names = (uid: string) => as(as_(uid), async () => (await db.query<{ name: string }>(`select name from storage.objects where bucket_id = 'org-logos' order by name`)).rows.map((r) => r.name));
+  const clean = () => db.exec(`delete from storage.objects where bucket_id = 'org-logos'`);
+
+  it("the bucket is public to read, at most 1 MB, PNG only", async () => {
+    const b = (await db.query<{ public: boolean; file_size_limit: string; allowed_mime_types: string[] }>(`select public, file_size_limit, allowed_mime_types from storage.buckets where id = 'org-logos'`)).rows[0];
+    expect(b.public).toBe(true);
+    expect(Number(b.file_size_limit)).toBe(1024 * 1024);
+    expect(b.allowed_mime_types).toEqual(["image/png"]);
+  });
+  it("only admins of the organization add files, and only inside their own folder", async () => {
+    await putFile(U.alice, logo(ORG_A));                                              // admin of A, folder of A: ok
+    await expectDenied(putFile(U.alice, logo(ORG_B)));                                 // admin of A, folder of B
+    await expectDenied(putFile(U.dave, logo(ORG_A, "evil.png")));                      // admin of B, folder of A
+    for (const who of [U.bob, U.carol, U.eve]) await expectDenied(putFile(who, logo(ORG_A, "x.png"))); // solicitante, lector, nobody
+    await expectDenied(putFile(null, logo(ORG_A, "anon.png")));
+    for (const bad of ["logo.png", "not-a-uuid/logo.png", `${ORG_A.slice(0, 35)}/logo.png`, `../${ORG_A}/x.png`]) await expectDenied(putFile(U.alice, bad));
+    await clean();
+  });
+  it("admins see and delete only their own organization's logos; everyone else sees none through the API", async () => {
+    await db.exec(`insert into storage.objects (bucket_id, name) values ('org-logos','${logo(ORG_A)}'),('org-logos','${logo(ORG_B)}')`);
+    expect(await names(U.alice)).toEqual([logo(ORG_A)]);
+    expect(await names(U.dave)).toEqual([logo(ORG_B)]);
+    for (const who of [U.bob, U.carol, U.eve]) expect(await names(who)).toEqual([]);
+    await as(as_(U.bob), async () => { expect((await db.query(`delete from storage.objects where bucket_id = 'org-logos' returning id`)).rows).toHaveLength(0); });
+    await as(as_(U.alice), async () => { expect((await db.query(`delete from storage.objects where bucket_id = 'org-logos' returning name`)).rows.map((r) => (r as { name: string }).name)).toEqual([logo(ORG_A)]); });
+    expect(await names(U.dave)).toEqual([logo(ORG_B)]); // B's logo is untouched
+    await clean();
+  });
+  it("the logo path must be exactly '<org id>/logo-<12 hex>.png': no other folder, no '..', no other names", async () => {
+    const tryPath = (p: string) => as(as_(U.alice), async () => { try { return (await db.query(`update organizations set logo_path = '${p}' where id = '${ORG_A}' returning id`)).rows.length; } catch { return "denied"; } });
+    expect(await tryPath(`${ORG_A}/logo-0123456789ab.png`)).toBe(1);
+    expect(await tryPath(`${ORG_A}/logo-ABCDEF012345.png`)).toBe("denied");   // upper case hex
+    for (const bad of [
+      `${ORG_B}/logo-0123456789ab.png`,            // another organization's folder
+      `${ORG_A}/../${ORG_B}/logo-0123456789ab.png`, // traversal
+      `${ORG_A}/../logo-0123456789ab.png`,
+      `${ORG_A}/sub/logo-0123456789ab.png`,        // sub-folder
+      `${ORG_A}/logo-0123456789ab.png/extra`,      // trailing path
+      `${ORG_A}/logo-0123456789a.png`,             // 11 hex
+      `${ORG_A}/logo-0123456789abc.png`,            // 13 hex
+      `${ORG_A}/logo-0123456789ab.jpg`,            // wrong extension
+      `${ORG_A}/logo-0123456789ab.png.exe`,
+      `${ORG_A}/evil.png`,
+      `/${ORG_A}/logo-0123456789ab.png`,
+      `${ORG_A}/logo-0123456789ab.png\n`,          // trailing newline
+      `${ORG_A}logo-0123456789ab.png`,
+      "logo-0123456789ab.png", "",
+    ]) expect(await tryPath(bad), JSON.stringify(bad)).toBe("denied");
+    expect(await as(as_(U.alice), async () => (await db.query(`update organizations set logo_path = null where id = '${ORG_A}' returning id`)).rows.length)).toBe(1);
+  });
+  it("the description is capped at 280 characters and the logo path must be in the organization's own folder", async () => {
+    const set = (uid: string, col: string, val: string | null) => as(as_(uid), async () => (await db.query(`update organizations set ${col} = ${val === null ? "null" : `'${val}'`} where id = '${ORG_A}' returning id`)).rows.length);
+    expect(await set(U.alice, "description", "x".repeat(280))).toBe(1);
+    await as(as_(U.alice), () => expectDenied(db.query(`update organizations set description = '${"x".repeat(281)}' where id = '${ORG_A}'`)));
+    expect(await set(U.alice, "logo_path", logo(ORG_A))).toBe(1);
+    await as(as_(U.alice), () => expectDenied(db.query(`update organizations set logo_path = '${logo(ORG_B)}' where id = '${ORG_A}'`))); // another org's file
+    expect(await set(U.alice, "logo_path", null)).toBe(1);
+    expect(await set(U.alice, "description", null)).toBe(1);
+  });
+  it("only an admin edits the profile: a solicitante or lector updates nothing, and nobody edits another organization", async () => {
+    for (const who of [U.bob, U.carol]) {
+      expect(await as(as_(who), async () => (await db.query(`update organizations set description = 'hi', name = 'Hacked' where id = '${ORG_A}' returning id`)).rows.length)).toBe(0);
+    }
+    expect(await as(as_(U.alice), async () => (await db.query(`update organizations set description = 'hi' where id = '${ORG_B}' returning id`)).rows.length)).toBe(0);
+    expect((await db.query<{ name: string }>(`select name from organizations where id = '${ORG_A}'`)).rows[0].name).not.toBe("Hacked");
+  });
+  it("0008 can be applied twice (idempotent)", async () => {
+    const sql = fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations/0008_org_profile.sql"), "utf8");
     await db.exec(sql); await db.exec(sql);
   });
 });

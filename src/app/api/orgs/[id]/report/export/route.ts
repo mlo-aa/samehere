@@ -2,10 +2,19 @@ import { NextResponse } from "next/server";
 import { buildCsv, parseRange, type ExportLabels } from "@/domain/exportReport";
 import { getT } from "@/i18n/server";
 import { fetchAllRows } from "@/lib/paginate";
-import { getAdminContext, treasuryOf } from "@/server/context";
+import { getAdminContext, treasuryOf, type OrgContext } from "@/server/context";
 import { buildExportRows, depositsIn, type RawExpense } from "@/server/exportData";
 import { errorResponse, readerFor } from "@/server/http";
 import { buildPdf } from "@/server/pdfReport";
+
+// The logo for the PDF header, read with the admin's own session. Any problem just means "no logo": the PDF falls back to the initials.
+async function logoBytes(c: OrgContext): Promise<Uint8Array | null> {
+  if (!c.org.logo_path) return null;
+  try {
+    const { data } = await c.supabase.storage.from("org-logos").download(c.org.logo_path);
+    return data ? new Uint8Array(await data.arrayBuffer()) : null;
+  } catch { return null; }
+}
 
 const NETWORK = { solana: "Solana devnet", stellar: "Stellar testnet" } as const;
 const SELECT = "id, concept, amount_units, status, category, created_at, receipt_path, requester:members!requester_id(display_name), proposals(execute_signature, verified_at)";
@@ -42,6 +51,8 @@ export async function GET(request: Request, ctx: RouteContext<"/api/orgs/[id]/re
     const header = {
       orgName: c.org.name, network: NETWORK[c.org.chain], treasuryAddress: treasuryOf(c.org).treasuryAddress, assetCode: c.org.asset.code, decimals: c.org.asset.decimals,
       from: range.from, to: range.to, generatedAt: new Date().toISOString(), depositsUnits: depositsIn(incomes, range).toString(),
+      description: c.org.description ?? null,
+      logoPng: format === "pdf" ? await logoBytes(c) : null,
     };
     const slug = c.org.name.toLowerCase().replace(/[^a-z0-9]+/g, "-").replace(/^-|-$/g, "").slice(0, 40) || "organization";
     const name = `samehere-${slug}-${range.from}_${range.to}.${format}`;

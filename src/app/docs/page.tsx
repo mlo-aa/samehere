@@ -125,6 +125,14 @@ async function Content() {
         </div>
       </section>
 
+      <section aria-labelledby="profile" className="flex flex-col gap-4">
+        <h2 id="profile" style={{ fontSize: "clamp(1.6rem, 4vw, 2.2rem)" }}>{t("Your community's profile")}</h2>
+        <div className="grid gap-3 md:grid-cols-2">
+          <div className="card card-pad"><h3 className="text-xl">{t("Optional, and only for admins")}</h3><p className="mt-2 text-ink-500">{t("After creating your community, add a short description and a logo in Community settings. Nobody has to: without a logo we show your initials.")}</p></div>
+          <div className="card card-pad"><h3 className="text-xl">{t("Where it appears")}</h3><p className="mt-2 text-ink-500">{t("On the overview, the sidebar, the finance dashboard and the header of the CSV and PDF reports. Images up to 1 MB; we crop them to a square.")}</p></div>
+        </div>
+      </section>
+
       <section aria-labelledby="try" className="flex flex-col items-start gap-4">
         <h2 id="try" style={{ fontSize: "clamp(1.6rem, 4vw, 2.2rem)" }}>{t("Try it")}</h2>
         <p className="max-w-2xl text-ink-500">{t("Create an account, open the dashboard and start an organization. Everything runs on devnet with test tokens.")}</p>

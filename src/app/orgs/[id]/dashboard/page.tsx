@@ -1,7 +1,9 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
 import { PageSkeleton } from "@/components/ui/Skeleton";
+import { logoUrlOf } from "@/domain/orgProfile";
 import { getLocale, getT } from "@/i18n/server";
+import { getSupabaseEnv } from "@/lib/supabase/env";
 import { getOrgContext } from "@/server/context";
 import { HttpError, readerFor } from "@/server/http";
 import { loadDashboard } from "@/server/opsData";
@@ -24,5 +26,5 @@ async function Content({ params, searchParams }: { params: PageProps<"/orgs/[id]
   const exportError = (await searchParams).exportError;
   const now = new Date();
   const data = await loadDashboard(ctx, readerFor(ctx.org.chain), now);
-  return <DashboardView locale={locale} orgId={id} org={{ name: ctx.org.name, chain: ctx.org.chain, code: ctx.org.asset.code, decimals: ctx.org.asset.decimals }} data={data} now={now} t={t} exportError={typeof exportError === "string" && EXPORT_ERRORS.includes(exportError) ? t(exportError) : null} />;
+  return <DashboardView locale={locale} orgId={id} org={{ name: ctx.org.name, chain: ctx.org.chain, code: ctx.org.asset.code, decimals: ctx.org.asset.decimals, logoUrl: logoUrlOf(getSupabaseEnv()?.url, ctx.org.logo_path), description: ctx.org.description ?? null }} data={data} now={now} t={t} exportError={typeof exportError === "string" && EXPORT_ERRORS.includes(exportError) ? t(exportError) : null} />;
 }
