@@ -91,7 +91,8 @@ function Form({ defaultMint }: { defaultMint: string }) {
       team={team} onTeam={setTeam} others={others} onOther={(i, v) => setOthers(others.map((x, j) => (j === i ? v : x)))}
       mint={mint} onMint={setMint} adminAddress={wallet?.address ?? null}
       account={{ active: !!wallet, label: chain === "stellar" ? pollar.email : null }}
-      activation={activationOf({ ready: pollar.ready, stellarStatus: pollar.stellarStatus })}
+      activation={activationOf({ ready: pollar.ready, stellarStatus: pollar.stellarStatus, configError: pollar.configError })}
+      activationReason={pollar.stellarReason} onRetryConfig={pollar.retryConfig}
       onActivate={() => {
         if (!pollar.ready) return;                                   // the button is disabled then; never lose a click silently
         if (!pollar.signedIn) return pollar.openLogin();             // no session: Pollar's own sign-in window

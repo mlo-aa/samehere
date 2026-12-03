@@ -3,13 +3,15 @@
 import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
+import PollarActivate from "@/components/PollarActivate";
+import { activationOf } from "@/app/orgs/new/createOrgFlow";
 import { PollarWalletProvider, pollarConfigured, usePollarWallet } from "@/chain/solana/pollarWallet";
 import PendingInviteNotice from "@/components/PendingInviteNotice";
 import { useToast } from "@/components/ui/Toaster";
 import { useT } from "@/i18n/client";
 
 type Stage = "needs_wallet" | "waiting_for_admin" | "wallet_service_unavailable" | "chain_unavailable" | "active";
-interface Status { orgId: string; stage: Stage; wallet?: string }
+interface Status { orgId: string; chain?: "solana" | "stellar"; stage: Stage; wallet?: string }
 
 const TEXT: Record<Stage, string> = {
   needs_wallet: "Create your wallet with this email. It takes a minute and needs no extension or seed phrase.",
@@ -18,6 +20,12 @@ const TEXT: Record<Stage, string> = {
   chain_unavailable: "We could not read the shared account right now. Try again in a moment.",
   active: "You are an admin now.",
 };
+
+/** A Solana-only session (or a Stellar account still being set up) can get its Stellar wallet here, with the same states as everywhere. */
+function StellarSetup({ pollar }: { pollar: ReturnType<typeof usePollarWallet> }) {
+  const t = useT();
+  return <PollarActivate activation={activationOf({ ready: pollar.ready, stellarStatus: pollar.stellarStatus })} reason={pollar.stellarReason} onActivate={pollar.createStellarWallet} idleLabel={t("Create my Stellar account")} />;
+}
 
 function Flow({ email }: { email: string }) {
   const router = useRouter();
@@ -59,6 +67,8 @@ function Flow({ email }: { email: string }) {
   }, [statuses, check]);
 
   // A Pollar session for ANOTHER email would create a wallet that the invitation can never use: say so instead of waiting forever.
+  // Only an invitation to a Stellar organization needs a Stellar account: a Solana invitation never asks for one.
+  const needsStellar = !!statuses?.some((s) => s.chain === "stellar" && s.stage !== "active");
   const wrongEmail = !!pollar.email && !!email && pollar.email !== email.trim().toLowerCase();
   const step = !pollar.signedIn ? 1 : statuses?.some((s) => s.stage === "waiting_for_admin") ? 3 : 2;
   return (
@@ -79,11 +89,12 @@ function Flow({ email }: { email: string }) {
             <span className="flex flex-col gap-1">
               {pollar.address && <span>{t("Wallet ready:")} <span className="break-all font-mono text-xs">{pollar.address}</span> <span className="chip">Solana</span></span>}
               {pollar.stellarAddress && <span>{t("Wallet ready:")} <span className="break-all font-mono text-xs">{pollar.stellarAddress}</span> <span className="chip">Stellar</span></span>}
+              {pollar.signedIn && !pollar.stellarAddress && needsStellar && <StellarSetup pollar={pollar} />}
             </span>
           ) : (
             <>
               <span>{t("Sign in with {email}. Use the same email as this invitation.", { email })}</span>
-              <button onClick={pollar.openLogin} disabled={!pollar.ready} className="btn btn-primary self-start">{t("Create my wallet")}</button>
+              <PollarActivate activation={activationOf({ ready: pollar.ready, stellarStatus: pollar.stellarStatus, configError: pollar.configError })} reason={pollar.stellarReason} onActivate={pollar.signedIn ? pollar.createStellarWallet : pollar.openLogin} onRetryConfig={pollar.retryConfig} idleLabel={t("Create my wallet")} />
             </>
           )}
         </li>

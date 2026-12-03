@@ -7,6 +7,8 @@ import type { TreasuryRef } from "@/chain/port";
 import { ApprovalStepper, Shape } from "@/components/BrandShapes";
 import { ConnectWalletButton, SolanaWalletProvider, useWalletPort } from "@/chain/solana/wallet";
 import { CHAIN_CONFIG } from "@/lib/chainConfig";
+import PollarActivate from "@/components/PollarActivate";
+import { activationOf } from "@/app/orgs/new/createOrgFlow";
 import { PollarWalletProvider, pollarConfigured, usePollarWallet } from "@/chain/solana/pollarWallet";
 import type { ExpenseStatus } from "@/domain/expense";
 import { formatUnits } from "@/domain/money";
@@ -181,7 +183,9 @@ function Panel(p: Props) {
           {p.paymentsOff && <p role="status" className="notice notice-warn">{p.paymentsOff}</p>}
           {pollarConfigured && (stellar || !phantom) && ((stellar ? pollar.stellarAddress : pollar.address)
             ? <p className="hint !text-sm">{t("Signed in with your email wallet:")} <span className="font-mono">{short((stellar ? pollar.stellarAddress : pollar.address)!)}</span></p>
-            : <button onClick={pollar.openLogin} className="btn btn-outline btn-sm self-start">{t("Sign in with email instead")}</button>)}
+            : stellar
+              ? <PollarActivate activation={activationOf({ ready: pollar.ready, stellarStatus: pollar.stellarStatus, configError: pollar.configError })} reason={pollar.stellarReason} onActivate={pollar.signedIn ? pollar.createStellarWallet : pollar.openLogin} onRetryConfig={pollar.retryConfig} idleLabel={t("Sign in with email instead")} />
+              : <button onClick={pollar.openLogin} className="btn btn-outline btn-sm self-start">{t("Sign in with email instead")}</button>)}
           {wallet && p.chainMembers && !isMember && <p className="hint !text-sm">{t("This wallet is not a member of the multisig, so it cannot vote.")}</p>}
           <div className="flex flex-wrap gap-3">
             {p.chain?.status === "activa" && (

@@ -1,6 +1,11 @@
-// Spanish dictionary. The English text is the key (see ./index.ts). Neutral Spanish: infinitives and impersonal forms, nothing regional.
+// Spanish dictionary. The English text is the key (see ./index.ts). Informal voseo for anything addressed to the person ("Probá de nuevo",
+// "Elegí"), and infinitives or impersonal forms for labels and actions. Nothing else regional.
 // Placeholders such as {n} must appear in both languages (a test checks it). Do not translate the brand: it is always "samehere".
 export const es: Record<string, string> = {
+  "We could not load the sign-in service. Try again.": "No pudimos cargar el servicio de acceso. Probá de nuevo.",
+  "Your account is taking longer than expected. Try again.": "Tu cuenta está tardando más de lo esperado. Probá de nuevo.",
+  "Stellar accounts are not available in this app yet.": "Las cuentas Stellar todavía no están disponibles en esta app.",
+  "Create my Stellar account": "Crear mi cuenta Stellar",
   "Creating your account…": "Creando tu cuenta…",
   "Stellar accounts are not available in this app yet. Choose Solana in Advanced options.": "Las cuentas Stellar todavía no están disponibles en esta app. Elegí Solana en Opciones avanzadas.",
   "We could not set up your Stellar account. Try again.": "No pudimos preparar tu cuenta Stellar. Probá de nuevo.",
@@ -744,7 +749,7 @@ export const es: Record<string, string> = {
   "Totals, categories, transaction links and receipt hashes. Never receipt files, names or concepts. Off until an admin turns it on.": "Totales, categorías, enlaces a transacciones y huellas de recibos. Nunca archivos de recibos, nombres ni conceptos. Desactivado hasta que un administrador lo active.",
   "Transaction": "Transacción",
   "Trust that you can check.": "Confianza que se puede comprobar.",
-  "Try again": "Intentar de nuevo",
+  "Try again": "Probá de nuevo",
   "Two admins approve. The payment is checked on-chain.": "Dos administradores aprueban. El pago se comprueba en la cadena.",
   "Unassigned incomes": "Ingresos sin asignar",
   "Under the hood": "Bajo el capó",
