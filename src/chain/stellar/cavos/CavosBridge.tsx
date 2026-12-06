@@ -34,6 +34,16 @@ function describeError(e: unknown): { code: string; message: string } {
   return { code: String(o.code ?? o.name ?? "unknown"), message: String(o.message ?? (typeof e === "string" ? e : "")) };
 }
 
+/** "outer ← cause ← root cause": the whole chain, so one line on a phone says where it started. */
+export function errorChain(e: unknown): string {
+  const parts: string[] = [];
+  for (let cur: unknown = e, i = 0; cur && i < 5; i++) {
+    parts.push(describeError(cur).message || String(cur));
+    cur = typeof cur === "object" ? (cur as { cause?: unknown }).cause : undefined;
+  }
+  return parts.join(" ← ");
+}
+
 /** What the wallet is keyed by, without secrets: the user id, the environment, and a short fingerprint of the app salt. Logged at connect and at enroll so they can be compared. */
 async function keyingFingerprint(userId: string) {
   const cfg = cavosConfig();
@@ -76,7 +86,11 @@ function Inner({ onState, userId, onLinked }: { onState: (s: BridgeState) => voi
   const cavos = useCavos();
   const { wallet, isLoading, authError, logout, walletStatus } = cavos;
   const [attempt, setAttempt] = useState(0);
-  const [step, setStep] = useState<PrepStep | null>("connect");
+  const [step, setStepState] = useState<PrepStep | null>("connect");
+  const stepRef = useRef<PrepStep | null>("connect");
+  const setStep = (v: PrepStep | null) => { stepRef.current = v; setStepState(v); };
+  const statusRef = useRef<unknown>(null);
+  useEffect(() => { statusRef.current = walletStatus; });
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
@@ -131,8 +145,8 @@ function Inner({ onState, userId, onLinked }: { onState: (s: BridgeState) => voi
         if (!cancelled) { setLinked(stellar.address); setStep(null); if (firstLink) onLinkedRef.current(); } // the wallet card is rendered by the server: refresh it
       } catch (e) {
         const d = describeError(e);
-        console.error("[cavos] wallet preparation failed", { code: d.code, message: d.message, error: e });
-        if (!cancelled) { setError(walletErrorText(e)); setErrorCode(d.code); setErrorMessage(d.message); setStep(null); }
+        console.error("[cavos] wallet preparation failed", { code: d.code, message: d.message, chain: errorChain(e), step: stepRef.current, walletStatus: statusRef.current, error: e });
+        if (!cancelled) { setError(walletErrorText(e)); setErrorCode(d.code); setErrorMessage(`${errorChain(e)} | step=${stepRef.current ?? "?"} status=${JSON.stringify(statusRef.current)}`); setStep(null); }
       }
     })();
     return () => { cancelled = true; running.current = null; };
@@ -151,12 +165,13 @@ function Inner({ onState, userId, onLinked }: { onState: (s: BridgeState) => voi
   const [authFail, setAuthFail] = useState<{ code: string; message: string } | null>(null);
   if (authError && !authFail && !stellar) setAuthFail(describeError(authError)); // set during render, guarded: React re-renders at once
   const authDetail = authFail && !stellar ? authFail : null;
+  const statusJson = JSON.stringify(walletStatus);
   const shownCode = errorCode ?? authDetail?.code ?? null;
-  const detail = errorMessage !== null ? `${errorCode ?? "unknown"}: ${errorMessage}` : authDetail ? `${authDetail.code}: ${authDetail.message}` : null;
+  const detail = errorMessage !== null ? `${errorCode ?? "unknown"}: ${errorMessage}` : authDetail ? `${authDetail.code}: ${authDetail.message} | status=${statusJson}` : null;
   const failed = !!error || !!authDetail;
   const retryable = !stellar && !!authDetail && /ghash/i.test(authDetail.message);
   useEffect(() => {
-    if (failed) console.error("[cavos] wallet failed", { code: errorCode ?? authDetail?.code ?? "unknown", message: errorMessage ?? authDetail?.message ?? "", step, authError });
+    if (failed) console.error("[cavos] wallet failed", { code: errorCode ?? authDetail?.code ?? "unknown", message: errorMessage ?? authDetail?.message ?? "", step, walletStatus, authError, authChain: errorChain(authError) });
   }, [failed, errorCode, errorMessage, authDetail, step, authError]);
   useEffect(() => {
     const port: WalletPort | null = ready && stellar ? {
@@ -170,7 +185,7 @@ function Inner({ onState, userId, onLinked }: { onState: (s: BridgeState) => voi
       retry: () => { setError(null); setErrorCode(null); setErrorMessage(null); setAuthFail(null); setStep("connect"); setLinked(null); setAttempt((n) => n + 1); },
       logout, passkeyReady: walletStatus.hasPasskey, passkeySupported: cavos.passkeySupported, enrollPasskey, errorCode: SHOW_CODE ? shownCode : null, errorDetail: SHOW_CODE ? detail : null, retryable,
     });
-  }, [ready, failed, retryable, address, step, error, shownCode, detail, authDetail, authError, onState, logout, stellar, walletStatus.hasPasskey, cavos.passkeySupported, enrollPasskey]);
+  }, [ready, failed, retryable, address, step, error, shownCode, detail, statusJson, authDetail, authError, onState, logout, stellar, walletStatus.hasPasskey, cavos.passkeySupported, enrollPasskey]);
   return null;
 }
 
