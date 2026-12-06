@@ -22,9 +22,9 @@ export async function POST() {
     const xlm = readerFor("stellar");
     const store: ActivationStore = {
       async invitesForEmail(email) {
-        const { data } = await admin.from("admin_invites").select("id, org_id, wallet, added_on_chain_at, organizations!inner(multisig_ref, chain)").eq("email", email);
+        const { data } = await admin.from("admin_invites").select("id, org_id, wallet, added_on_chain_at, accepted_by, organizations!inner(multisig_ref, chain)").eq("email", email);
         return (data ?? []).map((r) => ({
-          id: r.id as string, orgId: r.org_id as string, wallet: r.wallet as string | null, addedOnChain: !!r.added_on_chain_at,
+          id: r.id as string, orgId: r.org_id as string, wallet: r.wallet as string | null, addedOnChain: !!r.added_on_chain_at, acceptedByUser: r.accepted_by === user.id,
           multisigRef: (r.organizations as unknown as { multisig_ref: string }).multisig_ref,
           chain: (r.organizations as unknown as { chain: "solana" | "stellar" }).chain,
         } satisfies MyInvite));

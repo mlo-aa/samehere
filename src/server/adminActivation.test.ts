@@ -59,4 +59,19 @@ describe("resolveMyInvites (Cavos wallets)", () => {
     const r = await resolveMyInvites({ reader: broken, store: w.store }, user, link);
     expect(r[0].stage).toBe("chain_unavailable");
   });
+
+  it("an invitation accepted with its own link/code needs no email-link session (a password session is enough)", async () => {
+    const w = await world("W");
+    const store: ActivationStore = { ...w.store, invitesForEmail: async () => [{ id: "i1", orgId: "org1", chain: "stellar", multisigRef: w.t.multisigRef, wallet: null, addedOnChain: false, acceptedByUser: true }] };
+    const r = await resolveMyInvites({ reader: w.chain, store }, user, { emailLinkSession: false });
+    expect(r).toEqual([{ orgId: "org1", chain: "stellar", stage: "waiting_for_admin", wallet: "W" }]);
+  });
+  it("a legacy (email) invitation still needs the email link; mixed ones only process the accepted one", async () => {
+    const w = await world("W");
+    const base = { orgId: "org1", chain: "stellar" as const, multisigRef: w.t.multisigRef, wallet: null, addedOnChain: false };
+    const legacyOnly: ActivationStore = { ...w.store, invitesForEmail: async () => [{ id: "i1", ...base }] };
+    await expect(resolveMyInvites({ reader: w.chain, store: legacyOnly }, user, { emailLinkSession: false })).rejects.toThrow(/invitation link/);
+    const mixed: ActivationStore = { ...w.store, invitesForEmail: async () => [{ id: "i1", ...base }, { id: "i2", ...base, acceptedByUser: true }] };
+    expect(await resolveMyInvites({ reader: w.chain, store: mixed }, user, { emailLinkSession: false })).toHaveLength(1);
+  });
 });

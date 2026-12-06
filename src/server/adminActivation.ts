@@ -4,7 +4,9 @@
 import type { ChainReader } from "@/chain/port";
 import { TeamError } from "./adminTeam";
 
-export interface MyInvite { id: string; orgId: string; chain?: "solana" | "stellar"; multisigRef: string; wallet: string | null; addedOnChain: boolean }
+export interface MyInvite { id: string; orgId: string; chain?: "solana" | "stellar"; multisigRef: string; wallet: string | null; addedOnChain: boolean;
+  /** Accepted through an app-generated link/code by THIS account (admin_invites.accepted_by): the invitation itself was the proof. */
+  acceptedByUser?: boolean }
 export interface ActivationStore {
   invitesForEmail(email: string): Promise<MyInvite[]>;
   /** The wallet this person proved they control, or null while they have not opened their wallet. */
@@ -23,11 +25,14 @@ export async function resolveMyInvites(
   user: { id: string; email: string },
   proof: { emailLinkSession: boolean },
 ): Promise<MyInviteStatus[]> {
-  // Same rule as every other invitation: a password session, or an account whose address was never confirmed by a link, claims nothing.
-  if (!proof.emailLinkSession) throw new TeamError("Open the sign-in link we sent to your email to continue.", 403, "invalid_email");
+  // An invitation accepted with its own link/code needs nothing more. A legacy one (made by email) still needs a session that came from an email
+  // link: a password session claims nothing from those.
+  const mine = await deps.store.invitesForEmail(user.email.trim().toLowerCase());
+  const usable = mine.filter((i) => proof.emailLinkSession || i.acceptedByUser);
+  if (!proof.emailLinkSession && mine.length > 0 && usable.length === 0) throw new TeamError("Open your invitation link to continue.", 403, "invalid_email");
   const out: MyInviteStatus[] = [];
   const wallet = await deps.store.walletOfUser(user.id);
-  for (const inv of await deps.store.invitesForEmail(user.email.trim().toLowerCase())) {
+  for (const inv of usable) {
     if (!wallet) { out.push({ orgId: inv.orgId, chain: inv.chain, stage: "needs_wallet" }); continue; }
     if (inv.wallet !== wallet) await deps.store.linkWallet(inv.id, wallet);
     let members: string[];

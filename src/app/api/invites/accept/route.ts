@@ -51,7 +51,11 @@ export async function POST(request: Request) {
     return NextResponse.json({ error: "This invitation is for another email address." }, { status: 403 });
   }
 
-  const { data: orgId, error } = await admin.rpc("accept_app_invite", { _invite: invite.id, _user: user.id });
+  // A member invitation makes the person a member right away. An admin invitation only binds the account to it: the wallet steps (open the
+  // wallet, an admin adds it to the shared account, activation) happen next, on /app/admin-invite.
+  const { data: orgId, error } = invite.kind === "admin"
+    ? await admin.rpc("accept_admin_invite", { _invite: invite.id, _user: user.id })
+    : await admin.rpc("accept_app_invite", { _invite: invite.id, _user: user.id });
   if (error || typeof orgId !== "string") return NextResponse.json({ error: "This invitation is not valid anymore." }, { status: 410 });
-  return NextResponse.json({ ok: true, orgId });
+  return NextResponse.json({ ok: true, orgId, next: invite.kind === "admin" ? "/app/admin-invite" : `/orgs/${orgId}` });
 }

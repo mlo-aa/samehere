@@ -33,7 +33,7 @@ async function Content({ params }: { params: PageProps<"/invite/[token]">["param
   }
   const supabase = await createSupabaseServer();
   const user = supabase ? (await supabase.auth.getUser()).data.user : null;
-  const role = invite.role === "lector" ? t("Reader") : t("Requester");
+  const role = invite.role === "admin" ? t("Admin") : invite.role === "lector" ? t("Reader") : t("Requester");
   return (
     <div className="page page-narrow">
       <div className="card card-pad flex flex-col gap-4 shadow-[var(--shadow-lift)]">

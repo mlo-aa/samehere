@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_TEAM, paymentReadiness } from "@/domain/readiness";
 import { FakeOnchainAdapter } from "@/chain/testing/fakeOnchain";
 import { FakeWallet } from "@/chain/testing/common";
-import { TeamError, checkInvite, inviteStage, planAddMember, planFinishThreshold, type InviteRow } from "./adminTeam";
+import { TeamError, checkInvite, checkSeat, inviteStage, planAddMember, planFinishThreshold, type InviteRow } from "./adminTeam";
 
 const inv = (over: Partial<InviteRow> = {}): InviteRow => ({ id: "i1", email: "b@x.co", wallet: null, wallet_linked_at: null, added_on_chain_at: null, ...over });
 const code = (fn: () => unknown) => { try { fn(); return "ok"; } catch (e) { return e instanceof TeamError ? e.code : "other"; } };
@@ -32,6 +32,18 @@ describe("checkInvite", () => {
     expect(code(() => checkInvite({ ...base, memberEmails: ["me@x.co"], email: "me@x.co" }))).toBe("duplicate");
     expect(code(() => checkInvite({ ...base, email: "nope" }))).toBe("invalid_email");
     expect(code(() => checkInvite({ ...base, chain: { members: ["A", "B", "C"], threshold: 2 }, email: "z@x.co" }))).toBe("not_bootstrap");
+  });
+});
+
+describe("checkSeat (invitation by link + code, no email)", () => {
+  const declared = { threshold: 2, members: 3 };
+  it("allows one while a seat is free and the team is being built", () => {
+    expect(code(() => checkSeat({ declared, chain: { members: ["A"], threshold: 1 }, invites: [] }))).toBe("ok");
+    expect(code(() => checkSeat({ declared, chain: { members: ["A"], threshold: 1 }, invites: [inv({ email: null })] }))).toBe("ok");
+  });
+  it("refuses when every seat has a person or an invitation, or when the account already asks for more than one approval", () => {
+    expect(code(() => checkSeat({ declared, chain: { members: ["A"], threshold: 1 }, invites: [inv({ email: null }), inv({ id: "i2", email: null })] }))).toBe("team_full");
+    expect(code(() => checkSeat({ declared, chain: { members: ["A", "B"], threshold: 2 }, invites: [] }))).toBe("not_bootstrap");
   });
 });
 

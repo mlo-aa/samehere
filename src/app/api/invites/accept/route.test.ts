@@ -24,7 +24,7 @@ describe("POST /api/invites/accept", () => {
   it("sign up: creates a CONFIRMED account on the server (no email is sent), signs in and redeems for that user", async () => {
     const res = await call({ input: "ABCD2345", mode: "signup", ...creds });
     expect(res.status).toBe(200);
-    expect(await res.json()).toEqual({ ok: true, orgId: "org-1" });
+    expect(await res.json()).toEqual({ ok: true, orgId: "org-1", next: "/orgs/org-1" });
     expect(createUser).toHaveBeenCalledWith({ email: "ana@x.test", password: "supersecret", email_confirm: true });
     expect(rpc).toHaveBeenCalledWith("accept_app_invite", { _invite: "inv-1", _user: "u1" });
   });
@@ -57,5 +57,12 @@ describe("POST /api/invites/accept", () => {
     expect((await call({ input: "ABCD2345", mode: "signin", ...creds })).status).toBe(410);
     limit.mockResolvedValueOnce("limited");
     expect((await call({ input: "ABCD2345", mode: "signin", ...creds })).status).toBe(429);
+  });
+  it("an ADMIN invitation binds the account (accept_admin_invite) and sends the person to the wallet steps, not into the org", async () => {
+    find.mockResolvedValueOnce({ kind: "admin", id: "adm-1", orgId: "org-1", email: null });
+    const res = await call({ input: "ABCD2345", mode: "signup", ...creds });
+    expect(await res.json()).toEqual({ ok: true, orgId: "org-1", next: "/app/admin-invite" });
+    expect(rpc).toHaveBeenCalledWith("accept_admin_invite", { _invite: "adm-1", _user: "u1" });
+    expect(rpc).not.toHaveBeenCalledWith("accept_app_invite", expect.anything());
   });
 });

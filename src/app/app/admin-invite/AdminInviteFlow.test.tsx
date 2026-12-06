@@ -6,7 +6,6 @@ import { I18nProvider } from "@/i18n/client";
 const cavos = vi.hoisted(() => ({ state: {} as Record<string, unknown> }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("@/components/ui/Toaster", () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
-vi.mock("@/components/PendingInviteNotice", () => ({ default: () => <p>needs link</p> }));
 vi.mock("@/chain/stellar/cavos/CavosWallet", () => ({ useCavosWallet: () => cavos.state }));
 
 const wallet = (over: Record<string, unknown> = {}) => ({ phase: "ready", address: "G" + "A".repeat(55), port: {}, step: null, error: null, retry: vi.fn(), logout: vi.fn(), passkeyReady: false, ...over });
@@ -32,9 +31,9 @@ describe("AdminInviteFlow (Cavos)", () => {
     expect(screen.queryByText(/Create my wallet/)).toBeNull();
     expect(screen.queryByText(/Phantom|Pollar|Google/)).toBeNull();
   });
-  it("asks for the email link when the session does not prove the mailbox", async () => {
+  it("asks for the invitation link when this account never accepted one", async () => {
     await mount([], 403);
-    expect(await screen.findByText("needs link")).toBeTruthy();
+    expect(await screen.findByText(/Open the invitation link/)).toBeTruthy();
   });
   it("lets the person check again by hand", async () => {
     await mount([]);

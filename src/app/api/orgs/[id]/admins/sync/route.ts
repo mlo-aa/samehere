@@ -18,8 +18,8 @@ export async function POST(_req: Request, ctx: RouteContext<"/api/orgs/[id]/admi
     if (chain.threshold !== c.org.threshold) await admin.from("organizations").update({ threshold: chain.threshold }).eq("id", id);
 
     let invites = await loadInvites(admin, id);
-    for (const inv of invites.filter((x) => !x.wallet)) {
-      const wallet = await walletForEmail(admin, inv.email);
+    for (const inv of invites.filter((x) => !x.wallet && x.email)) { // an invitation nobody accepted yet has no email, hence no wallet
+      const wallet = await walletForEmail(admin, inv.email as string);
       if (wallet) await admin.from("admin_invites").update({ wallet, wallet_linked_at: new Date().toISOString() }).eq("id", inv.id).is("wallet", null);
     }
     invites = await loadInvites(admin, id);
@@ -27,7 +27,7 @@ export async function POST(_req: Request, ctx: RouteContext<"/api/orgs/[id]/admi
     return NextResponse.json({
       readiness: paymentReadiness(declared, { threshold: chain.threshold, members: chain.members.length }),
       chain: { members: chain.members.length, threshold: chain.threshold }, declared,
-      invites: invites.map((x) => ({ id: x.id, email: x.email, stage: inviteStage(x, chain) })),
+      invites: invites.map((x) => ({ id: x.id, email: x.email, accepted: !!x.accepted_at || !!x.email, stage: inviteStage(x, chain) })),
     });
   } catch (e) {
     return errorResponse(e);

@@ -9,7 +9,7 @@ export class TeamError extends Error {
   }
 }
 
-export interface InviteRow { id: string; email: string; wallet: string | null; wallet_linked_at: string | null; added_on_chain_at: string | null }
+export interface InviteRow { id: string; /** null until someone accepts an app-generated invitation (migration 0013) */ email: string | null; wallet: string | null; wallet_linked_at: string | null; added_on_chain_at: string | null; accepted_at?: string | null; expires_at?: string }
 export interface ChainTeamState { members: string[]; threshold: number }
 
 export type InviteStage = "needs_wallet" | "ready_to_add" | "on_chain" | "active";
@@ -19,6 +19,13 @@ export function inviteStage(invite: InviteRow, chain: ChainTeamState | null): In
   if (!invite.wallet) return "needs_wallet";
   if (!chain || !chain.members.includes(invite.wallet)) return "ready_to_add";
   return invite.added_on_chain_at ? "active" : "on_chain";
+}
+
+/** May one more admin be invited (by link + code, no email)? Only while the team is being built (threshold 1) and there is a free seat. */
+export function checkSeat(i: { declared: DeclaredTeam; chain: ChainTeamState; invites: InviteRow[] }): void {
+  if (i.chain.threshold !== 1) throw new TeamError("The shared account already asks for more than one approval, so changing the team needs the team's approvals.", 409, "not_bootstrap");
+  const waiting = i.invites.filter((x) => !x.wallet || !i.chain.members.includes(x.wallet)).length;
+  if (i.chain.members.length + waiting >= i.declared.members) throw new TeamError("Every admin seat already has a person or an invitation.", 409, "team_full");
 }
 
 const EMAIL = /^[^\s@]+@[^\s@]+\.[^\s@]+$/;

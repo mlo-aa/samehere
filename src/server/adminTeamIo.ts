@@ -5,7 +5,7 @@ import type { ChainReader } from "@/chain/port";
 import { ChainUnavailableError } from "./auth";
 import type { ChainTeamState, InviteRow } from "./adminTeam";
 
-export const INVITE_COLUMNS = "id, email, wallet, wallet_linked_at, added_on_chain_at";
+export const INVITE_COLUMNS = "id, email, wallet, wallet_linked_at, added_on_chain_at, accepted_at, expires_at";
 
 export async function readChainTeam(reader: ChainReader, multisigRef: string): Promise<ChainTeamState> {
   try {

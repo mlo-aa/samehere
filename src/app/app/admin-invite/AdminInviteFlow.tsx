@@ -3,7 +3,6 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useCavosWallet } from "@/chain/stellar/cavos/CavosWallet";
-import PendingInviteNotice from "@/components/PendingInviteNotice";
 import WalletPreparing from "@/components/WalletPreparing";
 import { useToast } from "@/components/ui/Toaster";
 import { useT } from "@/i18n/client";
@@ -61,8 +60,8 @@ function Flow({ email }: { email: string }) {
   return (
     <div className="page page-narrow">
       <h1 className="page-title">{t("Set up your admin wallet")}</h1>
-      <p className="page-lead">{t("An admin invited {email}. Your wallet opens by itself with your samehere account, and they add it to the shared account.", { email })}</p>
-      {needsLink && <PendingInviteNotice email={email} />}
+      <p className="page-lead">{t("An admin invited {email} to join the shared account. Your wallet opens by itself with your samehere account, and they add it to the shared account.", { email })}</p>
+      {needsLink && <p role="alert" className="notice notice-warn">{t("Open the invitation link an admin shared with you (or type its code at /invite) to continue.")}</p>}
       <ol className="card card-pad flex flex-col gap-4 text-sm">
         <li className="flex flex-col gap-2">
           <span className="label">{t("1. Open your wallet")}</span>

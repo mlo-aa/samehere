@@ -26,8 +26,8 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orgs/[id]/a
     const inviteId = parsed.data.inviteId;
     const inv = (await loadInvites(admin, id)).find((x) => x.id === inviteId);
     if (!inv) return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
-    const wallet = await walletForEmail(admin, inv.email);
-    if (!wallet) throw new TeamError("This person has not opened their wallet yet. Ask them to sign in to samehere with that email.", 409, "no_wallet");
+    const wallet = inv.email ? await walletForEmail(admin, inv.email) : null;
+    if (!wallet) throw new TeamError("This person has not opened their wallet yet. Ask them to open the invitation link and sign in to samehere.", 409, "no_wallet");
     if (inv.wallet !== wallet) await admin.from("admin_invites").update({ wallet, wallet_linked_at: new Date().toISOString() }).eq("id", inv.id);
     const chain = await readChainTeam(reader, c.org.multisig_ref);
     return NextResponse.json({ plan: planAddMember({ declared: declaredTeamOf(c.org), chain, invite: { ...inv, wallet } }) });

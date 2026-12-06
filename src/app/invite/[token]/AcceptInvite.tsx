@@ -25,9 +25,9 @@ export default function AcceptInvite({ input, maskedEmail, signedInAs }: { input
     setBusy(true); setError("");
     try {
       const res = await fetch("/api/invites/accept", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ input, ...body }) });
-      const json = (await res.json().catch(() => ({}))) as { error?: string; orgId?: string };
+      const json = (await res.json().catch(() => ({}))) as { error?: string; orgId?: string; next?: string };
       if (!res.ok || !json.orgId) { setError(t(json.error ?? "Something went wrong. Try again in a moment.")); setBusy(false); return; }
-      router.push(`/orgs/${json.orgId}`); router.refresh(); // the session cookie was set by the response; refresh makes the server read it
+      router.push(json.next ?? `/orgs/${json.orgId}`); router.refresh(); // the session cookie was set by the response; refresh makes the server read it
     } catch { setError(t("Something went wrong. Try again in a moment.")); setBusy(false); }
   }
 

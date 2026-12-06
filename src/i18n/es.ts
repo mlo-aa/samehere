@@ -1101,4 +1101,12 @@ export const es: Record<string, string> = {
   "There is already an account with that email. Sign in instead.": "Ya existe una cuenta con ese correo. Iniciá sesión.",
   "Could not create the account. Try again.": "No pudimos crear la cuenta. Probá de nuevo.",
   "I have an invitation": "Tengo una invitación",
+  "Waiting for them to open the link": "Esperando que abra el link",
+  "You get a link and a code to share. Nothing is emailed.": "Obtenés un link y un código para compartir. No se manda ningún correo.",
+  "Open the invitation link an admin shared with you (or type its code at /invite) to continue.": "Abrí el link de invitación que te compartió un admin (o escribí su código en /invite) para continuar.",
+  "Open your invitation link to continue.": "Abrí tu link de invitación para continuar.",
+  "This invitation was already accepted.": "Esta invitación ya fue aceptada.",
+  "This person has not opened their wallet yet. Ask them to open the invitation link and sign in to samehere.": "Esta persona todavía no abrió su wallet. Pedile que abra el link de invitación e inicie sesión en samehere.",
+  "An admin invited {email} to join the shared account. Your wallet opens by itself with your samehere account, and they add it to the shared account.": "Un admin invitó a {email} a sumarse a la cuenta compartida. Tu wallet se abre sola con tu cuenta de samehere, y ellos la agregan a la cuenta compartida.",
+  "Could not save the invitation": "No pudimos guardar la invitación",
 };
