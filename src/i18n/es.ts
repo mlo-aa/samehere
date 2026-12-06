@@ -1069,6 +1069,7 @@ export const es: Record<string, string> = {
   "Preparing your wallet…": "Preparando tu wallet…",
   "Creating your wallet…": "Creando tu wallet…",
   "Adding test funds for network fees…": "Agregando fondos de prueba para las comisiones de la red…",
+  "This device is not authorized for your wallet yet. Open your account on the device where the wallet was created and add a passkey there, then sign in here again.": "Este dispositivo todavía no está autorizado para tu wallet. Abrí tu cuenta en el dispositivo donde se creó la wallet y agregá una passkey ahí; después ingresá de nuevo acá.",
   "Enabling USDC on your wallet…": "Habilitando USDC en tu wallet…",
   "The recipient wallet cannot receive USDC yet: it has no USDC trustline. Ask them to open the app once (it enables USDC automatically) and try again.": "La wallet de destino todavía no puede recibir USDC: no tiene la trustline de USDC. Pedile que abra la app una vez (la habilita sola) y probá de nuevo.",
   "Linking your wallet to your account…": "Vinculando tu wallet a tu cuenta…",

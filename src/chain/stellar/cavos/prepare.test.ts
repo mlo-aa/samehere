@@ -34,3 +34,9 @@ describe("usdc trustline", () => {
     expect(paymentErrorText("boom")).toBeNull();
   });
 });
+
+describe("device not authorized", () => {
+  it("is explained, not generic", () => {
+    expect(walletErrorText(new Error("This device is not authorized yet. Add a passkey on a device that is, then sign in here again."))).toMatch(/not authorized for your wallet/);
+  });
+});

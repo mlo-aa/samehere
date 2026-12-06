@@ -14,10 +14,11 @@ const formatXlm = (x: string) => Number(x).toLocaleString("en-US", { maximumFrac
  * Without an address yet (first sign-in) it still shows the card, with the wallet's state as ONE small line inside it: "Preparando tu wallet…",
  * or the error with a "Reintentar" link. Wallet problems never become a banner above the page.
  */
-export default function WalletCard({ address, xlm, explorerUrl }: { address: string | null; xlm: string | null; explorerUrl: string | null }) {
+export default function WalletCard({ address: serverAddress, xlm, explorerUrl }: { address: string | null; xlm: string | null; explorerUrl: string | null }) {
   const t = useT();
   const [copied, setCopied] = useState(false);
   const w = useCavosWallet();
+  const address = serverAddress ?? w.address; // a failed preparation never hides a wallet that is already open
   const [busy, setBusy] = useState(false);
   const [added, setAdded] = useState(false);
   const [passkeyError, setPasskeyError] = useState("");
