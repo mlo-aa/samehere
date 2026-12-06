@@ -145,7 +145,7 @@ function Inner({ onState, userId, onLinked }: { onState: (s: BridgeState) => voi
         if (!cancelled) { setLinked(stellar.address); setStep(null); if (firstLink) onLinkedRef.current(); } // the wallet card is rendered by the server: refresh it
       } catch (e) {
         const d = describeError(e);
-        console.error("[cavos] wallet preparation failed", { code: d.code, message: d.message, chain: errorChain(e), step: stepRef.current, walletStatus: statusRef.current, error: e });
+        console.error("[cavos] wallet preparation failed", { code: d.code, message: d.message, chain: errorChain(e), step: stepRef.current, walletStatus: JSON.stringify(statusRef.current), error: e });
         if (!cancelled) { setError(walletErrorText(e)); setErrorCode(d.code); setErrorMessage(`${errorChain(e)} | step=${stepRef.current ?? "?"} status=${JSON.stringify(statusRef.current)}`); setStep(null); }
       }
     })();
@@ -171,7 +171,7 @@ function Inner({ onState, userId, onLinked }: { onState: (s: BridgeState) => voi
   const failed = !!error || !!authDetail;
   const retryable = !stellar && !!authDetail && /ghash/i.test(authDetail.message);
   useEffect(() => {
-    if (failed) console.error("[cavos] wallet failed", { code: errorCode ?? authDetail?.code ?? "unknown", message: errorMessage ?? authDetail?.message ?? "", step, walletStatus: statusRef.current, authError, authChain: errorChain(authError) });
+    if (failed) console.error("[cavos] wallet failed", { code: errorCode ?? authDetail?.code ?? "unknown", message: errorMessage ?? authDetail?.message ?? "", step, walletStatus: JSON.stringify(statusRef.current), authError, authChain: errorChain(authError) });
   }, [failed, errorCode, errorMessage, authDetail, step, authError]);
   useEffect(() => {
     const port: WalletPort | null = ready && stellar ? {
