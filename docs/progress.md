@@ -13,6 +13,17 @@ No se escribió adaptador, migración ni pantalla. La plata no se manda a una wa
 - **API (la que arma el XDR):** antes del deploy exige que cada receiver tenga trustline clásica del activo. Si no, responde 422 `ESCROW_RECEIVER_TRUSTLINE_MISSING` (`trustline-missing` o `account-missing`). Una dirección `C…` no es una cuenta clásica y no puede abrir esa trustline. El skill oficial (Trustless Work, verificado contra el código de su API) no exime a los contratos. Sin ese deploy, el resto del flujo no existe.
 - **Qué sigue:** hace falta que Trustless Work acepte un receiver `C…` en el preflight, o una decisión de producto distinta. No se construyó un escrow propio.
 
+## Proveedores por hitos · PARADO en el fondeo
+
+No se escribió adaptador, migración ni pantalla. El gasto, la aprobación 2 de 3 y el "Pagado" verificado en la red quedan como están. La plata no sale hacia una wallet de admin ni hacia una intermedia.
+
+- **Qué se quería:** que la tesorería (`C…`, multifirma 2 de 3) depositara en un escrow multi-release v2 y el proveedor (`G…`) cobrara por hitos, con evidencia y disputa.
+- **Llamada en testnet:** `POST https://beta.api.trustlesswork.com/escrow/multi-release/v2/fund` con `signer` y `contractId` iguales a la tesorería de referencia `CCVDMQDBCGDJNPLZKUSUC4TZ7BHAXGANWE7OOCER5ZT2VFNMTDR6UJ3F` y `amount` 1. Este entorno no tiene `x-api-key`. La respuesta exacta fue 401 `AUTH_CREDENTIAL_MISSING`: "Missing x-api-key header or Authorization: Bearer token" (`instance` `/escrow/multi-release/v2/fund`, `traceId` `d8a44019-5728-4e1a-8c8c-ef0038a081d6`). La API no llegó a evaluar el signer.
+- **Por qué igual no puede:** `fund_escrow` (rama `multi-release-main-v2`, `contracts/escrow/src/core/escrow.rs`) hace `signer.require_auth()` y después `token.transfer` desde ese signer hacia el escrow, y recién ahí suma `FundedAmount`. La docs del error `TOKEN_ACCOUNT_NOT_CLASSIC` (422, todas las variantes) dicen: "The address is not a classic Stellar account, which this token operation requires." y "Use a classic Stellar account address for this role." No recibí ese 422 en vivo: la llamada se cortó en el 401. El código documentado para una dirección que no es `G…` es ese.
+- **La tesorería no puede firmar esa llamada.** No implementa `__check_auth` (`contracts/treasury/src/lib.rs`). Stellar solo deja que un contrato autorice `require_auth` desde una transacción externa si es cuenta de contrato (docs de autorización, consultadas con Stellar Raven el 2026-12-06). `execute` solo transfiere el activo al destinatario; no puede invocar `fund_escrow`. Una transferencia cruda sube el saldo del token del escrow y no escribe `FundedAmount`, así que el protocolo no lo cuenta como depósito.
+- **Red:** la factory que publica esa rama (`CBMEZ3FEJISOCYOTRXJAPUZEPH4IL43P6VQ4FQOZSIQEFL5HJH3WDYHQ`) no está en el ledger de testnet (Stellar Expert: "Contract not found on the ledger").
+- **Qué sigue:** hace falta que el fondeo acepte a la tesorería como quien deposita, sin wallet clásica de por medio. Hasta entonces no hay pago a proveedores por este camino.
+
 ## Estado actual
 
 - **Producción:** <https://samehereapp.vercel.app> (dominio oficial). Repo: <https://github.com/mlo-aa/samehere>. Despliegue de Vercel desde `main`; cada rama tiene su preview.
