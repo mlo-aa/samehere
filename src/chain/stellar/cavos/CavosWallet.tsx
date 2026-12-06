@@ -1,0 +1,65 @@
+"use client";
+
+// The wallet of the signed-in person, for the whole app. It does NOT import the Cavos SDK: CavosBridge does, and it is loaded only when
+// someone is signed in and the app has its Cavos settings. Everything else reads `useCavosWallet()`.
+import dynamic from "next/dynamic";
+import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createSupabaseBrowser } from "@/lib/supabase/client";
+import type { WalletPort } from "../../port";
+import { cavosConfigured } from "./config";
+import type { PrepStep, WalletPhase } from "./prepare";
+import type { BridgeState } from "./CavosBridge";
+
+export interface CavosWalletState {
+  phase: WalletPhase;
+  /** The G… address once the wallet is open (it may still be preparing). */
+  address: string | null;
+  /** Signs Soroban transactions and messages with the person's Cavos wallet. Only when `phase` is "ready". */
+  port: WalletPort | null;
+  step: PrepStep | null;
+  error: string | null;
+  retry: () => void;
+  logout: () => void;
+  passkeyReady: boolean;
+}
+
+const NOOP = () => undefined;
+const base = (phase: WalletPhase): CavosWalletState => ({ phase, address: null, port: null, step: null, error: null, retry: NOOP, logout: NOOP, passkeyReady: false });
+const Ctx = createContext<CavosWalletState>(base(cavosConfigured ? "signed_out" : "off"));
+export const useCavosWallet = (): CavosWalletState => useContext(Ctx);
+
+const Bridge = dynamic(() => import("./CavosBridge"), { ssr: false, loading: () => null });
+
+type Identity = { userId: string; email?: string } | null;
+
+/** The person from samehere's own session (cookie, no network call). `undefined` until the first read. */
+function useIdentity(): Identity | undefined {
+  const [identity, setIdentity] = useState<Identity | undefined>(undefined);
+  useEffect(() => {
+    let auth: ReturnType<typeof createSupabaseBrowser>["auth"];
+    try { auth = createSupabaseBrowser().auth; } catch { return; } // Supabase is not configured in this environment
+    const pick = (u?: { id: string; email?: string } | null): Identity => (u ? { userId: u.id, email: u.email ?? undefined } : null);
+    void auth.getSession().then(({ data }) => setIdentity((cur) => (cur === undefined ? pick(data.session?.user) : cur)));
+    const { data } = auth.onAuthStateChange((_e, session) => setIdentity((cur) => {
+      const next = pick(session?.user);
+      return cur?.userId === next?.userId ? cur : next; // token refreshes keep the same person: do not remount the wallet
+    }));
+    return () => data.subscription.unsubscribe();
+  }, []);
+  return identity;
+}
+
+export function CavosWalletProvider({ children }: { children: ReactNode }) {
+  const identity = useIdentity();
+  const [live, setLive] = useState<{ userId: string; state: BridgeState } | null>(null);
+  const userId = identity?.userId ?? "";
+  const report = useCallback((state: BridgeState) => setLive({ userId, state }), [userId]);
+  const mine = live && live.userId === userId ? live.state : null; // never show the previous person's wallet while the next one opens
+  const value: CavosWalletState = !cavosConfigured ? base("off") : !identity ? base("signed_out") : mine ?? { ...base("preparing"), step: "connect" };
+  return (
+    <Ctx.Provider value={value}>
+      {cavosConfigured && identity && <Bridge key={identity.userId} identity={identity} onState={report} />}
+      {children}
+    </Ctx.Provider>
+  );
+}

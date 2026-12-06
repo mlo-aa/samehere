@@ -14,7 +14,7 @@ export class StellarSigner implements ChainSigner {
 
   /**
    * Creates the treasury: deploys a new instance of the uploaded treasury WASM and initializes it. Two transactions signed by the
-   * creator (create, then initialize). The creator's wallet must be a G account with a few XLM (testnet friendbot / Pollar funding).
+   * creator (create, then initialize). The creator's wallet must be a G account with a few XLM (testnet friendbot, called by /api/wallet/fund).
    */
   async createTreasury(input: { members: string[]; threshold: number; asset: AssetRef; declared?: { threshold: number; members: number } }, wallet: WalletPort): Promise<TreasuryRef> {
     const { members, threshold, asset } = input;

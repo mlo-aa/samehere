@@ -4,10 +4,9 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { getSessionAmr } from "@/server/invites";
 import { errorResponse, readerFor } from "@/server/http";
-import { getPollarDirectory } from "@/server/pollar";
 import { resolveMyInvites, type ActivationStore, type MyInvite } from "@/server/adminActivation";
 
-// The invited person asks "where do I stand?". The server links their Pollar wallet, checks the chain and, if the wallet is already a
+// The invited person asks "where do I stand?". The server takes the wallet they proved they control, checks the chain and, if the wallet is already a
 // member of the shared account, makes them an admin. Everything is decided here: the browser sends nothing but the session.
 export async function POST() {
   try {
@@ -30,6 +29,10 @@ export async function POST() {
           chain: (r.organizations as unknown as { chain: "solana" | "stellar" }).chain,
         } satisfies MyInvite));
       },
+      async walletOfUser(userId) {
+        const { data } = await admin.from("user_wallets").select("wallet").eq("user_id", userId).maybeSingle();
+        return (data?.wallet as string | undefined) ?? null;
+      },
       async linkWallet(inviteId, wallet) {
         await admin.from("admin_invites").update({ wallet, wallet_linked_at: new Date().toISOString() }).eq("id", inviteId);
       },
@@ -38,7 +41,7 @@ export async function POST() {
         if (error) throw new Error("Could not activate the admin");
       },
     };
-    const statuses = await resolveMyInvites({ directory: getPollarDirectory((a) => sol.validateAddress(a) || xlm.validateAddress(a)), reader: (c) => (c === "stellar" ? xlm : sol), store }, { email: user.email }, { emailLinkSession });
+    const statuses = await resolveMyInvites({ reader: (c) => (c === "stellar" ? xlm : sol), store }, { id: user.id, email: user.email }, { emailLinkSession });
     return NextResponse.json({ statuses });
   } catch (e) {
     return errorResponse(e);

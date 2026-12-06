@@ -61,9 +61,9 @@ export interface WalletPort {
   /** Signs arbitrary bytes (used to prove control of the wallet). Throws if the wallet cannot sign messages. */
   signMessage(message: Uint8Array): Promise<Uint8Array>;
   /**
-   * Optional. Embedded wallets (Pollar) never hand out a raw signature: they send a program call through their own service,
-   * under rules configured there. When present, the adapter uses it instead of signTransaction and gets the transaction
-   * signature back once the transaction was submitted. Solana: `instructions` are web3.js TransactionInstruction objects.
+   * Optional. A wallet that never hands out a raw signature but sends a program call through its own service. When present, the Solana
+   * adapter uses it instead of signTransaction and gets the transaction signature back once submitted. `instructions` are web3.js
+   * TransactionInstruction objects. The Stellar wallet (Cavos) does not use it: it signs the transaction XDR.
    */
   sendInstructions?(instructions: unknown[]): Promise<string>;
 }

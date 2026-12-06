@@ -4,12 +4,9 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { getChainSigner } from "@/chain/registry";
 import type { TreasuryRef } from "@/chain/port";
 import { CHAIN_CONFIG } from "@/lib/chainConfig";
-import PollarActivate from "@/components/PollarActivate";
-import { activationOf } from "@/app/orgs/new/createOrgFlow";
-import { PollarWalletProvider, pollarConfigured, usePollarWallet } from "@/chain/solana/pollarWallet";
-import { ConnectWalletButton, SolanaWalletProvider, useWalletPort } from "@/chain/solana/wallet";
+import { useCavosWallet } from "@/chain/stellar/cavos/CavosWallet";
+import WalletPreparing from "@/components/WalletPreparing";
 import { useToast } from "@/components/ui/Toaster";
-import { SOLANA_RPC_URL } from "@/lib/supabase/env";
 import { paymentReadiness } from "@/domain/readiness";
 import { readinessText } from "@/lib/readinessText";
 import { useT } from "@/i18n/client";
@@ -20,12 +17,11 @@ interface TeamState {
   readiness: { ready: boolean; message?: string };
   chain: { members: number; threshold: number };
   declared: { threshold: number; members: number };
-  walletService: "off" | "ok" | "unavailable";
   invites: { id: string; email: string; stage: Stage }[];
 }
 const CONFIG = CHAIN_CONFIG;
 const STAGE_TEXT: Record<Stage, string> = {
-  needs_wallet: "Waiting for them to sign in with this email and create their wallet",
+  needs_wallet: "Waiting for them to sign in to samehere with this email",
   ready_to_add: "Wallet ready. Add them to the shared account",
   on_chain: "On the shared account. Waiting for them to confirm",
   active: "Admin",
@@ -34,10 +30,7 @@ const STAGE_TEXT: Record<Stage, string> = {
 function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
   const toast = useToast();
   const t = useT();
-  const phantom = useWalletPort();
-  const pollar = usePollarWallet();
-  const stellar = treasury.chain === "stellar";
-  const wallet = stellar ? pollar.stellarPort : (phantom ?? pollar.port);
+  const wallet = useCavosWallet().port; // the person's own Cavos wallet; null until it is ready
   const signer = useMemo(() => getChainSigner(treasury.chain, CONFIG), [treasury.chain]);
   const [state, setState] = useState<TeamState | null>(null);
   const [email, setEmail] = useState("");
@@ -86,13 +79,13 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
   }, t("New link created"));
   const revoke = (inviteId: string) => act(`revoke:${inviteId}`, async () => { await post(`/api/orgs/${orgId}/admins`, "DELETE", { inviteId }); }, t("Invitation removed"));
   const add = (inviteId: string) => act(`add:${inviteId}`, async () => {
-    if (!wallet) throw new Error(t("Connect your admin wallet first."));
+    if (!wallet) throw new Error(t("Your wallet is not ready yet."));
     const { plan } = await post(`/api/orgs/${orgId}/admins/prepare`, "POST", { inviteId }); // the server says exactly what to sign
     if (!plan) throw new Error(t("The server did not return a plan."));
     await signer.addMember(treasury, { ...plan, declared: state!.declared }, wallet);
   }, t("Added to the shared account"));
   const finish = () => act("finish", async () => {
-    if (!wallet) throw new Error(t("Connect your admin wallet first."));
+    if (!wallet) throw new Error(t("Your wallet is not ready yet."));
     const { plan } = await post(`/api/orgs/${orgId}/admins/prepare`, "POST", { finish: true });
     if (!plan) throw new Error(t("The server did not return a plan."));
     await signer.addMember(treasury, { ...plan, declared: state!.declared }, wallet);
@@ -112,13 +105,10 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
       {stuck && (
         <div className="flex flex-col gap-2">
           <p className="notice notice-warn">{t("Every admin is on the shared account, but it still asks for {have} approvals. One signature sets it to {need}.", { have: state.chain.threshold, need: state.declared.threshold })}</p>
-          {!stellar && <ConnectWalletButton />}
+          <WalletPreparing />
           <button onClick={finish} disabled={!!busy || !wallet} className="btn btn-primary self-start" aria-busy={busy === "finish"}>{busy === "finish" ? t("Working...") : t("Set approvals to {n}", { n: state.declared.threshold })}</button>
         </div>
       )}
-      {state && state.walletService === "off" && <p className="notice">{t("Email wallets are not set up on this server, so people cannot join by email yet. Phantom still works: use “Join as admin”.")}</p>}
-      {state && state.walletService === "unavailable" && <p className="notice notice-warn">{t("The wallet service is not answering right now. Wallets will show up when it is back.")}</p>}
-
       {state && state.invites.length > 0 && (
         <ul className="flex flex-col gap-2">
           {state.invites.map((i) => (
@@ -143,10 +133,7 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
       {shown && <InviteLinkCard info={shown} onClose={() => setShown(null)} />}
       {state && state.invites.some((i) => i.stage === "ready_to_add") && (
         <div className="flex flex-col gap-2">
-          {!stellar && <ConnectWalletButton />}
-          {pollarConfigured && (stellar ? !pollar.stellarAddress : !phantom && !pollar.address) && (stellar
-            ? <PollarActivate activation={activationOf({ ready: pollar.ready, stellarStatus: pollar.stellarStatus, configError: pollar.configError })} reason={pollar.stellarReason} onActivate={pollar.signedIn ? pollar.createStellarWallet : pollar.openLogin} onRetryConfig={pollar.retryConfig} idleLabel={t("Sign in with email instead")} />
-            : <button onClick={pollar.openLogin} className="btn btn-outline btn-sm self-start">{t("Sign in with email instead")}</button>)}
+          <WalletPreparing />
           <p className="hint !text-sm">{t("The wallet you sign with must already be on the shared account. Adding a person is one signature, and it takes effect right away.")}</p>
         </div>
       )}
@@ -156,9 +143,5 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
 }
 
 export default function AdminsPanel(props: { orgId: string; treasury: TreasuryRef }) {
-  return (
-    <SolanaWalletProvider rpcUrl={SOLANA_RPC_URL}>
-      <PollarWalletProvider><Panel {...props} /></PollarWalletProvider>
-    </SolanaWalletProvider>
-  );
+  return <Panel {...props} />;
 }

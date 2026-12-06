@@ -1,37 +1,28 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import PollarActivate from "@/components/PollarActivate";
-import { activationOf } from "@/app/orgs/new/createOrgFlow";
-import { PollarWalletProvider, pollarConfigured, usePollarWallet } from "@/chain/solana/pollarWallet";
+import { useCavosWallet } from "@/chain/stellar/cavos/CavosWallet";
 import PendingInviteNotice from "@/components/PendingInviteNotice";
+import WalletPreparing from "@/components/WalletPreparing";
 import { useToast } from "@/components/ui/Toaster";
 import { useT } from "@/i18n/client";
 
-type Stage = "needs_wallet" | "waiting_for_admin" | "wallet_service_unavailable" | "chain_unavailable" | "active";
+type Stage = "needs_wallet" | "waiting_for_admin" | "chain_unavailable" | "active";
 interface Status { orgId: string; chain?: "solana" | "stellar"; stage: Stage; wallet?: string }
 
 const TEXT: Record<Stage, string> = {
-  needs_wallet: "Create your wallet with this email. It takes a minute and needs no extension or seed phrase.",
+  needs_wallet: "Your wallet is getting ready. It opens by itself; this page updates when it is.",
   waiting_for_admin: "Your wallet is ready. An admin now has to add you to the shared account. This page updates by itself.",
-  wallet_service_unavailable: "The wallet service is not available right now. Try again in a moment.",
   chain_unavailable: "We could not read the shared account right now. Try again in a moment.",
   active: "You are an admin now.",
 };
-
-/** A Solana-only session (or a Stellar account still being set up) can get its Stellar wallet here, with the same states as everywhere. */
-function StellarSetup({ pollar }: { pollar: ReturnType<typeof usePollarWallet> }) {
-  const t = useT();
-  return <PollarActivate activation={activationOf({ ready: pollar.ready, stellarStatus: pollar.stellarStatus })} reason={pollar.stellarReason} onActivate={pollar.createStellarWallet} idleLabel={t("Create my Stellar account")} />;
-}
 
 function Flow({ email }: { email: string }) {
   const router = useRouter();
   const toast = useToast();
   const t = useT();
-  const pollar = usePollarWallet();
+  const wallet = useCavosWallet();
   const [statuses, setStatuses] = useState<Status[] | null>(null);
   const [needsLink, setNeedsLink] = useState(false);
   const [error, setError] = useState("");
@@ -55,48 +46,28 @@ function Flow({ email }: { email: string }) {
     }
   }, [router, toast, t]);
 
+  // Look again when the wallet turns ready (that is what an invitation waits for), and every ~10 s while an admin has to add us.
   useEffect(() => {
-    const t = setTimeout(() => void check(), 0); // first read, outside the effect body
-    return () => clearTimeout(t);
-  }, [check]);
-  // While waiting for an admin to add us, look again every ~10 s (only while the tab is visible).
+    const timer = setTimeout(() => void check(), 0);
+    return () => clearTimeout(timer);
+  }, [check, wallet.phase]);
   useEffect(() => {
     if (!statuses?.some((s) => s.stage === "waiting_for_admin")) return;
     const id = setInterval(() => { if (document.visibilityState === "visible") void check(); }, 10_000);
     return () => clearInterval(id);
   }, [statuses, check]);
 
-  // A Pollar session for ANOTHER email would create a wallet that the invitation can never use: say so instead of waiting forever.
-  // Only an invitation to a Stellar organization needs a Stellar account: a Solana invitation never asks for one.
-  const needsStellar = !!statuses?.some((s) => s.chain === "stellar" && s.stage !== "active");
-  const wrongEmail = !!pollar.email && !!email && pollar.email !== email.trim().toLowerCase();
-  const step = !pollar.signedIn ? 1 : statuses?.some((s) => s.stage === "waiting_for_admin") ? 3 : 2;
+  const step = wallet.phase !== "ready" ? 1 : statuses?.some((s) => s.stage === "waiting_for_admin") ? 3 : 2;
   return (
     <div className="page page-narrow">
       <h1 className="page-title">{t("Set up your admin wallet")}</h1>
-      <p className="page-lead">{t("An admin invited {email}. You sign in with that email, we create your wallet, and they add it to the shared account.", { email })}</p>
+      <p className="page-lead">{t("An admin invited {email}. Your wallet opens by itself with your samehere account, and they add it to the shared account.", { email })}</p>
       {needsLink && <PendingInviteNotice email={email} />}
       <ol className="card card-pad flex flex-col gap-4 text-sm">
         <li className="flex flex-col gap-2">
-          <span className="label">{t("1. Create your wallet")}</span>
-          {wrongEmail && (
-            <div role="alert" className="notice notice-warn flex flex-col gap-2">
-              <span>{t("You are signed in to the wallet service as {pollarEmail}, but the invitation is for {email}. A wallet created with another email cannot be used for this invitation.", { pollarEmail: pollar.email ?? "", email })}</span>
-              <button onClick={pollar.logout} className="btn btn-outline btn-sm self-start">{t("Sign out of the wallet service")}</button>
-            </div>
-          )}
-          {pollar.signedIn && (pollar.address || pollar.stellarAddress) && !wrongEmail ? (
-            <span className="flex flex-col gap-1">
-              {pollar.address && <span>{t("Wallet ready:")} <span className="break-all font-mono text-xs">{pollar.address}</span> <span className="chip">Solana</span></span>}
-              {pollar.stellarAddress && <span>{t("Wallet ready:")} <span className="break-all font-mono text-xs">{pollar.stellarAddress}</span> <span className="chip">Stellar</span></span>}
-              {pollar.signedIn && !pollar.stellarAddress && needsStellar && <StellarSetup pollar={pollar} />}
-            </span>
-          ) : (
-            <>
-              <span>{t("Sign in with {email}. Use the same email as this invitation.", { email })}</span>
-              <PollarActivate activation={activationOf({ ready: pollar.ready, stellarStatus: pollar.stellarStatus, configError: pollar.configError })} reason={pollar.stellarReason} onActivate={pollar.signedIn ? pollar.createStellarWallet : pollar.openLogin} onRetryConfig={pollar.retryConfig} idleLabel={t("Create my wallet")} />
-            </>
-          )}
+          <span className="label">{t("1. Open your wallet")}</span>
+          <WalletPreparing />
+          {wallet.address && wallet.phase === "ready" && <span>{t("Wallet ready:")} <span className="break-all font-mono text-xs">{wallet.address}</span></span>}
         </li>
         <li className="flex flex-col gap-2">
           <span className="label">{t("2. Tell us it is ready")}</span>
@@ -111,22 +82,10 @@ function Flow({ email }: { email: string }) {
       {statuses?.length === 0 && <p className="notice">{t("There is no pending invitation for {email}. If an admin just sent it, check again in a moment.", { email })}</p>}
       {(statuses ?? []).map((s) => <p key={s.orgId} role="status" className="notice">{t(TEXT[s.stage])}</p>)}
       {error && <p role="alert" className="notice notice-danger break-words">{error}</p>}
-      <p className="hint">{t("Prefer Phantom? Ask an admin to add your Phantom address instead, then use")} <Link className="link" href="/orgs/join">{t("Join as admin")}</Link>.</p>
-    </div>
-  );
-}
-
-function NotConfigured() {
-  const t = useT();
-  return (
-    <div className="page page-narrow">
-      <h1 className="page-title">{t("Set up your admin wallet")}</h1>
-      <p className="notice notice-warn">{t("Email wallets are not set up on this server yet. Use Phantom instead:")} <Link className="link" href="/orgs/join">{t("Join as admin")}</Link>.</p>
     </div>
   );
 }
 
 export default function AdminInviteFlow({ email }: { email: string }) {
-  if (!pollarConfigured) return <NotConfigured />;
-  return <PollarWalletProvider><Flow email={email} /></PollarWalletProvider>;
+  return <Flow email={email} />;
 }

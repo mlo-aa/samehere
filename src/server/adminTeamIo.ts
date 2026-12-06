@@ -4,7 +4,6 @@ import type { SupabaseClient } from "@supabase/supabase-js";
 import type { ChainReader } from "@/chain/port";
 import { ChainUnavailableError } from "./auth";
 import type { ChainTeamState, InviteRow } from "./adminTeam";
-import { getPollarDirectory, type PollarDirectory } from "./pollar";
 
 export const INVITE_COLUMNS = "id, email, wallet, wallet_linked_at, added_on_chain_at";
 
@@ -23,4 +22,9 @@ export async function loadInvites(admin: SupabaseClient, orgId: string): Promise
   return (data ?? []) as InviteRow[];
 }
 
-export const pollarFor = (reader: ChainReader): PollarDirectory | null => getPollarDirectory((a) => reader.validateAddress(a));
+/** The verified Cavos wallet of a confirmed email, or null while that person has not opened their wallet yet. */
+export async function walletForEmail(admin: SupabaseClient, email: string): Promise<string | null> {
+  const { data, error } = await admin.rpc("wallet_for_email", { _email: email });
+  if (error) throw new Error("Could not read the wallet of that person");
+  return typeof data === "string" && data ? data : null;
+}

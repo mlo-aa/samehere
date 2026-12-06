@@ -64,7 +64,7 @@ beforeAll(async () => {
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
     alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
   `);
-  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql", "0006_passkeys.sql", "0007_passkey_sessions_rate_limits.sql", "0008_org_profile.sql", "0009_invite_links.sql", "0010_public_page_timeline.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
+  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql", "0006_passkeys.sql", "0007_passkey_sessions_rate_limits.sql", "0008_org_profile.sql", "0009_invite_links.sql", "0010_public_page_timeline.sql", "0011_user_wallets.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
   await db.query(`select set_config('request.jwt.claim.role', 'service_role', false)`);
   await db.exec(`
     insert into auth.users (id, email) values
@@ -983,5 +983,38 @@ describe("public profile: fund photos and impact metrics (migration 0010)", () =
     expect(await up(U.alice, `update organizations set links = '[{"url":"https://a.test"}]' where id = '${ORG_A}'`)).toBe(1);
     for (const uid of [U.bob, U.carol, U.dave, U.eve]) expect(await up(uid, `update funds set public_profile = true where id = '${FUND_A}'`), uid).toBe(0);
     await as(as_(U.alice), async () => expectDenied(db.query(`update organizations set links = '[1,2,3,4,5,6]' where id = '${ORG_A}'`)));
+  });
+});
+
+describe("Cavos wallets: one verified wallet per person (migration 0011)", () => {
+  const G1 = "G" + "A".repeat(55);
+  const G2 = "G" + "B".repeat(55);
+  const CTRL = "G" + "C".repeat(55);
+  const link = (uid: string, wallet = G1) => asServer(() => db.query(`select link_user_wallet('${uid}', '${wallet}', '${CTRL}')`));
+
+  it("only the server links a wallet; a person cannot write, and reads only their own", async () => {
+    await as(as_(U.bob), async () => expectDenied(db.query(`insert into user_wallets (user_id, wallet, control_key) values ('${U.bob}', '${G1}', '${CTRL}')`)));
+    await link(U.bob);
+    expect(await as(as_(U.bob), async () => (await db.query(`select * from user_wallets`)).rows.length)).toBe(1);
+    expect(await as(as_(U.carol), async () => (await db.query(`select * from user_wallets`)).rows.length)).toBe(0);
+    expect(await as({ role: "anon" }, async () => (await db.query(`select * from user_wallets`).catch(() => ({ rows: [] }))).rows.length)).toBe(0);
+    await as(as_(U.bob), async () => expectDenied(db.query(`select link_user_wallet('${U.bob}', '${G2}', '${CTRL}')`)));
+  });
+  it("copies the wallet, verified, to the person's member rows and never overwrites another wallet", async () => {
+    const row = (await db.query<{ wallet: string; wallet_verified_at: string | null }>(`select wallet, wallet_verified_at from members where id = '${M.bob}'`)).rows[0];
+    expect(row.wallet).toBe(G1);
+    expect(row.wallet_verified_at).not.toBeNull();
+    await expect(link(U.bob, G2)).rejects.toThrow(/wallet_conflict/);
+    expect((await db.query<{ wallet: string }>(`select wallet from user_wallets where user_id = '${U.bob}'`)).rows[0].wallet).toBe(G1);
+  });
+  it("a wallet belongs to one person only, and only a confirmed email resolves to its wallet", async () => {
+    await expect(link(U.carol, G1)).rejects.toThrow();
+    expect((await asServer(() => db.query<{ wallet_for_email: string | null }>(`select wallet_for_email('BOB@a.test')`))).rows[0].wallet_for_email).toBe(G1);
+    expect((await asServer(() => db.query<{ wallet_for_email: string | null }>(`select wallet_for_email('nobody@a.test')`))).rows[0].wallet_for_email).toBeNull();
+    await as(as_(U.bob), async () => expectDenied(db.query(`select wallet_for_email('bob@a.test')`)));
+  });
+  it("0011 can be applied twice (idempotent)", async () => {
+    const sql = fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations/0011_user_wallets.sql"), "utf8");
+    await db.exec(sql); await db.exec(sql);
   });
 });

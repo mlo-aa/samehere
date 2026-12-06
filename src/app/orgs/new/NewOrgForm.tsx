@@ -2,60 +2,44 @@
 
 import { useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getChainReader, getChainSigner } from "@/chain/registry";
-import type { ChainName, TreasuryRef } from "@/chain/port";
-import { PollarWalletProvider, pollarConfigured, usePollarWallet } from "@/chain/solana/pollarWallet";
+import { getChainSigner } from "@/chain/registry";
+import type { TreasuryRef } from "@/chain/port";
 import { usdcTestnetAsset } from "@/chain/stellar";
+import { useCavosWallet } from "@/chain/stellar/cavos/CavosWallet";
+import WalletPreparing from "@/components/WalletPreparing";
 import { CHAIN_CONFIG } from "@/lib/chainConfig";
-import { ConnectWalletButton, SolanaWalletProvider, useWalletPort } from "@/chain/solana/wallet";
 import { useToast } from "@/components/ui/Toaster";
 import { useT } from "@/i18n/client";
 import NewOrgView from "./NewOrgView";
-import { STELLAR_FUNDING_HINT, activationOf, createProblem, defaultChain, humanError, isFundingError } from "./createOrgFlow";
-import { SOLANA_RPC_URL } from "@/lib/supabase/env";
-import { proveWallet } from "@/lib/walletProof.client";
+import { STELLAR_FUNDING_HINT, createProblem, humanError, isFundingError } from "./createOrgFlow";
 
-function Form({ defaultMint }: { defaultMint: string }) {
+export default function NewOrgForm() {
   const router = useRouter();
   const toast = useToast();
   const t = useT();
-  const [chain, setChain] = useState<ChainName>(defaultChain(pollarConfigured));
-  const [advancedOpen, setAdvancedOpen] = useState(!pollarConfigured); // Phantom is the only way in without Pollar, so show it
-  const phantom = useWalletPort();
-  const pollar = usePollarWallet();
-  // Stellar (default): the embedded wallet Pollar creates with Google or an email code. Solana: Phantom, under "Advanced options".
-  const wallet = chain === "stellar" ? pollar.stellarPort : phantom;
-  const reader = useMemo(() => getChainReader(chain, CHAIN_CONFIG), [chain]);
-  const signer = useMemo(() => getChainSigner(chain, CHAIN_CONFIG), [chain]);
+  const wallet = useCavosWallet().port; // the person's own wallet, opened by itself after sign-in
+  const signer = useMemo(() => getChainSigner("stellar", CHAIN_CONFIG), []);
 
   const [name, setName] = useState("");
   const [displayName, setDisplayName] = useState("");
-  // "later": start with only your wallet and invite admins 2 and 3 by email afterwards. "full": you already have all three wallets.
-  const [team, setTeam] = useState<"later" | "full">("later");
-  const [others, setOthers] = useState(["", ""]);
-  const [mint, setMint] = useState(defaultMint);
-  const asset = chain === "stellar" ? usdcTestnetAsset() : { code: "USDC", id: mint.trim(), decimals: 6 };
+  const [admins, setAdmins] = useState(3);
+  const [threshold, setThreshold] = useState(2);
   const [busy, setBusy] = useState(false);
   const [step, setStep] = useState("");
   const [error, setError] = useState("");
   const [created, setCreated] = useState<TreasuryRef | null>(null);
 
-  const members = wallet ? (team === "later" ? [wallet.address] : [wallet.address, ...others.map((o) => o.trim())]) : [];
-  const found = createProblem({
-    name, displayName, hasWallet: !!wallet, chain, mint, mintValid: reader.validateAddress(mint.trim()),
-    team, memberAddresses: members, addressValid: (a) => reader.validateAddress(a),
-  });
+  const found = createProblem({ name, displayName, walletReady: !!wallet, threshold, admins });
   const problem = found ? { kind: found.kind, text: t(found.key) } : null;
+  const declared = { threshold, members: admins };
 
   async function register(ref: { multisigRef: string }) {
-    setStep(chain === "solana" ? t("Approve in Phantom: sign a message to prove this wallet is yours (no funds move)...") : t("Confirming your account..."));
-    const proof = await proveWallet(wallet!, "register-organization", chain);
     setStep(t("Checking your account..."));
-    // The shared account can take a few seconds to be readable right after creation; the server does not burn the proof in that case.
+    // The shared account can take a few seconds to be readable right after creation; the server does not burn anything in that case.
     for (let attempt = 0; attempt < 6; attempt++) {
       const res = await fetch("/api/orgs", {
         method: "POST", headers: { "content-type": "application/json" },
-        body: JSON.stringify({ name, displayName, multisigRef: ref.multisigRef, wallet: wallet!.address, asset, chain, team, proof }),
+        body: JSON.stringify({ name, displayName, multisigRef: ref.multisigRef, wallet: wallet!.address, asset: usdcTestnetAsset(), chain: "stellar", team: "later", declared }),
       });
       const body = (await res.json()) as { id?: string; error?: string; code?: string };
       if (res.ok && body.id) { toast.success(t("Community created")); return router.push(`/orgs/${body.id}`); }
@@ -70,14 +54,15 @@ function Form({ defaultMint }: { defaultMint: string }) {
     try {
       let ref = created;
       if (!ref) {
-        setStep(chain === "solana" ? t("Approve in Phantom: creating your shared account...") : t("Setting up your shared account..."));
-        ref = await signer.createTreasury({ members, threshold: team === "later" ? 1 : 2, asset, declared: { threshold: 2, members: 3 } }, wallet);
+        setStep(t("Setting up your shared account..."));
+        // Start alone with one approval; the other admins are added one by one and the threshold rises to the declared one.
+        ref = await signer.createTreasury({ members: [wallet.address], threshold: 1, asset: usdcTestnetAsset(), declared }, wallet);
         setCreated(ref);
       }
       await register(ref);
     } catch (e) {
       console.error("create community failed", e);
-      setError(chain === "stellar" && isFundingError(e) ? `${t("We could not create it. The account may be short on funds.")} ${t(STELLAR_FUNDING_HINT)}` : humanError(e, t));
+      setError(isFundingError(e) ? `${t("We could not create it. The account may be short on funds.")} ${t(STELLAR_FUNDING_HINT)}` : humanError(e, t));
     } finally {
       setBusy(false); setStep("");
     }
@@ -86,28 +71,9 @@ function Form({ defaultMint }: { defaultMint: string }) {
   return (
     <NewOrgView
       name={name} onName={setName} displayName={displayName} onDisplayName={setDisplayName}
-      chain={chain} onChain={setChain} stellarAvailable={pollarConfigured}
-      advancedOpen={advancedOpen} onAdvancedToggle={setAdvancedOpen}
-      team={team} onTeam={setTeam} others={others} onOther={(i, v) => setOthers(others.map((x, j) => (j === i ? v : x)))}
-      mint={mint} onMint={setMint} adminAddress={wallet?.address ?? null}
-      account={{ active: !!wallet, label: chain === "stellar" ? pollar.email : null }}
-      activation={activationOf({ ready: pollar.ready, stellarStatus: pollar.stellarStatus, configError: pollar.configError })}
-      activationReason={pollar.stellarReason} onRetryConfig={pollar.retryConfig}
-      onActivate={() => {
-        if (!pollar.ready) return;                                   // the button is disabled then; never lose a click silently
-        if (!pollar.signedIn) return pollar.openLogin();             // no session: Pollar's own sign-in window
-        pollar.createStellarWallet();                                // session without a Stellar wallet (or a retry): create it
-      }}
-      phantomSlot={<ConnectWalletButton />}
+      admins={admins} onAdmins={(n) => { setAdmins(n); if (threshold > n) setThreshold(Math.max(1, n)); }} threshold={threshold} onThreshold={setThreshold}
+      walletSlot={<WalletPreparing />} walletAddress={wallet?.address ?? null}
       problem={problem} busy={busy} step={step} error={error} registeredOnChain={!!created} onCreate={create}
     />
-  );
-}
-
-export default function NewOrgForm({ defaultMint }: { defaultMint: string }) {
-  return (
-    <SolanaWalletProvider rpcUrl={SOLANA_RPC_URL}>
-      <PollarWalletProvider><Form defaultMint={defaultMint} /></PollarWalletProvider>
-    </SolanaWalletProvider>
   );
 }

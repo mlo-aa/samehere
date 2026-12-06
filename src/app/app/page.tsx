@@ -9,6 +9,7 @@ import PageHeader from "@/components/ui/PageHeader";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 import { getT } from "@/i18n/server";
 import { createSupabaseServer } from "@/lib/supabase/server";
+import WalletPreparing from "@/components/WalletPreparing";
 import { claimInvitesFor, getSessionAmr } from "@/server/invites";
 
 export const metadata: Metadata = { title: "Dashboard", robots: { index: false, follow: false } };
@@ -41,13 +42,13 @@ async function Content() {
         eyebrow={t("Dashboard")} title={t("Your organizations")} help={t("Pick an organization to see its money, requests and approvals. Each one has its own shared account.")}
         actions={<>
           <Link href="/orgs/new" className="btn btn-primary">{t("New organization")}</Link>
-          <Link href="/orgs/join" className="btn btn-outline">{t("Join as admin")}</Link>
           <TourButton className="btn btn-outline" />
         </>}
       />
+      <WalletPreparing />
       {(orgs ?? []).length === 0 ? (
-        <EmptyState title={t("No organization yet")} action={<Link href="/orgs/new" className="btn btn-outline">{t("Create one")}</Link>}>
-          {t("Create a shared 2-of-3 account for the community, or join one if the wallet is already a member of its multisig.")}
+        <EmptyState title={t("You are not in an organization yet")} action={<Link href="/orgs/new" className="btn btn-outline">{t("Create one")}</Link>}>
+          {t("Ask an admin to add you, or create a community of your own.")}
         </EmptyState>
       ) : (
         <ul className="stagger grid gap-4 sm:grid-cols-2 xl:grid-cols-3">
