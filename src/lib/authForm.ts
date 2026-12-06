@@ -86,3 +86,6 @@ export function otpSendError(message: string, code: string | undefined, t: T = i
 
 /** Where to go after a session was made in the browser from an email code: the server claims invitations there, then continues to `next`. */
 export const claimUrl = (origin: string, next: string): string => `${origin}/auth/claim?next=${encodeURIComponent(next)}`;
+
+/** The dashboard as an absolute URL (a full page load, so the server sees the new session cookie). */
+export const appUrl = (origin: string): string => `${origin}/app`;

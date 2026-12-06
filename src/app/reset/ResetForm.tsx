@@ -3,7 +3,7 @@
 import Link from "next/link";
 import { useEffect, useState } from "react";
 import { useT } from "@/i18n/client";
-import { friendlyAuthError, MIN_PASSWORD, validateNewPassword } from "@/lib/authForm";
+import { appUrl, friendlyAuthError, MIN_PASSWORD, validateNewPassword } from "@/lib/authForm";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 
 // The page the "choose a new password" email lands on: /auth/callback has already turned the link into a session. Without one (an old
@@ -39,7 +39,7 @@ export default function ResetForm() {
       const { error: err } = await createSupabaseBrowser().auth.updateUser({ password });
       if (err) { setError(friendlyAuthError(err.message, (err as { code?: string }).code, t)); return; }
       setPhase("done");
-      window.setTimeout(() => window.location.assign(`${window.location.origin}/app`), 1500);
+      window.setTimeout(() => window.location.assign(appUrl(window.location.origin)), 1500);
     } catch (e2) {
       setError(friendlyAuthError(e2 instanceof Error ? e2.message : "", undefined, t));
     } finally {
