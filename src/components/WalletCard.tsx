@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { useCavosWallet } from "@/chain/stellar/cavos/CavosWallet";
 import { useT } from "@/i18n/client";
 
 export const shortAddress = (a: string) => (a.length > 13 ? `${a.slice(0, 6)}…${a.slice(-6)}` : a);
@@ -10,6 +11,17 @@ const formatXlm = (x: string) => Number(x).toLocaleString("en-US", { maximumFrac
 export default function WalletCard({ address, xlm, explorerUrl }: { address: string; xlm: string | null; explorerUrl: string }) {
   const t = useT();
   const [copied, setCopied] = useState(false);
+  const w = useCavosWallet();
+  const [busy, setBusy] = useState(false);
+  const [added, setAdded] = useState(false);
+  const [passkeyError, setPasskeyError] = useState("");
+  async function addPasskey() {
+    setBusy(true); setPasskeyError("");
+    try { await w.enrollPasskey(); setAdded(true); }
+    catch (e) { setPasskeyError(e instanceof Error && e.message ? e.message : t("We could not add your passkey. Try again.")); } // Cavos' own message, as it is
+    finally { setBusy(false); }
+  }
+  const ready = w.phase === "ready";
   async function copy() {
     try { await navigator.clipboard.writeText(address); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* clipboard blocked: the full address is in the title */ }
   }
@@ -26,6 +38,20 @@ export default function WalletCard({ address, xlm, explorerUrl }: { address: str
         <span data-testid="wallet-balance">{xlm === null ? t("Balance not available") : t("{amount} XLM (test)", { amount: formatXlm(xlm) })}</span>
         <a href={explorerUrl} target="_blank" rel="noopener noreferrer" className="link">{t("View on stellar.expert")}</a>
       </div>
+      {ready && w.passkeySupported && (
+        <div className="flex w-full flex-col gap-2 border-t pt-3 text-sm" data-testid="wallet-passkey">
+          {w.passkeyReady || added ? (
+            <p role="status">{t("Passkey active")}</p>
+          ) : (
+            <div className="flex flex-wrap items-center gap-3">
+              <button type="button" onClick={addPasskey} disabled={busy} aria-busy={busy} className="btn btn-outline btn-sm">{busy ? t("Working...") : t("Add passkey")}</button>
+              <span className="hint">{t("Protects your wallet and lets you restore it on another device.")}</span>
+            </div>
+          )}
+          {added && !w.passkeyReady && <p role="status" className="notice">{t("Passkey added to your wallet")}</p>}
+          {passkeyError && <p role="alert" className="notice notice-danger">{passkeyError}</p>}
+        </div>
+      )}
     </section>
   );
 }

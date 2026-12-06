@@ -2,10 +2,15 @@
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/i18n/client";
-import WalletCard, { shortAddress } from "./WalletCard";
+const w = vi.hoisted(() => ({ state: {} as Record<string, unknown> }));
+vi.mock("@/chain/stellar/cavos/CavosWallet", () => ({ useCavosWallet: () => w.state }));
+const { default: WalletCard, shortAddress } = await import("./WalletCard");
 
 const A = "GBJ247K4XAEQDT36SNDBUWATCK3PEJP5PCBG7UXIAED4XXRUJSHGOGYP";
-const mount = (xlm: string | null, locale: "en" | "es" = "en") => render(<I18nProvider locale={locale}><WalletCard address={A} xlm={xlm} explorerUrl={`https://stellar.expert/explorer/testnet/account/${A}`} /></I18nProvider>);
+const mount = (xlm: string | null, locale: "en" | "es" = "en", wallet: Record<string, unknown> = {}) => {
+  w.state = { phase: "ready", passkeySupported: false, passkeyReady: false, enrollPasskey: vi.fn().mockResolvedValue(undefined), ...wallet };
+  return render(<I18nProvider locale={locale}><WalletCard address={A} xlm={xlm} explorerUrl={`https://stellar.expert/explorer/testnet/account/${A}`} /></I18nProvider>);
+};
 afterEach(cleanup);
 
 describe("WalletCard", () => {
@@ -27,5 +32,30 @@ describe("WalletCard", () => {
   it("says so when the balance is not available, in Spanish too", () => {
     mount(null, "es");
     expect(screen.getByTestId("wallet-balance").textContent).toBe("Saldo no disponible");
+  });
+  it("offers 'Add passkey' when the device supports it and the wallet has none; shows loading, success and Cavos' real error", async () => {
+    let resolve!: () => void;
+    const enroll = vi.fn(() => new Promise<void>((r) => { resolve = r; }));
+    mount("1", "en", { passkeySupported: true, enrollPasskey: enroll });
+    fireEvent.click(screen.getByRole("button", { name: "Add passkey" }));
+    expect(enroll).toHaveBeenCalledOnce();
+    expect((await screen.findByRole("button", { name: "Working..." })).getAttribute("aria-busy")).toBe("true");
+    resolve();
+    expect((await screen.findAllByText("Passkey active")).length).toBeGreaterThan(0);
+  });
+  it("shows the real error when adding the passkey fails", async () => {
+    mount("1", "en", { passkeySupported: true, enrollPasskey: vi.fn().mockRejectedValue(new Error("kit/vault: passkey PRF not supported")) });
+    fireEvent.click(screen.getByRole("button", { name: "Add passkey" }));
+    expect((await screen.findByRole("alert")).textContent).toBe("kit/vault: passkey PRF not supported");
+  });
+  it("says 'Passkey active' when the wallet already has one, and hides the button when unsupported or not ready", () => {
+    mount("1", "es", { passkeySupported: true, passkeyReady: true });
+    expect(screen.getByText("Passkey activa")).toBeTruthy();
+    cleanup();
+    mount("1", "en", { passkeySupported: false });
+    expect(screen.queryByTestId("wallet-passkey")).toBeNull();
+    cleanup();
+    mount("1", "en", { passkeySupported: true, phase: "preparing" });
+    expect(screen.queryByTestId("wallet-passkey")).toBeNull();
   });
 });

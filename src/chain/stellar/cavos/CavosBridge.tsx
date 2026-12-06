@@ -17,6 +17,10 @@ export interface BridgeState {
   retry: () => void; logout: () => void;
   /** Once per person: adds a Cavos passkey so another device can restore the wallet (see "Create your passkey"). */
   passkeyReady: boolean;
+  /** This browser/device can create a platform passkey. */
+  passkeySupported: boolean;
+  /** Adds the wallet's passkey (Cavos `enrollPasskeyDefault`). Rejects with Cavos' own error. */
+  enrollPasskey: () => Promise<void>;
   errorCode: string | null;
 }
 
@@ -100,9 +104,9 @@ function Inner({ onState }: { onState: (s: BridgeState) => void }) {
       phase: ready ? "ready" : failed ? "failed" : "preparing", address, port, step: ready ? null : step,
       error: error ?? (failed ? walletErrorText(authError) : null),
       retry: () => { setError(null); setErrorCode(null); setStep("connect"); setLinked(null); setAttempt((n) => n + 1); },
-      logout, passkeyReady: walletStatus.hasPasskey, errorCode: SHOW_CODE ? shownCode : null,
+      logout, passkeyReady: walletStatus.hasPasskey, passkeySupported: cavos.passkeySupported, enrollPasskey: cavos.enrollPasskeyDefault, errorCode: SHOW_CODE ? shownCode : null,
     });
-  }, [ready, failed, address, step, error, shownCode, authError, onState, logout, stellar, walletStatus.hasPasskey]);
+  }, [ready, failed, address, step, error, shownCode, authError, onState, logout, stellar, walletStatus.hasPasskey, cavos.passkeySupported, cavos.enrollPasskeyDefault]);
   return null;
 }
 

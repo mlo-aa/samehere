@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { registerPasskey, passkeyErrorText, useSupportsPasskeys } from "@/components/PasskeyButtons";
 import { useToast } from "@/components/ui/Toaster";
+import { useCavosWallet } from "@/chain/stellar/cavos/CavosWallet";
 import { useT } from "@/i18n/client";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 
@@ -25,6 +26,8 @@ export default function PasskeyOffer() {
   const t = useT();
   const toast = useToast();
   const supported = useSupportsPasskeys();
+  const wallet = useCavosWallet();
+  const [appDone, setAppDone] = useState(false); // the sign-in passkey exists; only the wallet one may still be pending
   const [open, setOpen] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
@@ -48,12 +51,16 @@ export default function PasskeyOffer() {
 
   async function create() {
     setBusy(true); setError("");
+    let step: "login" | "wallet" = appDone ? "wallet" : "login";
     try {
-      await registerPasskey();
-      toast.success(t("Passkey added"));
+      if (!appDone) { await registerPasskey(); setAppDone(true); toast.success(t("Passkey added")); } // 1. the one that signs you in
+      step = "wallet";
+      // 2. the wallet's own passkey, with the same function as the "Add passkey" button of the wallet card (Cavos enrollPasskeyDefault)
+      if (wallet.phase === "ready" && wallet.passkeySupported && !wallet.passkeyReady) await wallet.enrollPasskey();
       setOpen(false);
     } catch (e) {
-      setError(passkeyErrorText(e, t));
+      // the sign-in passkey has friendly texts; the wallet's passkey shows Cavos' own message
+      setError(step === "login" ? passkeyErrorText(e, t) : (e instanceof Error && e.message) || t("We could not add your passkey. Try again."));
     } finally {
       setBusy(false);
     }
