@@ -4,6 +4,7 @@ import Link from "next/link";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import InvitePanel from "./InvitePanel";
 import AdminsPanel from "./AdminsPanel";
+import TeamRotation from "./TeamRotation";
 import { treasuryOf, type OrgRow } from "@/server/context";
 import PageHeader from "@/components/ui/PageHeader";
 import { getT } from "@/i18n/server";
@@ -29,6 +30,7 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/invite">["par
     <div className="page">
       <Link href={`/orgs/${id}`} className="back-link">{t("Back")}</Link>
       <AdminsPanel orgId={id} treasury={treasuryOf(org as unknown as OrgRow)} />
+      {org.chain === "stellar" && <TeamRotation orgId={id} treasury={treasuryOf(org as unknown as OrgRow)} />}
       <PageHeader title={t("Invitations")} help={t("Pick a role for {name} and press Invite. You get a link and an 8-character code, valid for 7 days and for one person. Share them by WhatsApp or however you like: nothing is emailed.", { name: org.name })} />
       <InvitePanel orgId={id} invites={(invites ?? []).map((i) => ({ id: i.id, email: i.email, role: i.role, mine: i.created_by === user.id, expiresAt: i.expires_at }))} />
     </div>

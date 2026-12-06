@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useCavosWallet } from "@/chain/stellar/cavos/CavosWallet";
+import { cavosPasskeyEnabled } from "@/chain/stellar/cavos/config";
 import WalletPreparing from "@/components/WalletPreparing";
 import { useToast } from "@/components/ui/Toaster";
 import { useT } from "@/i18n/client";
@@ -27,8 +28,21 @@ function Flow({ email }: { email: string }) {
   const [error, setError] = useState("");
   const [busy, setBusy] = useState(false);
   const [checkedAt, setCheckedAt] = useState<string | null>(null);
+  // An admin must be able to recover the wallet on another device: a passkey is required before the invitation can be completed.
+  const passkeyRequired = cavosPasskeyEnabled();
+  const [added, setAdded] = useState(false);
+  const [passkeyBusy, setPasskeyBusy] = useState(false);
+  const [passkeyError, setPasskeyError] = useState("");
+  const passkeyOk = !passkeyRequired || wallet.passkeyReady || added;
+  async function addPasskey() {
+    setPasskeyBusy(true); setPasskeyError("");
+    try { await wallet.enrollPasskey(); setAdded(true); }
+    catch (e) { setPasskeyError(e instanceof Error && e.message ? e.message : t("We could not add your passkey. Try again.")); }
+    finally { setPasskeyBusy(false); }
+  }
 
   const check = useCallback(async (manual = false) => {
+    if (!passkeyOk) return; // not before the passkey: the invitation is completed only with a wallet that can be recovered
     setBusy(true); setError("");
     try {
       const res = await fetch("/api/admin-invites/mine", { method: "POST" });
@@ -46,7 +60,7 @@ function Flow({ email }: { email: string }) {
     } finally {
       setBusy(false);
     }
-  }, [router, toast, t]);
+  }, [router, toast, t, passkeyOk]);
 
   // Look again when the wallet turns ready (that is what an invitation waits for), and every ~10 s while an admin has to add us.
   useEffect(() => {
@@ -59,7 +73,8 @@ function Flow({ email }: { email: string }) {
     return () => clearInterval(id);
   }, [statuses, check]);
 
-  const step = wallet.phase !== "ready" ? 1 : statuses?.some((s) => s.stage === "waiting_for_admin") ? 3 : 2;
+  const total = passkeyRequired ? 4 : 3;
+  const step = wallet.phase !== "ready" ? 1 : !passkeyOk ? 2 : statuses?.some((s) => s.stage === "waiting_for_admin") ? total : total - 1;
   return (
     <div className="page page-narrow">
       <h1 className="page-title">{t("Set up your admin wallet")}</h1>
@@ -72,16 +87,28 @@ function Flow({ email }: { email: string }) {
           <WalletPreparing />
           {wallet.address && wallet.phase === "ready" && <span>{t("Wallet ready:")} <span className="break-all font-mono text-xs">{wallet.address}</span></span>}
         </li>
+        {passkeyRequired && (
+          <li className="flex flex-col gap-2" data-testid="passkey-step">
+            <span className="label">{t("2. Add a passkey")}</span>
+            {passkeyOk ? <span role="status">{t("Passkey active")}</span> : wallet.phase !== "ready" ? <span className="hint">{t("After your wallet is open.")}</span> : wallet.passkeySupported ? (
+              <>
+                <span className="hint">{t("Admins need a passkey: if you lose this device, it is how you get your wallet back. It is required to finish.")}</span>
+                <button onClick={() => void addPasskey()} disabled={passkeyBusy} aria-busy={passkeyBusy} className="btn btn-primary self-start">{passkeyBusy ? t("Working...") : t("Add passkey")}</button>
+                {passkeyError && <p role="alert" className="notice notice-danger break-words">{passkeyError}</p>}
+              </>
+            ) : <span role="alert" className="notice notice-warn">{t("This device or browser cannot create a passkey. Open this page on a phone or computer that supports passkeys.")}</span>}
+          </li>
+        )}
         <li className="flex flex-col gap-2">
-          <span className="label">{t("2. Tell us it is ready")}</span>
-          <button onClick={() => void check(true)} disabled={busy} className="btn btn-outline self-start" aria-busy={busy}>{busy ? t("Checking...") : t("Check my invitation")}</button>
+          <span className="label">{passkeyRequired ? t("3. Tell us it is ready") : t("2. Tell us it is ready")}</span>
+          <button onClick={() => void check(true)} disabled={busy || !passkeyOk} className="btn btn-outline self-start" aria-busy={busy}>{busy ? t("Checking...") : t("Check my invitation")}</button>
         </li>
         <li className="flex flex-col gap-2">
-          <span className="label">{t("3. An admin adds you")}</span>
+          <span className="label">{passkeyRequired ? t("4. An admin adds you") : t("3. An admin adds you")}</span>
           <span className="hint">{t("Until then nothing is asked of you.")}</span>
         </li>
       </ol>
-      <p className="hint">{t("Step {n} of {total}", { n: step, total: 3 })}</p>
+      <p className="hint">{t("Step {n} of {total}", { n: step, total })}</p>
       {statuses?.length === 0 && <p className="notice">{t("There is no pending invitation for {email}. If an admin just sent it, check again in a moment.", { email })}</p>}
       {/* A failed wallet is the problem to show (with Retry, above in step 1): never also say "getting ready". */}
       {wallet.phase !== "failed" && (statuses ?? []).map((s) => <p key={s.orgId} role="status" className="notice">{t(TEXT[s.stage])}</p>)}

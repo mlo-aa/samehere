@@ -3,8 +3,8 @@ import { z } from "zod";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { declaredTeamOf, getAdminContext } from "@/server/context";
 import { errorResponse, readerFor } from "@/server/http";
-import { TeamError, planAddMember, planFinishThreshold } from "@/server/adminTeam";
-import { loadInvites, readChainTeam, walletForEmail } from "@/server/adminTeamIo";
+import { TeamError, planAddMember, planFinishThreshold, planReplace } from "@/server/adminTeam";
+import { loadInvites, readChainTeam, treasuryVersion, walletForEmail } from "@/server/adminTeamIo";
 
 const Body = z.union([z.object({ inviteId: z.uuid() }), z.object({ finish: z.literal(true) })]);
 
@@ -30,6 +30,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orgs/[id]/a
     if (!wallet) throw new TeamError("This person has not opened their wallet yet. Ask them to open the invitation link and sign in to samehere.", 409, "no_wallet");
     if (inv.wallet !== wallet) await admin.from("admin_invites").update({ wallet, wallet_linked_at: new Date().toISOString() }).eq("id", inv.id);
     const chain = await readChainTeam(reader, c.org.multisig_ref);
+    if (inv.replaces_wallet) return NextResponse.json({ plan: planReplace({ version: await treasuryVersion(reader, c.org.multisig_ref), chain, invite: { ...inv, wallet } }) }); // swap an admin: needs the team's approvals
     return NextResponse.json({ plan: planAddMember({ declared: declaredTeamOf(c.org), chain, invite: { ...inv, wallet } }) });
   } catch (e) {
     return errorResponse(e);

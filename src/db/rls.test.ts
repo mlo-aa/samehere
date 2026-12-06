@@ -64,7 +64,7 @@ beforeAll(async () => {
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
     alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
   `);
-  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql", "0006_passkeys.sql", "0007_passkey_sessions_rate_limits.sql", "0008_org_profile.sql", "0009_invite_links.sql", "0010_public_page_timeline.sql", "0011_user_wallets.sql", "0012_app_invites.sql", "0013_admin_app_invites.sql", "0014_pending_admin_invite_active.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
+  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql", "0006_passkeys.sql", "0007_passkey_sessions_rate_limits.sql", "0008_org_profile.sql", "0009_invite_links.sql", "0010_public_page_timeline.sql", "0011_user_wallets.sql", "0012_app_invites.sql", "0013_admin_app_invites.sql", "0014_pending_admin_invite_active.sql", "0015_team_rotation.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
   await db.query(`select set_config('request.jwt.claim.role', 'service_role', false)`);
   await db.exec(`
     insert into auth.users (id, email) values
@@ -1120,5 +1120,34 @@ describe("has_pending_admin_invite (migration 0014)", () => {
   it("is false for someone who already is an admin of that organization even if the invitation row is still open", async () => {
     await as(server, () => db.query(`insert into admin_invites (org_id, invited_by, email) values ($1, $2, 'alice@x.test') on conflict do nothing`, [ORG_A, U.alice]));
     expect(await pending(U.alice, "alice@x.test")).toBe(false);
+  });
+});
+
+describe("sync_team_roles (migration 0015)", () => {
+  const server = { role: "service_role" as const };
+  const W1 = "G" + "Q".repeat(55), W2 = "G" + "R".repeat(55), W3 = "G" + "S".repeat(55);
+  const X = "00000000-0000-4000-8000-0000007c0001", Y = "00000000-0000-4000-8000-0000007c0002";
+  const run = (wallets: string[] | null) => as(server, () => db.query<{ n: number }>(`select sync_team_roles($1, $2) as n`, [ORG_A, wallets]));
+  const role = async (uid: string) => (await db.query<{ role: string }>(`select role from members where org_id = $1 and user_id = $2`, [ORG_A, uid])).rows[0]?.role;
+  beforeAll(async () => {
+    await db.exec(`insert into auth.users (id, email, email_confirmed_at) values ('${X}','x7c@x.test', now()), ('${Y}','y7c@x.test', now())`);
+    await as(server, async () => {
+      await db.query(`insert into members (org_id, user_id, display_name, role, wallet, wallet_verified_at) values ($1, $2, 'Leaving', 'admin', $3, now())`, [ORG_A, X, W1]);
+      await db.query(`insert into members (org_id, user_id, display_name, role) values ($1, $2, 'Arriving', 'lector')`, [ORG_A, Y]);
+      await db.query(`insert into user_wallets (user_id, wallet, control_key) values ($1, $2, $3)`, [Y, W2, W3]);
+    });
+  });
+  it("does nothing with an empty list, and nobody but the server can call it", async () => {
+    expect((await run([])).rows[0].n).toBe(0);
+    expect((await run(null)).rows[0].n).toBe(0);
+    expect(await role(X)).toBe("admin");
+    await as(as_(U.alice), () => expectDenied(db.query(`select sync_team_roles('${ORG_A}', array['${W1}'])`)));
+  });
+  it("demotes the admin whose wallet left the shared account and promotes the verified wallet that joined it", async () => {
+    await run([W2, W3]);
+    expect(await role(X)).toBe("lector");
+    expect(await role(Y)).toBe("admin");
+    const ev = await db.query<{ type: string }>(`select type from events where org_id = $1 and type in ('admin.removed') `, [ORG_A]);
+    expect(ev.rows.length).toBeGreaterThan(0);
   });
 });

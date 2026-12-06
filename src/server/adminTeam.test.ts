@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_TEAM, paymentReadiness } from "@/domain/readiness";
 import { FakeOnchainAdapter } from "@/chain/testing/fakeOnchain";
 import { FakeWallet } from "@/chain/testing/common";
-import { TeamError, checkInvite, checkSeat, inviteStage, planAddMember, planFinishThreshold, type InviteRow } from "./adminTeam";
+import { TeamError, checkInvite, checkReplaceInvite, checkSeat, inviteStage, planAddMember, planFinishThreshold, planReplace, type InviteRow } from "./adminTeam";
 
 const inv = (over: Partial<InviteRow> = {}): InviteRow => ({ id: "i1", email: "b@x.co", wallet: null, wallet_linked_at: null, added_on_chain_at: null, ...over });
 const code = (fn: () => unknown) => { try { fn(); return "ok"; } catch (e) { return e instanceof TeamError ? e.code : "other"; } };
@@ -96,5 +96,32 @@ describe("finishing a stuck setup", () => {
   });
   it("planAddMember tells a stuck team that no member is needed", () => {
     expect(code(() => planAddMember({ declared: DEFAULT_TEAM, chain: { members: ["A", "B", "C"], threshold: 1 }, invite: inv({ wallet: "W" }) }))).toBe("team_full");
+  });
+});
+
+describe("team rotation (contract v2)", () => {
+  const W = (c: string) => "G" + c.repeat(55);
+  const chain = { members: [W("A"), W("B"), W("C")], threshold: 2 };
+  const inv = (over: Partial<InviteRow> = {}): InviteRow => ({ id: "i1", email: "n@x.test", wallet: W("N"), wallet_linked_at: null, added_on_chain_at: null, replaces_wallet: W("C"), ...over });
+  it("an invitation to replace an admin needs no free seat and no bootstrap, but a v2 treasury and a real admin", () => {
+    expect(() => checkReplaceInvite({ version: 2, chain, invites: [], replaces: W("C") })).not.toThrow();
+    expect(() => checkReplaceInvite({ version: 1, chain, invites: [], replaces: W("C") })).toThrow(/cannot change its admins/);
+    expect(() => checkReplaceInvite({ version: 2, chain, invites: [], replaces: W("Z") })).toThrow(/not an admin/);
+  });
+  it("one open invitation per replaced admin", () => {
+    expect(() => checkReplaceInvite({ version: 2, chain, invites: [inv({ wallet: null })], replaces: W("C") })).toThrow(/already an invitation/);
+    expect(() => checkReplaceInvite({ version: 2, chain, invites: [inv({ wallet: null })], replaces: W("B") })).not.toThrow();
+  });
+  it("the plan says who leaves and who arrives, and refuses anything else", () => {
+    expect(planReplace({ version: 2, chain, invite: inv() })).toEqual({ replace: { old: W("C"), next: W("N") } });
+    expect(() => planReplace({ version: 1, chain, invite: inv() })).toThrow(TeamError);
+    expect(() => planReplace({ version: 2, chain, invite: inv({ wallet: null }) })).toThrow(/not created their wallet/);
+    expect(() => planReplace({ version: 2, chain, invite: inv({ wallet: W("B") }) })).toThrow(/already on the shared account/);
+    expect(() => planReplace({ version: 2, chain, invite: inv({ replaces_wallet: W("Z") }) })).toThrow(/no longer on the shared account/);
+    expect(() => planReplace({ version: 2, chain, invite: inv({ replaces_wallet: null }) })).toThrow(/not for a replacement/);
+  });
+  it("the stage follows the chain: ready to propose until the swap is executed, then on the account", () => {
+    expect(inviteStage(inv(), chain)).toBe("ready_to_add");
+    expect(inviteStage(inv(), { members: [W("A"), W("B"), W("N")], threshold: 2 })).toBe("on_chain");
   });
 });

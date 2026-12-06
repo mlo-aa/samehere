@@ -48,6 +48,7 @@ Communities, associations, startups and DAOs handle shared money with tools that
 - **Incomes and funds**: the server detects deposits to the vault, an administrator assigns them to a fund, and the app shows Assigned, Paid, Reserved and Free. A proposal that would exceed what is free is blocked.
 - **Invitations**: an administrator invites an email as requester or reader. The invitation is claimed only when that person opens a link sent to their email (signing up is not enough). No automatic emails and no custom tokens.
 - **Requests with an AI-read receipt**: upload a JPG, PNG or PDF (up to 5 MB); an Anthropic model **suggests** provider, amount, currency, date and category, and the person confirms or corrects. If the amount read differs from the amount requested, there is an alert. If the AI fails, the manual form works the same.
+- **Changing the team (contract v2)**: *Invitations → Change the team*. Any admin can invite the replacement of an admin who lost their device or left (the same link + code); the replacement opens their wallet, an admin signs the proposal and the other admins approve it like a payment; applying it swaps the seat on-chain and the app turns the old admin into a reader and the newcomer into an admin. Treasuries made with the first contract (v1) cannot do this and say so. Admins must also add a **passkey** (when `NEXT_PUBLIC_CAVOS_PASSKEY=1`) before their invitation completes. **Emergency recovery** (owner only, 7-day wait, any admin can cancel) exists for when too many admins lost their keys: it is a deliberate back door, read the risk in [`contracts/README.md`](contracts/README.md). Note: closing an incognito window deletes the device key of that wallet; without a passkey, a new session cannot sign.
 - **Payments in USDC**: proposal, approvals and execution signed with each administrator's Cavos wallet, and on-chain verification before marking "Paid". With an incomplete team the server records no proposals and moves nothing to "approved" or "paid". Asset: Circle's testnet USDC (`USDC-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`, 7 decimals, trustline required, faucet <https://faucet.circle.com/>); deposits to the treasury (a `C...` contract) go through the asset's SAC, **not** a classic Payment.
 - **Fund report**, internal, and a **public read-only page** (`/r/<fund>`), with totals, categories, links to the transactions and receipt fingerprints. It never shows files, names, concepts or personal wallets.
 - **Landing** and **UI** that are responsive and accessible, honoring `prefers-reduced-motion`.
@@ -130,7 +131,7 @@ To see everything without preparing wallets, run the **guided demo** (below): a 
 
 ## Install and run locally
 
-Requirements: Node 22+, pnpm 10, a Supabase project (migrations `0001`–`0011` applied) and a Cavos app (testnet) with its app id and salt.
+Requirements: Node 22+, pnpm 10, a Supabase project (migrations `0001`–`0015` applied) and a Cavos app (testnet) with its app id and salt.
 
 ```bash
 pnpm install
@@ -180,6 +181,9 @@ In the Supabase SQL Editor, in this order (each one after the previous):
 6. `supabase/migrations/0006_passkeys.sql`: `user_passkeys` (the owner reads and deletes their own; only the server writes) and one-time `webauthn_challenges` with an atomic `consume_webauthn_challenge`. Idempotent; needed for passkeys.
 7. `supabase/migrations/0007_passkey_sessions_rate_limits.sql`: `passkey_sessions` (which Supabase sessions were created by a passkey, so they never claim email invitations; server-only) and `rate_limits` with an atomic `take_rate_limit` (the passkey limit, 30 per minute, shared by every instance). Idempotent; needed for passkeys.
 8. `supabase/migrations/0008_org_profile.sql`: `organizations.description` (up to 280) and `logo_path` (exactly `<org id>/logo-<12 hex>.png`, which also rules out `..` and other folders), and the public-read `org-logos` bucket (PNG, 1 MB; only that organization's admins add or delete, through `is_admin`). Idempotent. Not applied automatically: until you apply it, the profile fields are simply empty and saving a profile fails with a short message.
+
+9. `supabase/migrations/0014_pending_admin_invite_active.sql`: the "you were invited to be an admin" notice goes away once the account is an admin of that organization.
+10. `supabase/migrations/0015_team_rotation.sql`: `admin_invites.replaces_wallet` and the server-only `sync_team_roles()` (roles follow the chain after a replacement or a recovery). Needed for *Change the team*.
 
 `supabase/dev-reset.sql` deletes everything samehere owns so you can reapply from scratch (**destructive, development only**).
 

@@ -5,7 +5,7 @@ import type { ChainReader } from "@/chain/port";
 import { ChainUnavailableError } from "./auth";
 import type { ChainTeamState, InviteRow } from "./adminTeam";
 
-export const INVITE_COLUMNS = "id, email, wallet, wallet_linked_at, added_on_chain_at, accepted_at, expires_at";
+export const INVITE_COLUMNS = "id, email, wallet, wallet_linked_at, added_on_chain_at, accepted_at, expires_at, replaces_wallet";
 
 export async function readChainTeam(reader: ChainReader, multisigRef: string): Promise<ChainTeamState> {
   try {
@@ -27,4 +27,9 @@ export async function walletForEmail(admin: SupabaseClient, email: string): Prom
   const { data, error } = await admin.rpc("wallet_for_email", { _email: email });
   if (error) throw new Error("Could not read the wallet of that person");
   return typeof data === "string" && data ? data : null;
+}
+
+/** The contract version of a treasury: 1 (first contract) when the reader cannot tell. Never throws. */
+export async function treasuryVersion(reader: ChainReader, multisigRef: string): Promise<number> {
+  try { return reader.getTeamControl ? (await reader.getTeamControl(multisigRef)).version : 1; } catch { return 1; }
 }

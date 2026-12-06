@@ -3,12 +3,13 @@ import { z } from "zod";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { declaredTeamOf, getAdminContext } from "@/server/context";
 import { errorResponse, readerFor } from "@/server/http";
-import { checkSeat, inviteStage } from "@/server/adminTeam";
-import { loadInvites, readChainTeam } from "@/server/adminTeamIo";
+import { checkReplaceInvite, checkSeat, inviteStage } from "@/server/adminTeam";
+import { loadInvites, readChainTeam, treasuryVersion } from "@/server/adminTeamIo";
 import { appInviteLink, inviteExpiry, mintAppInvite, prettyCode } from "@/domain/appInvite";
 import { appBaseUrl } from "@/lib/appUrl";
 
 const Revoke = z.object({ inviteId: z.uuid() });
+const Create = z.object({ replaces: z.string().regex(/^G[A-Z2-7]{55}$/).optional() });
 
 // An admin creates an invitation for a future admin: a link + an 8-character code (no email, same as member invitations). This grants NOTHING by
 // itself: the person is an admin only once their wallet is a member of the shared account on the chain. Allowed only while the team is being built
@@ -19,11 +20,17 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orgs/[id]/a
     const admin = createSupabaseAdmin();
     if (!admin) return NextResponse.json({ error: "Server is not configured" }, { status: 503 });
     const c = await getAdminContext(id);
-    const chain = await readChainTeam(readerFor(c.org.chain), c.org.multisig_ref);
-    checkSeat({ declared: declaredTeamOf(c.org), chain, invites: await loadInvites(admin, id) });
+    const reader = readerFor(c.org.chain);
+    const chain = await readChainTeam(reader, c.org.multisig_ref);
+    const parsed = Create.safeParse(await request.json().catch(() => ({})));
+    if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
+    const replaces = parsed.data.replaces;
+    const invites = await loadInvites(admin, id);
+    if (replaces) checkReplaceInvite({ version: await treasuryVersion(reader, c.org.multisig_ref), chain, invites, replaces }); // a swap: no free seat needed
+    else checkSeat({ declared: declaredTeamOf(c.org), chain, invites });
     const minted = mintAppInvite();
     const expiresAt = inviteExpiry();
-    const { error } = await admin.from("admin_invites").insert({ org_id: id, invited_by: c.user.id, code_hash: minted.codeHash, token_hash: minted.tokenHash, expires_at: expiresAt });
+    const { error } = await admin.from("admin_invites").insert({ org_id: id, invited_by: c.user.id, code_hash: minted.codeHash, token_hash: minted.tokenHash, expires_at: expiresAt, ...(replaces ? { replaces_wallet: replaces } : {}) });
     if (error) return NextResponse.json({ error: "Could not save the invitation" }, { status: 500 });
     const link = appInviteLink(appBaseUrl(process.env, new URL(request.url).origin), minted.token);
     return NextResponse.json({ ok: true, link, code: prettyCode(minted.code), org: c.org.name, expiresAt }, { status: 201 });

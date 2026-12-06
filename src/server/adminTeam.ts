@@ -3,13 +3,13 @@
 import { nextTeamStep, type DeclaredTeam } from "@/domain/readiness";
 
 export class TeamError extends Error {
-  constructor(message: string, readonly status: number, readonly code: "not_bootstrap" | "team_full" | "duplicate" | "no_wallet" | "already_member" | "invalid_email") {
+  constructor(message: string, readonly status: number, readonly code: "not_bootstrap" | "team_full" | "duplicate" | "no_wallet" | "already_member" | "invalid_email" | "not_v2" | "not_admin" | "pending_replace") {
     super(message);
     this.name = "TeamError";
   }
 }
 
-export interface InviteRow { id: string; /** null until someone accepts an app-generated invitation (migration 0013) */ email: string | null; wallet: string | null; wallet_linked_at: string | null; added_on_chain_at: string | null; accepted_at?: string | null; expires_at?: string }
+export interface InviteRow { id: string; /** null until someone accepts an app-generated invitation (migration 0013) */ email: string | null; wallet: string | null; wallet_linked_at: string | null; /** the admin this person takes over from (contract v2 rotation); null for a normal invitation */ replaces_wallet?: string | null; added_on_chain_at: string | null; accepted_at?: string | null; expires_at?: string }
 export interface ChainTeamState { members: string[]; threshold: number }
 
 export type InviteStage = "needs_wallet" | "ready_to_add" | "on_chain" | "active";
@@ -57,4 +57,22 @@ export function planFinishThreshold(i: { declared: DeclaredTeam; chain: ChainTea
   if (!step.finishThreshold || step.newThreshold === null) throw new TeamError("Nothing to finish: the team is not full, or the approvals are already right.", 409, "team_full");
   if (i.chain.threshold !== 1) throw new TeamError("The shared account already asks for more than one approval, so changing the team needs the team's approvals.", 409, "not_bootstrap");
   return { newThreshold: step.newThreshold };
+}
+
+/** May an invitation be made for the person who will take over the seat of `replaces`? Needs a v2 treasury; the seat is not free, it is swapped. */
+export function checkReplaceInvite(i: { version: number; chain: ChainTeamState; invites: InviteRow[]; replaces: string }): void {
+  if (i.version < 2) throw new TeamError("This shared account was created with the first contract version and cannot change its admins. Create a new one.", 409, "not_v2");
+  if (!i.chain.members.includes(i.replaces)) throw new TeamError("That wallet is not an admin of the shared account.", 409, "not_admin");
+  if (i.invites.some((x) => x.replaces_wallet === i.replaces && !i.chain.members.includes(x.wallet ?? ""))) throw new TeamError("There is already an invitation for the replacement of that admin.", 409, "pending_replace");
+}
+
+/** What the admin's wallet must sign to open the replacement proposal of an invited person. The proposal still needs the team's approvals. */
+export function planReplace(i: { version: number; chain: ChainTeamState; invite: InviteRow }): { replace: { old: string; next: string } } {
+  if (i.version < 2) throw new TeamError("This shared account cannot change its admins.", 409, "not_v2");
+  const old = i.invite.replaces_wallet;
+  if (!old) throw new TeamError("This invitation is not for a replacement.", 409, "not_admin");
+  if (!i.invite.wallet) throw new TeamError("This person has not created their wallet yet.", 409, "no_wallet");
+  if (!i.chain.members.includes(old)) throw new TeamError("That admin is no longer on the shared account.", 409, "not_admin");
+  if (i.chain.members.includes(i.invite.wallet)) throw new TeamError("This wallet is already on the shared account.", 409, "already_member");
+  return { replace: { old, next: i.invite.wallet } };
 }

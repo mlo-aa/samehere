@@ -23,11 +23,12 @@ export async function POST(_req: Request, ctx: RouteContext<"/api/orgs/[id]/admi
       if (wallet) await admin.from("admin_invites").update({ wallet, wallet_linked_at: new Date().toISOString() }).eq("id", inv.id).is("wallet", null);
     }
     invites = await loadInvites(admin, id);
+    await admin.rpc("sync_team_roles", { _org: id, _wallets: chain.members }); // roles follow the chain: a replaced admin becomes a reader, the newcomer an admin
     const declared = declaredTeamOf(c.org);
     return NextResponse.json({
       readiness: paymentReadiness(declared, { threshold: chain.threshold, members: chain.members.length }),
       chain: { members: chain.members.length, threshold: chain.threshold }, declared,
-      invites: invites.map((x) => ({ id: x.id, email: x.email, accepted: !!x.accepted_at || !!x.email, stage: inviteStage(x, chain) })),
+      invites: invites.map((x) => ({ id: x.id, email: x.email, accepted: !!x.accepted_at || !!x.email, stage: inviteStage(x, chain), replaces: x.replaces_wallet ?? null })),
     });
   } catch (e) {
     return errorResponse(e);

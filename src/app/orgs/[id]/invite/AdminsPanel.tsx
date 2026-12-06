@@ -11,13 +11,14 @@ import { paymentReadiness } from "@/domain/readiness";
 import { readinessText } from "@/lib/readinessText";
 import { useT } from "@/i18n/client";
 import InviteLinkCard, { type InviteLinkInfo } from "@/components/InviteLinkCard";
+import { TEAM_REFRESH } from "./teamEvents";
 
 type Stage = "needs_wallet" | "ready_to_add" | "on_chain" | "active";
 interface TeamState {
   readiness: { ready: boolean; message?: string };
   chain: { members: number; threshold: number };
   declared: { threshold: number; members: number };
-  invites: { id: string; email: string | null; accepted: boolean; stage: Stage }[];
+  invites: { id: string; email: string | null; accepted: boolean; stage: Stage; replaces?: string | null }[];
 }
 const CONFIG = CHAIN_CONFIG;
 const STAGE_TEXT: Record<Stage, string> = {
@@ -48,6 +49,11 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
     const timer = setTimeout(() => { sync().catch((e) => setError((e as Error).message)); }, 0); // first read, outside the effect body
     return () => clearTimeout(timer);
   }, [sync]);
+  useEffect(() => { // another panel changed the team (a replacement was invited or applied)
+    const again = () => { sync().catch(() => undefined); };
+    window.addEventListener(TEAM_REFRESH, again);
+    return () => window.removeEventListener(TEAM_REFRESH, again);
+  }, [sync]);
   // People finish their side on their own time: look again every ~15 s while there are open invitations.
   useEffect(() => {
     if (!state?.invites.some((i) => i.stage !== "active")) return;
@@ -61,7 +67,7 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
   }
   const post = async (url: string, method: string, body: unknown) => {
     const res = await fetch(url, { method, headers: { "content-type": "application/json" }, body: JSON.stringify(body) });
-    const json = (await res.json().catch(() => ({}))) as { error?: string; plan?: { member?: string; newThreshold?: number }; link?: string; code?: string; org?: string; expiresAt?: string };
+    const json = (await res.json().catch(() => ({}))) as { error?: string; plan?: { member?: string; newThreshold?: number; replace?: { old: string; next: string } }; link?: string; code?: string; org?: string; expiresAt?: string };
     if (!res.ok) throw new Error(t(json.error ?? "Something went wrong."));
     return json;
   };
@@ -79,6 +85,11 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
     if (!wallet) throw new Error(t("Your wallet is not ready yet."));
     const { plan } = await post(`/api/orgs/${orgId}/admins/prepare`, "POST", { inviteId }); // the server says exactly what to sign
     if (!plan) throw new Error(t("The server did not return a plan."));
+    if (plan.replace) { // swapping an admin of a full team: it is a proposal the other admins approve (see "Change the team")
+      if (!signer.proposeReplace) throw new Error(t("This chain cannot do that."));
+      await signer.proposeReplace(treasury, plan.replace, wallet);
+      return;
+    }
     await signer.addMember(treasury, { ...plan, declared: state!.declared }, wallet);
   }, t("Added to the shared account"));
   const finish = () => act("finish", async () => {
@@ -110,9 +121,9 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
         <ul className="flex flex-col gap-2">
           {state.invites.map((i) => (
             <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone bg-white px-3 py-2 text-sm">
-              <span className="min-w-0"><span className="block break-all font-medium">{i.email ?? t("Anyone with the link")}</span><span className="hint">{t(i.accepted ? STAGE_TEXT[i.stage] : "Waiting for them to open the link")}</span></span>
+              <span className="min-w-0"><span className="block break-all font-medium">{i.email ?? t("Anyone with the link")}</span><span className="hint">{t(i.accepted ? (i.replaces && i.stage === "ready_to_add" ? "Wallet ready. Propose the replacement" : STAGE_TEXT[i.stage]) : "Waiting for them to open the link")}</span></span>
               <span className="flex gap-2">
-                {i.stage === "ready_to_add" && <button onClick={() => add(i.id)} disabled={!!busy || !wallet} className="btn btn-primary btn-sm" aria-busy={busy === `add:${i.id}`}>{busy === `add:${i.id}` ? t("Working...") : t("Add to the shared account")}</button>}
+                {i.stage === "ready_to_add" && <button onClick={() => add(i.id)} disabled={!!busy || !wallet} className="btn btn-primary btn-sm" aria-busy={busy === `add:${i.id}`}>{busy === `add:${i.id}` ? t("Working...") : i.replaces ? t("Propose the replacement") : t("Add to the shared account")}</button>}
                 {!i.accepted && i.stage === "needs_wallet" && <button onClick={() => renew(i.id)} disabled={!!busy} className="btn btn-outline btn-sm" aria-busy={busy === `link:${i.id}`}>{busy === `link:${i.id}` ? t("Working...") : t("New link")}</button>}
                 {(i.stage === "needs_wallet" || i.stage === "ready_to_add") && <button onClick={() => revoke(i.id)} disabled={!!busy} className="btn btn-outline btn-sm">{t("Remove")}</button>}
               </span>
