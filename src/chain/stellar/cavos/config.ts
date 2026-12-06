@@ -12,8 +12,10 @@ export const cavosEnvironment = (): "development" | "production" => (process.env
  * social credential, so the kit's recovery client could never get one and the wallet would ask to "sign in again with Google, Apple or an
  * email code". New devices are approved with a passkey (`deviceApproval: "passkey"`), not the enclave (which needs social recovery).
  */
-export const cavosConfig = () => ({
+const CONFIG = Object.freeze({
   appId: CAVOS_APP_ID, chains: ["stellar"] as ("stellar")[], network: "testnet" as const, appSalt: CAVOS_APP_SALT,
   environment: cavosEnvironment(), deviceApproval: "passkey" as const,
 });
+/** ALWAYS the same object: connect and every later call (enroll a passkey, ...) must see exactly the same appId, appSalt and environment. */
+export const cavosConfig = () => CONFIG;
 export const CAVOS_MODAL = { appName: "samehere" } as const;

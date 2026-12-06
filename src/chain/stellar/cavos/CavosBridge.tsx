@@ -6,7 +6,7 @@
 // <CavosProvider> gets the person from samehere's own session ("Your own sign-in" in the Cavos dashboard, Supabase as the provider): `identity`
 // is the Supabase user (userId = the token's `sub`) and `identityToken` returns the CURRENT Supabase access token, which Cavos verifies against
 // Supabase's JWKS. Cavos skips its own login (no second sign-in, the modal never opens). The identity is not persisted. The wallet address comes from the user id + NEXT_PUBLIC_CAVOS_APP_SALT, so it is the same on every device and every return.
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useRef, useState } from "react";
 import { CavosProvider, useCavos } from "@cavos/kit/react";
 import type { WalletPort } from "../../port";
 import { CAVOS_MODAL, cavosConfig } from "./config";
@@ -29,6 +29,15 @@ function describeError(e: unknown): { code: string; message: string } {
   const o = (e && typeof e === "object" ? e : {}) as { code?: unknown; message?: unknown; name?: unknown };
   return { code: String(o.code ?? o.name ?? "unknown"), message: String(o.message ?? (typeof e === "string" ? e : "")) };
 }
+
+/** What the wallet is keyed by, without secrets: the user id, the environment, and a short fingerprint of the app salt. Logged at connect and at enroll so they can be compared. */
+async function keyingFingerprint(userId: string) {
+  const cfg = cavosConfig();
+  const digest = await crypto.subtle.digest("SHA-256", new TextEncoder().encode(cfg.appSalt));
+  const saltFp = Array.from(new Uint8Array(digest).slice(0, 4), (x) => x.toString(16).padStart(2, "0")).join("");
+  return { userId, environment: cfg.environment, appIdSet: !!cfg.appId, appSaltFp: saltFp, deviceApproval: cfg.deviceApproval, chains: cfg.chains.join(",") };
+}
+
 const SHOW_CODE = process.env.NODE_ENV !== "production";
 
 async function json<T>(url: string, init?: RequestInit): Promise<{ ok: boolean; status: number; body: T }> {
@@ -37,7 +46,7 @@ async function json<T>(url: string, init?: RequestInit): Promise<{ ok: boolean; 
 }
 const post = (url: string, body?: unknown) => json<Record<string, string>>(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body ?? {}) });
 
-function Inner({ onState }: { onState: (s: BridgeState) => void }) {
+function Inner({ onState, userId }: { onState: (s: BridgeState) => void; userId: string }) {
   const cavos = useCavos();
   const { wallet, isLoading, authError, logout, walletStatus } = cavos;
   const [attempt, setAttempt] = useState(0);
@@ -48,6 +57,16 @@ function Inner({ onState }: { onState: (s: BridgeState) => void }) {
   const running = useRef<string | null>(null);
   const stellar = wallet && wallet.chain === "stellar" ? wallet : null;
   const address = stellar?.address ?? null;
+  const enroll = cavos.enrollPasskeyDefault;
+  const enrollPasskey = useCallback(async () => {
+    const fp = await keyingFingerprint(userId);
+    console.info("[cavos] adding a passkey with", fp, { address }); // compare with the "[cavos] wallet connected" line
+    try { await enroll(); }
+    catch (e) { const d = describeError(e); console.error("[cavos] adding a passkey failed", { ...fp, address, code: d.code, message: d.message, error: e }); throw e; }
+  }, [enroll, userId, address]);
+  useEffect(() => {
+    if (address) void keyingFingerprint(userId).then((fp) => console.info("[cavos] wallet connected with", fp, { address }));
+  }, [address, userId]);
 
   useEffect(() => {
     if (!stellar || isLoading) return;
@@ -104,12 +123,12 @@ function Inner({ onState }: { onState: (s: BridgeState) => void }) {
       phase: ready ? "ready" : failed ? "failed" : "preparing", address, port, step: ready ? null : step,
       error: error ?? (failed ? walletErrorText(authError) : null),
       retry: () => { setError(null); setErrorCode(null); setStep("connect"); setLinked(null); setAttempt((n) => n + 1); },
-      logout, passkeyReady: walletStatus.hasPasskey, passkeySupported: cavos.passkeySupported, enrollPasskey: cavos.enrollPasskeyDefault, errorCode: SHOW_CODE ? shownCode : null,
+      logout, passkeyReady: walletStatus.hasPasskey, passkeySupported: cavos.passkeySupported, enrollPasskey, errorCode: SHOW_CODE ? shownCode : null,
     });
-  }, [ready, failed, address, step, error, shownCode, authError, onState, logout, stellar, walletStatus.hasPasskey, cavos.passkeySupported, cavos.enrollPasskeyDefault]);
+  }, [ready, failed, address, step, error, shownCode, authError, onState, logout, stellar, walletStatus.hasPasskey, cavos.passkeySupported, enrollPasskey]);
   return null;
 }
 
 export default function CavosBridge({ identity, getToken, onState }: { identity: { userId: string; email?: string }; getToken: () => Promise<string>; onState: (s: BridgeState) => void }) {
-  return <CavosProvider config={cavosConfig()} modal={CAVOS_MODAL} identity={identity} identityToken={getToken}><Inner onState={onState} /></CavosProvider>;
+  return <CavosProvider config={cavosConfig()} modal={CAVOS_MODAL} identity={identity} identityToken={getToken}><Inner onState={onState} userId={identity.userId} /></CavosProvider>;
 }
