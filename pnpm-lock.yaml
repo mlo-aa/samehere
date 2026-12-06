@@ -12,8 +12,8 @@ importers:
         specifier: ^1.14.0
         version: 1.14.0(zod@4.6.7)
       '@cavos/kit':
-        specifier: ^0.5.5
-        version: 0.5.5(bufferutil@4.2.0)(react-dom@19.3.0(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.16)(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.0)(utf-8-validate@6.1.0))(react@19.3.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
+        specifier: ^0.7.0
+        version: 0.7.0(bufferutil@4.2.0)(react-dom@19.3.0(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.16)(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.0)(utf-8-validate@6.1.0))(react@19.3.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)
       '@simplewebauthn/browser':
         specifier: ^14.0.0
         version: 14.0.0
@@ -261,8 +261,8 @@ packages:
     resolution: {integrity: sha512-kzo3lZUbI0gARA4QvhmOTH/aws2SrZ880ECQRIjPPSrdfBM0bZCkj1U7UN2fB0GNeXayqCiLVXa2+1jAhn377Q==}
     engines: {node: '>=6.9.0'}
 
-  '@cavos/kit@0.5.5':
-    resolution: {integrity: sha512-xXwCDfFD+YrLpzwxpmmYClYeOvH2fPUQDp1ujOtxC5O/+XZJWbqapD3nOBlEx5YERRhwUCOg1/l4eByQJ3w+8A==}
+  '@cavos/kit@0.7.0':
+    resolution: {integrity: sha512-KEWoW/Uhg4Mj1KOHRbCSe+m6SJq2hd4iPFe1Y7O37P5lheTYmF1dfGBW1CjXgSt09rVndf4wq7/gETPjJu6vFw==}
     peerDependencies:
       '@starkware-libs/starknet-privacy-sdk': ^0.14.3-rc.5
       expo-linking: '>=7'
@@ -4521,7 +4521,7 @@ snapshots:
       '@babel/helper-string-parser': 7.29.17
       '@babel/helper-validator-identifier': 7.29.17
 
-  '@cavos/kit@0.5.5(bufferutil@4.2.0)(react-dom@19.3.0(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.16)(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.0)(utf-8-validate@6.1.0))(react@19.3.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
+  '@cavos/kit@0.7.0(bufferutil@4.2.0)(react-dom@19.3.0(react@19.3.0))(react-native@0.88.1(@babel/core@7.29.16)(@types/react@19.3.3)(bufferutil@4.2.0)(react@19.3.0)(utf-8-validate@6.1.0))(react@19.3.0)(typescript@5.9.3)(utf-8-validate@6.1.0)(zod@4.6.7)':
     dependencies:
       '@expo/config-plugins': 57.0.13(typescript@5.9.3)
       '@freedomofpress/sigstore-browser': 0.1.15
@@ -4710,7 +4710,7 @@ snapshots:
 
   '@expo/json-file@11.0.1':
     dependencies:
-      '@babel/code-frame': 7.29.7
+      '@babel/code-frame': 7.29.17
       json5: 2.2.3
 
   '@expo/plist@0.8.2':
@@ -4720,7 +4720,7 @@ snapshots:
 
   '@expo/require-utils@57.0.7(typescript@5.9.3)':
     dependencies:
-      '@babel/code-frame': 7.29.7
+      '@babel/code-frame': 7.29.17
       '@babel/core': 7.29.16
       '@babel/plugin-transform-modules-commonjs': 7.29.17(@babel/core@7.29.16)
     optionalDependencies:
@@ -8117,7 +8117,7 @@ snapshots:
       '@noble/hashes': 1.8.0
       '@scure/bip32': 1.7.0
       '@scure/bip39': 1.6.0
-      abitype: 1.2.3(typescript@5.9.3)(zod@4.6.7)
+      abitype: 1.3.0(typescript@5.9.3)(zod@4.6.7)
       eventemitter3: 5.0.1
     optionalDependencies:
       typescript: 5.9.3

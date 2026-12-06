@@ -49,6 +49,13 @@ function useIdentity(): Identity | undefined {
   return identity;
 }
 
+/** The current Supabase access token (the client refreshes it by itself); no valid session means no token, so the wallet is never opened. */
+async function currentToken(): Promise<string> {
+  const { data } = await createSupabaseBrowser().auth.getSession();
+  if (!data.session?.access_token) throw new Error("no session");
+  return data.session.access_token;
+}
+
 export function CavosWalletProvider({ children }: { children: ReactNode }) {
   const identity = useIdentity();
   const [live, setLive] = useState<{ userId: string; state: BridgeState } | null>(null);
@@ -58,7 +65,7 @@ export function CavosWalletProvider({ children }: { children: ReactNode }) {
   const value: CavosWalletState = !cavosConfigured ? base("off") : !identity ? base("signed_out") : mine ?? { ...base("preparing"), step: "connect" };
   return (
     <Ctx.Provider value={value}>
-      {cavosConfigured && identity && <Bridge key={identity.userId} identity={identity} onState={report} />}
+      {cavosConfigured && identity && <Bridge key={identity.userId} identity={identity} getToken={currentToken} onState={report} />}
       {children}
     </Ctx.Provider>
   );

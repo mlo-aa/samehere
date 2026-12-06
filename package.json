@@ -16,7 +16,7 @@
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
-    "@cavos/kit": "^0.5.5",
+    "@cavos/kit": "^0.7.0",
     "@simplewebauthn/browser": "^14.0.0",
     "@simplewebauthn/server": "^14.1.0",
     "@solana/spl-token": "^0.4.15",

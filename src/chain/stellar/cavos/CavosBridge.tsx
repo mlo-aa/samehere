@@ -3,9 +3,9 @@
 // The ONLY module that imports the Cavos SDK. It is loaded on demand (see CavosWallet.tsx), and only for a signed-in person, so the landing
 // and the public pages never download it.
 //
-// <CavosProvider> gets the person from samehere's own session through its `identity` prop. That is the simplest option: Cavos skips its own
-// login (no second sign-in, the modal never opens) and opens the wallet of that user id. A Cavos session cannot outlive ours: the identity is
-// not persisted. The wallet address comes from the user id + NEXT_PUBLIC_CAVOS_APP_SALT, so it is the same on every device and every return.
+// <CavosProvider> gets the person from samehere's own session ("Your own sign-in" in the Cavos dashboard, Supabase as the provider): `identity`
+// is the Supabase user (userId = the token's `sub`) and `identityToken` returns the CURRENT Supabase access token, which Cavos verifies against
+// Supabase's JWKS. Cavos skips its own login (no second sign-in, the modal never opens). The identity is not persisted. The wallet address comes from the user id + NEXT_PUBLIC_CAVOS_APP_SALT, so it is the same on every device and every return.
 import { useEffect, useRef, useState } from "react";
 import { CavosProvider, useCavos } from "@cavos/kit/react";
 import type { WalletPort } from "../../port";
@@ -90,6 +90,6 @@ function Inner({ onState }: { onState: (s: BridgeState) => void }) {
   return null;
 }
 
-export default function CavosBridge({ identity, onState }: { identity: { userId: string; email?: string }; onState: (s: BridgeState) => void }) {
-  return <CavosProvider config={cavosConfig()} modal={CAVOS_MODAL} identity={identity}><Inner onState={onState} /></CavosProvider>;
+export default function CavosBridge({ identity, getToken, onState }: { identity: { userId: string; email?: string }; getToken: () => Promise<string>; onState: (s: BridgeState) => void }) {
+  return <CavosProvider config={cavosConfig()} modal={CAVOS_MODAL} identity={identity} identityToken={getToken}><Inner onState={onState} /></CavosProvider>;
 }
