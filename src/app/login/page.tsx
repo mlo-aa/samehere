@@ -1,5 +1,6 @@
 "use client";
 
+import Link from "next/link";
 import Image from "next/image";
 import { Suspense, useState } from "react";
 import { useT } from "@/i18n/client";
@@ -9,6 +10,7 @@ import { markPasskeyOfferPending } from "@/components/PasskeyOffer";
 import { useSearchParams } from "next/navigation";
 import { BRAND } from "@/config/brand";
 import { authLinkError, emailSendError, friendlyAuthError, MIN_PASSWORD, resetRedirect, safeNext, validateCredentials } from "@/lib/authForm";
+import { clientBaseUrl } from "@/lib/appUrl";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 
@@ -43,7 +45,7 @@ function LoginForm() {
     try {
       const auth = createSupabaseBrowser().auth;
       if (mode === "signup") {
-        const { data, error: err } = await auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath())}` } });
+        const { data, error: err } = await auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: `${clientBaseUrl()}/auth/callback?next=${encodeURIComponent(nextPath())}` } });
         if (err) throw err;
         if (!data.session) { setNotice(t("Account created. Check your inbox to confirm your email, then sign in.")); return; }
       } else {
@@ -66,7 +68,7 @@ function LoginForm() {
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError(t("Enter a valid email address.")); return; }
     setBusy(true);
     try {
-      const { error: err } = await createSupabaseBrowser().auth.resetPasswordForEmail(email.trim(), { redirectTo: resetRedirect(window.location.origin) });
+      const { error: err } = await createSupabaseBrowser().auth.resetPasswordForEmail(email.trim(), { redirectTo: resetRedirect(clientBaseUrl()) });
       if (err) { setError(emailSendError(err.message, (err as { code?: string }).code, t)); return; }
       // Same answer whether or not the address has an account: nobody can use this form to find out who is registered.
       setNotice(t("If that email has an account, we sent a link to choose a new password. Check your inbox."));
@@ -87,6 +89,7 @@ function LoginForm() {
           {!configured && <p className="notice notice-warn">{t("Supabase is not configured in this environment.")}</p>}
 
           {mode !== "forgot" && <PasskeyLoginButton primary />}
+          {mode !== "forgot" && <Link href="/invite" className="link self-start text-sm">{t("I have an invitation")}</Link>}
 
           {mode === "forgot" ? (
             <form onSubmit={submitForgot} className="flex flex-col gap-3" noValidate>

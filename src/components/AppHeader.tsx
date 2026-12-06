@@ -2,9 +2,6 @@ import { Suspense } from "react";
 import Link from "next/link";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import ConfirmEmailNotice from "./ConfirmEmailNotice";
-import PendingInviteNotice from "./PendingInviteNotice";
-import { signedInByEmailLink } from "@/domain/invites";
-import { getSessionAmr } from "@/server/invites";
 import { translator } from "@/i18n";
 import { I18nProvider } from "@/i18n/client";
 import { getLocale } from "@/i18n/server";
@@ -80,10 +77,8 @@ async function EmailNotice() {
   const supabase = await createSupabaseServer();
   const user = supabase ? (await supabase.auth.getUser()).data.user : null;
   if (!supabase || !user?.email) return null;
-  // With "Confirm email" off, a confirmed address proves nothing: an invitation is accepted only from a session that came from an email link.
-  const { data: pending } = await supabase.rpc("has_pending_invite");
+  // Member invitations are app-generated links/codes now (see /invite): no "verify your email" notice. Only the admin invitation (a wallet) is announced.
   const locale = await getLocale();
-  if (pending === true && !signedInByEmailLink(await getSessionAmr(supabase))) return <div className="px-6"><I18nProvider locale={locale}><PendingInviteNotice email={user.email} /></I18nProvider></div>;
   // An admin invitation by email (migration 0005, applied). Quiet if the call fails.
   const { data: adminPending } = await supabase.rpc("has_pending_admin_invite");
   if (adminPending === true) {
