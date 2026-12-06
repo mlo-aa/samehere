@@ -21,10 +21,12 @@ export interface CavosWalletState {
   retry: () => void;
   logout: () => void;
   passkeyReady: boolean;
+  /** Cavos' error code. Only outside production (for debugging); never shown to people in production. */
+  errorCode: string | null;
 }
 
 const NOOP = () => undefined;
-const base = (phase: WalletPhase): CavosWalletState => ({ phase, address: null, port: null, step: null, error: null, retry: NOOP, logout: NOOP, passkeyReady: false });
+const base = (phase: WalletPhase): CavosWalletState => ({ phase, address: null, port: null, step: null, error: null, retry: NOOP, logout: NOOP, passkeyReady: false, errorCode: null });
 const Ctx = createContext<CavosWalletState>(base(cavosConfigured ? "signed_out" : "off"));
 export const useCavosWallet = (): CavosWalletState => useContext(Ctx);
 
@@ -49,11 +51,22 @@ function useIdentity(): Identity | undefined {
   return identity;
 }
 
-/** The current Supabase access token (the client refreshes it by itself); no valid session means no token, so the wallet is never opened. */
+/**
+ * The current Supabase access token, for Cavos' `identityToken`. If the session is not there yet (the client is still restoring or refreshing
+ * it) it waits for onAuthStateChange before giving up, so Cavos never gets an empty or expired token. No session = no token = no wallet.
+ */
 async function currentToken(): Promise<string> {
-  const { data } = await createSupabaseBrowser().auth.getSession();
-  if (!data.session?.access_token) throw new Error("no session");
-  return data.session.access_token;
+  const { auth } = createSupabaseBrowser();
+  const first = (await auth.getSession()).data.session?.access_token;
+  if (first) return first;
+  return new Promise<string>((resolve, reject) => {
+    const timer = setTimeout(() => { sub.unsubscribe(); reject(new Error("no session")); }, 8000);
+    const { data } = auth.onAuthStateChange((_e, session) => {
+      if (!session?.access_token) return;
+      clearTimeout(timer); sub.unsubscribe(); resolve(session.access_token);
+    });
+    const sub = data.subscription;
+  });
 }
 
 export function CavosWalletProvider({ children }: { children: ReactNode }) {

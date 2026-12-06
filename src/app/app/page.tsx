@@ -2,6 +2,7 @@ import type { Metadata } from "next";
 import Link from "next/link";
 import { Suspense } from "react";
 import { redirect } from "next/navigation";
+import { connection } from "next/server";
 import { Shape } from "@/components/BrandShapes";
 import EmptyState from "@/components/EmptyState";
 import Tour, { TourButton } from "@/components/Tour";
@@ -20,6 +21,7 @@ export default function AppHome() {
 }
 
 async function Content() {
+  await connection(); // the session is per request: never read it (Date.now()) while prerendering
   const t = await getT();
   const supabase = await createSupabaseServer();
   const user = supabase ? (await supabase.auth.getUser()).data.user : null;

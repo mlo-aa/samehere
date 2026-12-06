@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import { notFound } from "next/navigation";
+import { connection } from "next/server";
 import { PasskeyManager } from "@/components/PasskeyButtons";
 import PageHeader from "@/components/ui/PageHeader";
 import { PageSkeleton } from "@/components/ui/Skeleton";
@@ -11,6 +12,7 @@ export default function SettingsPage() {
 }
 
 async function Content() {
+  await connection(); // the session is per request: never read it (Date.now()) while prerendering
   const t = await getT();
   const locale = await getLocale();
   const supabase = await createSupabaseServer();

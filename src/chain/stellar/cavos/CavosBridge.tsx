@@ -17,7 +17,15 @@ export interface BridgeState {
   retry: () => void; logout: () => void;
   /** Once per person: adds a Cavos passkey so another device can restore the wallet (see "Create your passkey"). */
   passkeyReady: boolean;
+  errorCode: string | null;
 }
+
+/** Cavos' own error code and message, whatever shape the error has. */
+function describeError(e: unknown): { code: string; message: string } {
+  const o = (e && typeof e === "object" ? e : {}) as { code?: unknown; message?: unknown; name?: unknown };
+  return { code: String(o.code ?? o.name ?? "unknown"), message: String(o.message ?? (typeof e === "string" ? e : "")) };
+}
+const SHOW_CODE = process.env.NODE_ENV !== "production";
 
 async function json<T>(url: string, init?: RequestInit): Promise<{ ok: boolean; status: number; body: T }> {
   const res = await fetch(url, init);
@@ -31,6 +39,7 @@ function Inner({ onState }: { onState: (s: BridgeState) => void }) {
   const [attempt, setAttempt] = useState(0);
   const [step, setStep] = useState<PrepStep | null>("connect");
   const [error, setError] = useState<string | null>(null);
+  const [errorCode, setErrorCode] = useState<string | null>(null);
   const [linked, setLinked] = useState<string | null>(null);
   const running = useRef<string | null>(null);
   const stellar = wallet && wallet.chain === "stellar" ? wallet : null;
@@ -63,8 +72,9 @@ function Inner({ onState }: { onState: (s: BridgeState) => void }) {
         }
         if (!cancelled) { setLinked(stellar.address); setStep(null); }
       } catch (e) {
-        console.error("wallet preparation failed", e);
-        if (!cancelled) { setError(walletErrorText(e)); setStep(null); }
+        const d = describeError(e);
+        console.error("[cavos] wallet preparation failed", { code: d.code, message: d.message, error: e });
+        if (!cancelled) { setError(walletErrorText(e)); setErrorCode(d.code); setStep(null); }
       }
     })();
     return () => { cancelled = true; running.current = null; };
@@ -73,6 +83,12 @@ function Inner({ onState }: { onState: (s: BridgeState) => void }) {
   }, [stellar?.address, isLoading, attempt]);
 
   const ready = !!stellar && linked === stellar.address && !error;
+  useEffect(() => {
+    if (!authError) return;
+    const d = describeError(authError);
+    console.error("[cavos] sign-in error", { code: d.code, message: d.message, error: authError });
+  }, [authError]);
+  const shownCode = errorCode ?? (authError ? describeError(authError).code : null);
   const failed = !!error || (!!authError && !stellar && !isLoading);
   useEffect(() => {
     const port: WalletPort | null = ready && stellar ? {
@@ -83,10 +99,10 @@ function Inner({ onState }: { onState: (s: BridgeState) => void }) {
     onState({
       phase: ready ? "ready" : failed ? "failed" : "preparing", address, port, step: ready ? null : step,
       error: error ?? (failed ? walletErrorText(authError) : null),
-      retry: () => { setError(null); setStep("connect"); setLinked(null); setAttempt((n) => n + 1); },
-      logout, passkeyReady: walletStatus.hasPasskey,
+      retry: () => { setError(null); setErrorCode(null); setStep("connect"); setLinked(null); setAttempt((n) => n + 1); },
+      logout, passkeyReady: walletStatus.hasPasskey, errorCode: SHOW_CODE ? shownCode : null,
     });
-  }, [ready, failed, address, step, error, authError, onState, logout, stellar, walletStatus.hasPasskey]);
+  }, [ready, failed, address, step, error, shownCode, authError, onState, logout, stellar, walletStatus.hasPasskey]);
   return null;
 }
 

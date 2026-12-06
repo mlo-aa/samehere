@@ -24,6 +24,13 @@ describe("WalletPreparing", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(retry).toHaveBeenCalledOnce();
   });
+  it("shows Cavos' error code in the banner only when the state carries one (the bridge sets it outside production)", () => {
+    mount({ phase: "failed", error: "We could not prepare your wallet. Try again.", errorCode: "IDENTITY_TOKEN_REJECTED" });
+    expect(screen.getByTestId("cavos-error-code").textContent).toBe("[IDENTITY_TOKEN_REJECTED]");
+    cleanup();
+    mount({ phase: "failed", error: "We could not prepare your wallet. Try again.", errorCode: null });
+    expect(screen.queryByTestId("cavos-error-code")).toBeNull();
+  });
   it("shows nothing when ready or signed out, and stays quiet without settings in compact mode", () => {
     for (const phase of ["ready", "signed_out"]) { const { container } = mount({ phase }); expect(container.textContent).toBe(""); cleanup(); }
     expect(mount({ phase: "off" }, "en", { compact: true }).container.textContent).toBe("");
