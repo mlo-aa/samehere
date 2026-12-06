@@ -58,8 +58,8 @@ function Inner({ onState }: { onState: (s: BridgeState) => void }) {
         if (walletStatus.isUndeployed) { setStep("create"); await stellar.create(); }
         setStep("fund");
         if ((await stellar.balance()) < MIN_BALANCE_STROOPS) {
-          const r = await post("/api/wallet/fund");
-          if (!r.ok) throw new Error("faucet");
+          const r = await post("/api/wallet/fund", { wallet: stellar.address });
+          if (!r.ok) throw Object.assign(new Error(r.body.code === "network_unavailable" ? "network" : "faucet"), { code: r.body.code ?? `fund_${r.status}` });
         }
         setStep("link");
         const mine = await json<{ wallet?: string | null }>("/api/wallet/link");
