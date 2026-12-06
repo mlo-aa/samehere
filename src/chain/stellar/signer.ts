@@ -55,6 +55,33 @@ export class StellarSigner implements ChainSigner {
     return { signature: r.hash };
   }
 
+  async proposeReplace(t: TreasuryRef, input: { old: string; next: string }, wallet: WalletPort): Promise<ProposalRef> {
+    if (!StrKey.isValidEd25519PublicKey(input.next)) throw new Error(`Invalid member address ${input.next}`);
+    const cur = await this.reader.getTreasuryConfig(t.treasuryAddress);
+    if (!cur.members.includes(wallet.address)) throw new Error("Your wallet is not a member of this shared account");
+    if (!cur.members.includes(input.old)) throw new Error("That wallet is not an admin of this shared account");
+    if (cur.members.includes(input.next)) throw new Error("That wallet is already a member");
+    const r = await invoke(this.srv, wallet, callOp(t.treasuryAddress, "propose_replace", [scAddress(wallet.address), scAddress(input.old), scAddress(input.next)]));
+    const id = r.returnValue ? fromScVal(r.returnValue) : null;
+    if (typeof id !== "bigint") throw new Error("The proposal was created but its number could not be read");
+    return { chainRef: id.toString() };
+  }
+
+  async proposeUpgrade(t: TreasuryRef, wasmHash: string, wallet: WalletPort): Promise<ProposalRef> {
+    if (!/^[0-9a-f]{64}$/.test(wasmHash)) throw new Error("The contract code hash must be 64 hex characters");
+    const r = await invoke(this.srv, wallet, callOp(t.treasuryAddress, "propose_upgrade", [scAddress(wallet.address), xdr.ScVal.scvBytes(Buffer.from(wasmHash, "hex"))]));
+    const id = r.returnValue ? fromScVal(r.returnValue) : null;
+    if (typeof id !== "bigint") throw new Error("The proposal was created but its number could not be read");
+    return { chainRef: id.toString() };
+  }
+
+  async startRecovery(t: TreasuryRef, input: { admins: string[]; threshold: number }, wallet: WalletPort): Promise<void> {
+    if (new Set(input.admins).size !== input.admins.length || !input.admins.every((a) => StrKey.isValidEd25519PublicKey(a))) throw new Error("The recovery team must be unique G addresses");
+    await invoke(this.srv, wallet, callOp(t.treasuryAddress, "start_recovery", [scAddress(wallet.address), xdr.ScVal.scvVec(input.admins.map(scAddress)), scU32(input.threshold)]));
+  }
+  async cancelRecovery(t: TreasuryRef, wallet: WalletPort): Promise<void> { await invoke(this.srv, wallet, callOp(t.treasuryAddress, "cancel_recovery", [scAddress(wallet.address)])); }
+  async finishRecovery(t: TreasuryRef, wallet: WalletPort): Promise<void> { await invoke(this.srv, wallet, callOp(t.treasuryAddress, "finish_recovery", [scAddress(wallet.address)])); }
+
   async addMember(t: TreasuryRef, input: { member?: string; newThreshold?: number; declared: { threshold: number; members: number } }, wallet: WalletPort): Promise<{ members: string[]; threshold: number }> {
     const cur = await this.reader.getTreasuryConfig(t.treasuryAddress);
     if (cur.threshold !== 1) throw new Error("The shared account already asks for more than one approval: changing the team needs the team's approvals");

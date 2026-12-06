@@ -1,6 +1,6 @@
 import { Keypair, StrKey, hash, nativeToScVal, rpc, xdr } from "@stellar/stellar-sdk";
 import type {
-  ChainReader, IncomingTransfer, PaymentRequest, ProposalDetails, ProposalRef, ProposalState, ProposalStatus, TreasuryConfig, TreasuryRef, Units, VerifiedPayment,
+  ChainReader, IncomingTransfer, TeamControl, TeamProposal, PaymentRequest, ProposalDetails, ProposalRef, ProposalState, ProposalStatus, TreasuryConfig, TreasuryRef, Units, VerifiedPayment,
 } from "../port";
 import {
   EXPLORER_BASE, TESTNET_PASSPHRASE, fromScVal, isContractId, isStellarAddress, sacAddress, scAddress, scU64, server, view, type StellarConfig,
@@ -16,6 +16,18 @@ const amountOf = (v: unknown): bigint | null => {
   if (v && typeof v === "object" && "amount" in v) return amountOf((v as { amount: unknown }).amount);
   return null;
 };
+
+/** A raw contract v2 proposal as the chain returns it, to the app's shape. Payments (kind 0) are not team proposals: null. */
+export function teamProposalOf(id: bigint | number | string, raw: { kind?: number; to: string; old?: string | null; memo: Uint8Array; approvals: string[]; rejections: string[]; status: number; epoch?: number }, currentEpoch: number): TeamProposal | null {
+  const kind = Number(raw.kind ?? 0);
+  if (kind !== 1 && kind !== 2) return null;
+  return {
+    id: String(id), kind: kind === 1 ? "replace" : "upgrade", status: STATUS[Number(raw.status)] ?? "fallida",
+    approvals: raw.approvals.map(String), rejections: raw.rejections.map(String),
+    ...(kind === 1 ? { old: raw.old ? String(raw.old) : undefined, to: String(raw.to) } : { wasmHash: hex(raw.memo) }),
+    stale: Number(raw.epoch ?? 0) !== currentEpoch,
+  };
+}
 
 /** A decoded contract event: topics and data as plain JS values. */
 export interface DecodedEvent { contractId: string | null; topics: unknown[]; data: unknown }
@@ -64,6 +76,29 @@ export class StellarReader implements ChainReader {
     if (!isContractId(multisigRef)) throw new Error("Not a Stellar contract address");
     const c = (await view(this.srv, multisigRef, "get_config")) as { admins: string[]; threshold: number };
     return { members: c.admins.map(String), threshold: Number(c.threshold), treasuryAddress: multisigRef };
+  }
+
+  /** The rotation and recovery state of a v2 treasury (`version` 1 = the first contract, which cannot rotate admins). Reads the newest proposals only. */
+  async getTeamControl(multisigRef: string): Promise<TeamControl> {
+    if (!isContractId(multisigRef)) throw new Error("Not a Stellar contract address");
+    const cfg = (await view(this.srv, multisigRef, "get_config")) as { admins: string[]; threshold: number; owner?: string; epoch?: number };
+    const members = cfg.admins.map(String), threshold = Number(cfg.threshold);
+    let version = 1;
+    try { version = Number(await view(this.srv, multisigRef, "version")); } catch { /* v1 has no version() */ }
+    if (version < 2) return { version: 1, owner: null, epoch: 0, members, threshold, proposals: [], recovery: null };
+    const epoch = Number(cfg.epoch ?? 0);
+    const count = Number(await view(this.srv, multisigRef, "proposal_count"));
+    const proposals: TeamProposal[] = [];
+    for (let id = count; id >= 1 && id > count - 40; id--) {
+      const raw = (await view(this.srv, multisigRef, "get_proposal", [scU64(BigInt(id))])) as Parameters<typeof teamProposalOf>[1];
+      const tp = teamProposalOf(id, raw, epoch);
+      if (tp) proposals.push(tp);
+    }
+    const rec = (await view(this.srv, multisigRef, "get_recovery")) as { admins: string[]; threshold: number; ready_at: bigint | number } | null | undefined;
+    return {
+      version, owner: cfg.owner ? String(cfg.owner) : null, epoch, members, threshold, proposals,
+      recovery: rec ? { admins: rec.admins.map(String), threshold: Number(rec.threshold), readyAt: Number(rec.ready_at) } : null,
+    };
   }
 
   /** Balance of the treasury contract in the asset's SAC (a contract account has no trustline: it lives in the SAC). */
