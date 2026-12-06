@@ -31,6 +31,13 @@ describe("WalletPreparing", () => {
     mount({ phase: "failed", error: "We could not prepare your wallet. Try again.", errorCode: null });
     expect(screen.queryByTestId("cavos-error-code")).toBeNull();
   });
+  it("shows Cavos' real \"code: message\" on screen when the state carries it (previews only: the bridge leaves it null in production)", () => {
+    mount({ phase: "failed", error: "We could not prepare your wallet. Try again.", errorDetail: "unknown: kit/stellar: this wallet is protected by recovery." });
+    expect(screen.getByTestId("cavos-debug").textContent).toBe("unknown: kit/stellar: this wallet is protected by recovery.");
+    cleanup();
+    mount({ phase: "failed", error: "We could not prepare your wallet. Try again.", errorDetail: null });
+    expect(screen.queryByTestId("cavos-debug")).toBeNull();
+  });
   it("shows nothing when ready or signed out, and stays quiet without settings in compact mode", () => {
     for (const phase of ["ready", "signed_out"]) { const { container } = mount({ phase }); expect(container.textContent).toBe(""); cleanup(); }
     expect(mount({ phase: "off" }, "en", { compact: true }).container.textContent).toBe("");

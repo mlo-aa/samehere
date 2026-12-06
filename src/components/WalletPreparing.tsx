@@ -16,7 +16,7 @@ export default function WalletPreparing({ compact = false }: { compact?: boolean
   if (w.phase === "failed") {
     return (
       <div role="alert" className="notice notice-danger flex flex-wrap items-center justify-between gap-2">
-        <span>{t(w.error ?? "We could not prepare your wallet. Try again.")}{w.errorCode && <code className="ml-2 text-xs opacity-70" data-testid="cavos-error-code">[{w.errorCode}]</code>}</span>
+        <span>{t(w.error ?? "We could not prepare your wallet. Try again.")}{w.errorCode && <code className="ml-2 text-xs opacity-70" data-testid="cavos-error-code">[{w.errorCode}]</code>}{w.errorDetail && <code className="mt-1 block break-all text-xs opacity-80" data-testid="cavos-debug">{w.errorDetail}</code>}</span>
         <button type="button" onClick={w.retry} className="btn btn-outline btn-sm">{t("Retry")}</button>
       </div>
     );

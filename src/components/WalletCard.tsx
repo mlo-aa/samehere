@@ -53,7 +53,7 @@ export default function WalletCard({ address, xlm, explorerUrl }: { address: str
       {status === "preparing" && <p role="status" aria-live="polite" className="hint w-full" data-testid="wallet-preparing">{t(stepText)}</p>}
       {status === "failed" && (
         <p role="alert" className="hint w-full text-[color:var(--color-danger)]" data-testid="wallet-error">
-          {t(w.error ?? "We could not prepare your wallet. Try again.")}{w.errorCode && <code className="ml-2 text-xs opacity-70" data-testid="cavos-error-code">[{w.errorCode}]</code>}{" "}
+          {t(w.error ?? "We could not prepare your wallet. Try again.")}{w.errorCode && <code className="ml-2 text-xs opacity-70" data-testid="cavos-error-code">[{w.errorCode}]</code>}{w.errorDetail && <code className="mt-1 block break-all text-xs opacity-80" data-testid="cavos-debug">{w.errorDetail}</code>}{" "}
           <button type="button" onClick={w.retry} className="link">{t("Retry")}</button>
         </p>
       )}

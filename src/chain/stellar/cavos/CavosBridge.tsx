@@ -9,7 +9,7 @@
 import { useCallback, useEffect, useRef, useState } from "react";
 import { CavosProvider, useCavos } from "@cavos/kit/react";
 import type { WalletPort } from "../../port";
-import { CAVOS_MODAL, cavosConfig } from "./config";
+import { CAVOS_MODAL, cavosConfig, cavosDebugEnabled } from "./config";
 import { MIN_BALANCE_STROOPS, bytesToBase64, walletErrorText, type PrepStep, type WalletPhase } from "./prepare";
 
 export interface BridgeState {
@@ -22,6 +22,8 @@ export interface BridgeState {
   /** Adds the wallet's passkey (Cavos `enrollPasskeyDefault`). Rejects with Cavos' own error. */
   enrollPasskey: () => Promise<void>;
   errorCode: string | null;
+  /** "code: message" exactly as Cavos reported it. Only in non-production builds and on previews (cavosDebugEnabled); null otherwise. */
+  errorDetail: string | null;
 }
 
 /** Cavos' own error code and message, whatever shape the error has. */
@@ -60,7 +62,7 @@ function useCavosReviewMarker() {
   }, []);
 }
 
-const SHOW_CODE = process.env.NODE_ENV !== "production";
+const SHOW_CODE = cavosDebugEnabled();
 
 async function json<T>(url: string, init?: RequestInit): Promise<{ ok: boolean; status: number; body: T }> {
   const res = await fetch(url, init);
@@ -75,6 +77,7 @@ function Inner({ onState, userId, onLinked }: { onState: (s: BridgeState) => voi
   const [step, setStep] = useState<PrepStep | null>("connect");
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
+  const [errorMessage, setErrorMessage] = useState<string | null>(null);
   const [linked, setLinked] = useState<string | null>(null);
   const running = useRef<string | null>(null);
   const onLinkedRef = useRef(onLinked);
@@ -123,7 +126,7 @@ function Inner({ onState, userId, onLinked }: { onState: (s: BridgeState) => voi
       } catch (e) {
         const d = describeError(e);
         console.error("[cavos] wallet preparation failed", { code: d.code, message: d.message, error: e });
-        if (!cancelled) { setError(walletErrorText(e)); setErrorCode(d.code); setStep(null); }
+        if (!cancelled) { setError(walletErrorText(e)); setErrorCode(d.code); setErrorMessage(d.message); setStep(null); }
       }
     })();
     return () => { cancelled = true; running.current = null; };
@@ -138,6 +141,8 @@ function Inner({ onState, userId, onLinked }: { onState: (s: BridgeState) => voi
     console.error("[cavos] sign-in error", { code: d.code, message: d.message, error: authError });
   }, [authError]);
   const shownCode = errorCode ?? (authError ? describeError(authError).code : null);
+  const authDetail = authError ? describeError(authError) : null;
+  const detail = errorMessage !== null ? `${errorCode ?? "unknown"}: ${errorMessage}` : authDetail ? `${authDetail.code}: ${authDetail.message}` : null;
   const failed = !!error || (!!authError && !stellar && !isLoading);
   useEffect(() => {
     const port: WalletPort | null = ready && stellar ? {
@@ -148,10 +153,10 @@ function Inner({ onState, userId, onLinked }: { onState: (s: BridgeState) => voi
     onState({
       phase: ready ? "ready" : failed ? "failed" : "preparing", address, port, step: ready ? null : step,
       error: error ?? (failed ? walletErrorText(authError) : null),
-      retry: () => { setError(null); setErrorCode(null); setStep("connect"); setLinked(null); setAttempt((n) => n + 1); },
-      logout, passkeyReady: walletStatus.hasPasskey, passkeySupported: cavos.passkeySupported, enrollPasskey, errorCode: SHOW_CODE ? shownCode : null,
+      retry: () => { setError(null); setErrorCode(null); setErrorMessage(null); setStep("connect"); setLinked(null); setAttempt((n) => n + 1); },
+      logout, passkeyReady: walletStatus.hasPasskey, passkeySupported: cavos.passkeySupported, enrollPasskey, errorCode: SHOW_CODE ? shownCode : null, errorDetail: SHOW_CODE ? detail : null,
     });
-  }, [ready, failed, address, step, error, shownCode, authError, onState, logout, stellar, walletStatus.hasPasskey, cavos.passkeySupported, enrollPasskey]);
+  }, [ready, failed, address, step, error, shownCode, detail, authError, onState, logout, stellar, walletStatus.hasPasskey, cavos.passkeySupported, enrollPasskey]);
   return null;
 }
 

@@ -84,6 +84,10 @@ describe("WalletCard", () => {
       fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
       expect(retry).toHaveBeenCalledOnce();
     });
+    it("failed: the debug line with Cavos' real error is inside the card too (phones have no console)", () => {
+      mountNoAddress({ phase: "failed", error: "We could not prepare your wallet. Try again.", errorDetail: "unknown: sign in again" });
+      expect(screen.getByTestId("wallet-card").contains(screen.getByTestId("cavos-debug"))).toBe(true);
+    });
     it("renders nothing without an address when signed out, off or ready", () => {
       for (const phase of ["signed_out", "off", "ready"]) { const { container } = mountNoAddress({ phase }); expect(container.textContent).toBe(""); cleanup(); }
     });

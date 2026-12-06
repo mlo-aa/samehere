@@ -26,10 +26,12 @@ export interface CavosWalletState {
   enrollPasskey: () => Promise<void>;
   /** Cavos' error code. Only outside production (for debugging); never shown to people in production. */
   errorCode: string | null;
+  /** Cavos' "code: message" for the on-screen debug line. Previews and development only. */
+  errorDetail: string | null;
 }
 
 const NOOP = () => undefined;
-const base = (phase: WalletPhase): CavosWalletState => ({ phase, address: null, port: null, step: null, error: null, retry: NOOP, logout: NOOP, passkeyReady: false, passkeySupported: false, enrollPasskey: async () => undefined, errorCode: null });
+const base = (phase: WalletPhase): CavosWalletState => ({ phase, address: null, port: null, step: null, error: null, retry: NOOP, logout: NOOP, passkeyReady: false, passkeySupported: false, enrollPasskey: async () => undefined, errorCode: null, errorDetail: null });
 const Ctx = createContext<CavosWalletState>(base(cavosConfigured ? "signed_out" : "off"));
 export const useCavosWallet = (): CavosWalletState => useContext(Ctx);
 
