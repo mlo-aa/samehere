@@ -24,6 +24,8 @@ export interface BridgeState {
   errorCode: string | null;
   /** "code: message" exactly as Cavos reported it. Only in non-production builds and on previews (cavosDebugEnabled); null otherwise. */
   errorDetail: string | null;
+  /** The first connect failed with a transient vault error (aes/gcm "invalid ghash tag") that a fresh start clears: the provider restarts it once by itself. */
+  retryable: boolean;
 }
 
 /** Cavos' own error code and message, whatever shape the error has. */
@@ -140,13 +142,18 @@ function Inner({ onState, userId, onLinked }: { onState: (s: BridgeState) => voi
     const d = describeError(authError);
     console.error("[cavos] sign-in error", { code: d.code, message: d.message, error: authError });
   }, [authError]);
-  const shownCode = errorCode ?? (authError ? describeError(authError).code : null);
-  const authDetail = authError ? describeError(authError) : null;
+  // The kit retries its own connect in the background, which flips `authError` off and `isLoading` on again: without remembering the failure the
+  // screen went back to "getting ready" forever. Keep the first one until a wallet appears or the person retries.
+  const [authFail, setAuthFail] = useState<{ code: string; message: string } | null>(null);
+  if (authError && !authFail && !stellar) setAuthFail(describeError(authError)); // set during render, guarded: React re-renders at once
+  const authDetail = authFail && !stellar ? authFail : null;
+  const shownCode = errorCode ?? authDetail?.code ?? null;
   const detail = errorMessage !== null ? `${errorCode ?? "unknown"}: ${errorMessage}` : authDetail ? `${authDetail.code}: ${authDetail.message}` : null;
-  const failed = !!error || (!!authError && !stellar && !isLoading);
+  const failed = !!error || !!authDetail;
+  const retryable = !stellar && !!authDetail && /ghash/i.test(authDetail.message);
   useEffect(() => {
     if (failed) console.error("[cavos] wallet failed", { code: errorCode ?? authDetail?.code ?? "unknown", message: errorMessage ?? authDetail?.message ?? "", step, authError });
-  }, [failed, errorCode, errorMessage, authDetail?.code, authDetail?.message, step, authError]);
+  }, [failed, errorCode, errorMessage, authDetail, step, authError]);
   useEffect(() => {
     const port: WalletPort | null = ready && stellar ? {
       address: stellar.address,
@@ -155,11 +162,11 @@ function Inner({ onState, userId, onLinked }: { onState: (s: BridgeState) => voi
     } : null;
     onState({
       phase: ready ? "ready" : failed ? "failed" : "preparing", address, port, step: ready ? null : step,
-      error: error ?? (failed ? walletErrorText(authError) : null),
-      retry: () => { setError(null); setErrorCode(null); setErrorMessage(null); setStep("connect"); setLinked(null); setAttempt((n) => n + 1); },
-      logout, passkeyReady: walletStatus.hasPasskey, passkeySupported: cavos.passkeySupported, enrollPasskey, errorCode: SHOW_CODE ? shownCode : null, errorDetail: SHOW_CODE ? detail : null,
+      error: error ?? (authDetail ? walletErrorText(authDetail.message) : null),
+      retry: () => { setError(null); setErrorCode(null); setErrorMessage(null); setAuthFail(null); setStep("connect"); setLinked(null); setAttempt((n) => n + 1); },
+      logout, passkeyReady: walletStatus.hasPasskey, passkeySupported: cavos.passkeySupported, enrollPasskey, errorCode: SHOW_CODE ? shownCode : null, errorDetail: SHOW_CODE ? detail : null, retryable,
     });
-  }, [ready, failed, address, step, error, shownCode, detail, authError, onState, logout, stellar, walletStatus.hasPasskey, cavos.passkeySupported, enrollPasskey]);
+  }, [ready, failed, retryable, address, step, error, shownCode, detail, authDetail, authError, onState, logout, stellar, walletStatus.hasPasskey, cavos.passkeySupported, enrollPasskey]);
   return null;
 }
 

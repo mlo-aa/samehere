@@ -4,7 +4,7 @@
 // someone is signed in and the app has its Cavos settings. Everything else reads `useCavosWallet()`.
 import dynamic from "next/dynamic";
 import { useRouter } from "next/navigation";
-import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
+import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import type { WalletPort } from "../../port";
 import { cavosConfigured } from "./config";
@@ -28,10 +28,11 @@ export interface CavosWalletState {
   errorCode: string | null;
   /** Cavos' "code: message" for the on-screen debug line. Previews and development only. */
   errorDetail: string | null;
+  retryable: boolean;
 }
 
 const NOOP = () => undefined;
-const base = (phase: WalletPhase): CavosWalletState => ({ phase, address: null, port: null, step: null, error: null, retry: NOOP, logout: NOOP, passkeyReady: false, passkeySupported: false, enrollPasskey: async () => undefined, errorCode: null, errorDetail: null });
+const base = (phase: WalletPhase): CavosWalletState => ({ phase, address: null, port: null, step: null, error: null, retry: NOOP, logout: NOOP, passkeyReady: false, passkeySupported: false, enrollPasskey: async () => undefined, errorCode: null, errorDetail: null, retryable: false });
 const Ctx = createContext<CavosWalletState>(base(cavosConfigured ? "signed_out" : "off"));
 export const useCavosWallet = (): CavosWalletState => useContext(Ctx);
 
@@ -81,7 +82,13 @@ export function CavosWalletProvider({ children }: { children: ReactNode }) {
   const [live, setLive] = useState<{ userId: string; state: BridgeState } | null>(null);
   const [attempt, setAttempt] = useState(0); // bumping it remounts the Cavos provider: the only way to run a failed first connect again
   const userId = identity?.userId ?? "";
-  const report = useCallback((state: BridgeState) => setLive({ userId, state }), [userId]);
+  const autoRetried = useRef(false);
+  const report = useCallback((state: BridgeState) => {
+    // A transient vault error on the very first connect (aes/gcm "invalid ghash tag") goes away on a fresh start: do that once, by ourselves.
+    if (state.retryable && !state.address && !autoRetried.current) { autoRetried.current = true; setLive(null); setAttempt((n) => n + 1); return; }
+    if (state.phase === "ready") autoRetried.current = false;
+    setLive({ userId, state });
+  }, [userId]);
   const mineRaw = live && live.userId === userId ? live.state : null; // never show the previous person's wallet while the next one opens
   // "Retry" with no wallet yet means the connect itself failed (nothing inside the provider re-runs it): start the provider over.
   const mine = mineRaw && !mineRaw.address ? { ...mineRaw, retry: () => { setLive(null); setAttempt((n) => n + 1); } } : mineRaw;

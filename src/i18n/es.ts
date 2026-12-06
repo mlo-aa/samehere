@@ -1109,4 +1109,6 @@ export const es: Record<string, string> = {
   "This person has not opened their wallet yet. Ask them to open the invitation link and sign in to samehere.": "Esta persona todavía no abrió su wallet. Pedile que abra el link de invitación e inicie sesión en samehere.",
   "An admin invited {email} to join the shared account. Your wallet opens by itself with your samehere account, and they add it to the shared account.": "Un admin invitó a {email} a sumarse a la cuenta compartida. Tu wallet se abre sola con tu cuenta de samehere, y ellos la agregan a la cuenta compartida.",
   "Could not save the invitation": "No pudimos guardar la invitación",
+  "Checked. Nothing new yet.": "Revisado. Todavía no hay novedades.",
+  "Last checked at {time}": "Última revisión: {time}",
 };

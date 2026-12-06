@@ -5,7 +5,8 @@ import { I18nProvider } from "@/i18n/client";
 
 const cavos = vi.hoisted(() => ({ state: {} as Record<string, unknown> }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
-vi.mock("@/components/ui/Toaster", () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn() }) }));
+const toastSuccess = vi.hoisted(() => vi.fn());
+vi.mock("@/components/ui/Toaster", () => ({ useToast: () => ({ success: toastSuccess, error: vi.fn() }) }));
 vi.mock("@/chain/stellar/cavos/CavosWallet", () => ({ useCavosWallet: () => cavos.state }));
 
 const wallet = (over: Record<string, unknown> = {}) => ({ phase: "ready", address: "G" + "A".repeat(55), port: {}, step: null, error: null, retry: vi.fn(), logout: vi.fn(), passkeyReady: false, ...over });
@@ -39,5 +40,21 @@ describe("AdminInviteFlow (Cavos)", () => {
     await mount([]);
     fireEvent.click(await screen.findByRole("button", { name: /Check my invitation/ }));
     expect((globalThis.fetch as unknown as { mock: { calls: unknown[] } }).mock.calls.length).toBeGreaterThan(1);
+  });
+  it("a failed wallet shows the error with Retry and the debug line instead of 'getting ready' for ever", async () => {
+    const retry = vi.fn();
+    cavos.state = wallet({ phase: "failed", address: null, port: null, error: "We could not prepare your wallet. Try again.", errorDetail: "unknown: aes/gcm: invalid ghash tag", retry });
+    await mount([{ orgId: "o1", chain: "stellar", stage: "needs_wallet" }]);
+    expect((await screen.findAllByTestId("cavos-debug"))[0].textContent).toContain("invalid ghash tag");
+    expect(screen.queryByText(/Your wallet is getting ready/)).toBeNull();
+    fireEvent.click(screen.getAllByRole("button", { name: "Retry" })[0]);
+    expect(retry).toHaveBeenCalled();
+  });
+  it("'Check my invitation' answers visibly: a toast and a 'last checked' line", async () => {
+    await mount([{ orgId: "o1", chain: "stellar", stage: "waiting_for_admin" }]);
+    await screen.findByText(/An admin now has to add you/);
+    fireEvent.click(screen.getByRole("button", { name: /Check my invitation/ }));
+    expect(await screen.findAllByTestId("checked-at")).not.toHaveLength(0);
+    expect(toastSuccess).toHaveBeenCalledWith("Checked. Nothing new yet.");
   });
 });

@@ -1,0 +1,49 @@
+// @vitest-environment jsdom
+import { act, cleanup, render, screen } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import type { BridgeState } from "./CavosBridge";
+
+// The dynamic Bridge is replaced by a stub that reports whatever state the test wants; every mount of it is counted.
+const h = vi.hoisted(() => ({ mounts: 0, next: [] as Array<Partial<BridgeState>> }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ refresh: vi.fn() }) }));
+vi.mock("@/lib/supabase/client", () => ({ createSupabaseBrowser: () => ({ auth: {
+  getSession: async () => ({ data: { session: { user: { id: "u1", email: "a@x.test" }, access_token: "t" } } }),
+  onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
+} }) }));
+vi.mock("./config", () => ({ cavosConfigured: true }));
+vi.mock("next/dynamic", async () => {
+  const React = await import("react");
+  return { default: () => function Bridge({ onState }: { onState: (s: BridgeState) => void }) {
+    React.useEffect(() => {
+      h.mounts += 1;
+      const s = h.next.shift() ?? {};
+      onState({ phase: "failed", address: null, port: null, step: null, error: "We could not prepare your wallet. Try again.", retry: () => undefined, logout: () => undefined,
+        passkeyReady: false, passkeySupported: false, enrollPasskey: async () => undefined, errorCode: null, errorDetail: null, retryable: false, ...s } as BridgeState);
+    }, [onState]);
+    return null;
+  } };
+});
+const { CavosWalletProvider, useCavosWallet } = await import("./CavosWallet");
+const Probe = () => { const w = useCavosWallet(); return <p data-testid="phase">{w.phase}</p>; };
+beforeEach(() => { h.mounts = 0; h.next = []; });
+afterEach(cleanup);
+
+describe("CavosWalletProvider", () => {
+  it("restarts the Cavos provider ONCE when the first connect fails with a transient 'invalid ghash tag'", async () => {
+    h.next = [{ retryable: true }, { phase: "ready", address: "G" + "A".repeat(55), error: null }];
+    await act(async () => { render(<CavosWalletProvider><Probe /></CavosWalletProvider>); });
+    expect(h.mounts).toBe(2);
+    expect(screen.getByTestId("phase").textContent).toBe("ready");
+  });
+  it("does not loop: a second retryable failure is shown (with its Retry) instead of restarting again", async () => {
+    h.next = [{ retryable: true }, { retryable: true }, { retryable: true }];
+    await act(async () => { render(<CavosWalletProvider><Probe /></CavosWalletProvider>); });
+    expect(h.mounts).toBe(2);
+    expect(screen.getByTestId("phase").textContent).toBe("failed");
+  });
+  it("any other failure is shown at once, no restart", async () => {
+    await act(async () => { render(<CavosWalletProvider><Probe /></CavosWalletProvider>); });
+    expect(h.mounts).toBe(1);
+    expect(screen.getByTestId("phase").textContent).toBe("failed");
+  });
+});
