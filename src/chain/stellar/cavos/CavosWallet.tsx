@@ -3,6 +3,7 @@
 // The wallet of the signed-in person, for the whole app. It does NOT import the Cavos SDK: CavosBridge does, and it is loaded only when
 // someone is signed in and the app has its Cavos settings. Everything else reads `useCavosWallet()`.
 import dynamic from "next/dynamic";
+import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useState, type ReactNode } from "react";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import type { WalletPort } from "../../port";
@@ -73,6 +74,8 @@ async function currentToken(): Promise<string> {
 
 export function CavosWalletProvider({ children }: { children: ReactNode }) {
   const identity = useIdentity();
+  const router = useRouter();
+  const refresh = useCallback(() => router.refresh(), [router]);
   const [live, setLive] = useState<{ userId: string; state: BridgeState } | null>(null);
   const userId = identity?.userId ?? "";
   const report = useCallback((state: BridgeState) => setLive({ userId, state }), [userId]);
@@ -80,7 +83,7 @@ export function CavosWalletProvider({ children }: { children: ReactNode }) {
   const value: CavosWalletState = !cavosConfigured ? base("off") : !identity ? base("signed_out") : mine ?? { ...base("preparing"), step: "connect" };
   return (
     <Ctx.Provider value={value}>
-      {cavosConfigured && identity && <Bridge key={identity.userId} identity={identity} getToken={currentToken} onState={report} />}
+      {cavosConfigured && identity && <Bridge key={identity.userId} identity={identity} getToken={currentToken} onState={report} onLinked={refresh} />}
       {children}
     </Ctx.Provider>
   );

@@ -38,6 +38,28 @@ async function keyingFingerprint(userId: string) {
   return { userId, environment: cfg.environment, appIdSet: !!cfg.appId, appSaltFp: saltFp, deviceApproval: cfg.deviceApproval, chains: cfg.chains.join(",") };
 }
 
+/**
+ * The vault's review sheet only arms its Approve button while it is fully visible (IntersectionObserver v2: any opacity/filter/backdrop-filter
+ * on an ancestor, or anything painted over it, counts as hidden). The kit mounts its iframe straight under <body> with z-index 2147483647.
+ * While that iframe is shown we mark <html data-cavos-open> so globals.css can hide anything of ours or of the host (preview toolbars)
+ * that could sit above it, and we warn in the console if the iframe is not a direct child of <body>.
+ */
+function useCavosReviewMarker() {
+  useEffect(() => {
+    const html = document.documentElement;
+    const frames = () => Array.from(document.querySelectorAll<HTMLIFrameElement>("iframe[aria-label='Cavos']"));
+    const sync = () => {
+      const open = frames().some((f) => f.style.display !== "none");
+      if (open) html.setAttribute("data-cavos-open", ""); else html.removeAttribute("data-cavos-open");
+      for (const f of frames()) if (f.parentElement !== document.body) console.warn("[cavos] the vault iframe is not a direct child of <body>: Approve may never arm", f.parentElement);
+    };
+    const observer = new MutationObserver(sync);
+    observer.observe(document.body, { childList: true, subtree: true, attributes: true, attributeFilter: ["style"] });
+    sync();
+    return () => { observer.disconnect(); html.removeAttribute("data-cavos-open"); };
+  }, []);
+}
+
 const SHOW_CODE = process.env.NODE_ENV !== "production";
 
 async function json<T>(url: string, init?: RequestInit): Promise<{ ok: boolean; status: number; body: T }> {
@@ -46,7 +68,7 @@ async function json<T>(url: string, init?: RequestInit): Promise<{ ok: boolean; 
 }
 const post = (url: string, body?: unknown) => json<Record<string, string>>(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body ?? {}) });
 
-function Inner({ onState, userId }: { onState: (s: BridgeState) => void; userId: string }) {
+function Inner({ onState, userId, onLinked }: { onState: (s: BridgeState) => void; userId: string; onLinked: () => void }) {
   const cavos = useCavos();
   const { wallet, isLoading, authError, logout, walletStatus } = cavos;
   const [attempt, setAttempt] = useState(0);
@@ -55,6 +77,9 @@ function Inner({ onState, userId }: { onState: (s: BridgeState) => void; userId:
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [linked, setLinked] = useState<string | null>(null);
   const running = useRef<string | null>(null);
+  const onLinkedRef = useRef(onLinked);
+  useEffect(() => { onLinkedRef.current = onLinked; }, [onLinked]);
+  useCavosReviewMarker();
   const stellar = wallet && wallet.chain === "stellar" ? wallet : null;
   const address = stellar?.address ?? null;
   const enroll = cavos.enrollPasskeyDefault;
@@ -86,14 +111,15 @@ function Inner({ onState, userId }: { onState: (s: BridgeState) => void; userId:
         }
         setStep("link");
         const mine = await json<{ wallet?: string | null }>("/api/wallet/link");
-        if (mine.body.wallet !== stellar.address) {
+        const firstLink = mine.body.wallet !== stellar.address;
+        if (firstLink) {
           const ch = await post("/api/wallet/challenge", { chain: "stellar", wallet: stellar.address, purpose: "link-wallet" });
           if (!ch.ok || !ch.body.message) throw new Error("challenge");
           const signed = await stellar.signMessage(ch.body.message);
           const done = await post("/api/wallet/link", { wallet: stellar.address, controlKey: signed.publicKey, nonce: ch.body.nonce, signature: bytesToBase64(signed.signature) });
           if (!done.ok) throw new Error(done.body.error ?? "link");
         }
-        if (!cancelled) { setLinked(stellar.address); setStep(null); }
+        if (!cancelled) { setLinked(stellar.address); setStep(null); if (firstLink) onLinkedRef.current(); } // the wallet card is rendered by the server: refresh it
       } catch (e) {
         const d = describeError(e);
         console.error("[cavos] wallet preparation failed", { code: d.code, message: d.message, error: e });
@@ -129,6 +155,6 @@ function Inner({ onState, userId }: { onState: (s: BridgeState) => void; userId:
   return null;
 }
 
-export default function CavosBridge({ identity, getToken, onState }: { identity: { userId: string; email?: string }; getToken: () => Promise<string>; onState: (s: BridgeState) => void }) {
-  return <CavosProvider config={cavosConfig()} modal={CAVOS_MODAL} identity={identity} identityToken={getToken}><Inner onState={onState} userId={identity.userId} /></CavosProvider>;
+export default function CavosBridge({ identity, getToken, onState, onLinked }: { identity: { userId: string; email?: string }; getToken: () => Promise<string>; onState: (s: BridgeState) => void; onLinked: () => void }) {
+  return <CavosProvider config={cavosConfig()} modal={CAVOS_MODAL} identity={identity} identityToken={getToken}><Inner onState={onState} userId={identity.userId} onLinked={onLinked} /></CavosProvider>;
 }

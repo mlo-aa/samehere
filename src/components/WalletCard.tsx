@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { cavosPasskeyEnabled } from "@/chain/stellar/cavos/config";
 import { useCavosWallet } from "@/chain/stellar/cavos/CavosWallet";
 import { useT } from "@/i18n/client";
 
@@ -38,7 +39,7 @@ export default function WalletCard({ address, xlm, explorerUrl }: { address: str
         <span data-testid="wallet-balance">{xlm === null ? t("Balance not available") : t("{amount} XLM (test)", { amount: formatXlm(xlm) })}</span>
         <a href={explorerUrl} target="_blank" rel="noopener noreferrer" className="link">{t("View on stellar.expert")}</a>
       </div>
-      {ready && w.passkeySupported && (
+      {cavosPasskeyEnabled() && ready && w.passkeySupported && (
         <div className="flex w-full flex-col gap-2 border-t pt-3 text-sm" data-testid="wallet-passkey">
           {w.passkeyReady || added ? (
             <p role="status">{t("Passkey active")}</p>

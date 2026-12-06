@@ -3,6 +3,7 @@
 import { useEffect, useState } from "react";
 import { registerPasskey, passkeyErrorText, useSupportsPasskeys } from "@/components/PasskeyButtons";
 import { useToast } from "@/components/ui/Toaster";
+import { cavosPasskeyEnabled } from "@/chain/stellar/cavos/config";
 import { useCavosWallet } from "@/chain/stellar/cavos/CavosWallet";
 import { useT } from "@/i18n/client";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
@@ -25,7 +26,8 @@ export const markPasskeyOfferPending = () => { if (read("local", SEEN) !== "1") 
 export default function PasskeyOffer() {
   const t = useT();
   const toast = useToast();
-  const supported = useSupportsPasskeys();
+  const enabled = cavosPasskeyEnabled();
+  const supported = useSupportsPasskeys() && enabled;
   const wallet = useCavosWallet();
   const [appDone, setAppDone] = useState(false); // the sign-in passkey exists; only the wallet one may still be pending
   const [open, setOpen] = useState(false);

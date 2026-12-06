@@ -1,6 +1,6 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, describe, expect, it, vi } from "vitest";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/i18n/client";
 const w = vi.hoisted(() => ({ state: {} as Record<string, unknown> }));
 vi.mock("@/chain/stellar/cavos/CavosWallet", () => ({ useCavosWallet: () => w.state }));
@@ -11,7 +11,8 @@ const mount = (xlm: string | null, locale: "en" | "es" = "en", wallet: Record<st
   w.state = { phase: "ready", passkeySupported: false, passkeyReady: false, enrollPasskey: vi.fn().mockResolvedValue(undefined), ...wallet };
   return render(<I18nProvider locale={locale}><WalletCard address={A} xlm={xlm} explorerUrl={`https://stellar.expert/explorer/testnet/account/${A}`} /></I18nProvider>);
 };
-afterEach(cleanup);
+beforeEach(() => { process.env.NEXT_PUBLIC_CAVOS_PASSKEY = "1"; });
+afterEach(() => { cleanup(); delete process.env.NEXT_PUBLIC_CAVOS_PASSKEY; });
 
 describe("WalletCard", () => {
   it("shows the short address, the XLM balance and the stellar.expert link", () => {
@@ -57,5 +58,11 @@ describe("WalletCard", () => {
     cleanup();
     mount("1", "en", { passkeySupported: true, phase: "preparing" });
     expect(screen.queryByTestId("wallet-passkey")).toBeNull();
+  });
+  it("hides the passkey block while NEXT_PUBLIC_CAVOS_PASSKEY is off (the code stays)", () => {
+    delete process.env.NEXT_PUBLIC_CAVOS_PASSKEY;
+    mount("1", "en", { passkeySupported: true });
+    expect(screen.queryByTestId("wallet-passkey")).toBeNull();
+    expect(screen.getByTestId("wallet-card")).toBeTruthy();
   });
 });

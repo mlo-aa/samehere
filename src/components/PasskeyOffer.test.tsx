@@ -11,8 +11,8 @@ vi.mock("@/lib/supabase/client", () => ({ createSupabaseBrowser: () => ({ from: 
 const { default: PasskeyOffer, markPasskeyOfferPending } = await import("./PasskeyOffer");
 
 const mount = () => render(<I18nProvider locale="en"><PasskeyOffer /></I18nProvider>);
-beforeEach(() => { vi.clearAllMocks(); window.sessionStorage.clear(); window.localStorage.clear(); state.supported = true; state.rows = []; state.register.mockResolvedValue(undefined); state.enroll.mockResolvedValue(undefined); state.wallet = { phase: "ready", passkeySupported: true, passkeyReady: false, enrollPasskey: state.enroll }; });
-afterEach(() => cleanup());
+beforeEach(() => { process.env.NEXT_PUBLIC_CAVOS_PASSKEY = "1"; vi.clearAllMocks(); window.sessionStorage.clear(); window.localStorage.clear(); state.supported = true; state.rows = []; state.register.mockResolvedValue(undefined); state.enroll.mockResolvedValue(undefined); state.wallet = { phase: "ready", passkeySupported: true, passkeyReady: false, enrollPasskey: state.enroll }; });
+afterEach(() => { cleanup(); delete process.env.NEXT_PUBLIC_CAVOS_PASSKEY; });
 
 describe("the one-time passkey offer", () => {
   it("shows nothing unless the visit came from a password sign-in", async () => {
@@ -64,5 +64,11 @@ describe("the one-time passkey offer", () => {
     await act(async () => { mount(); });
     await act(async () => { fireEvent.click(await screen.findByRole("button", { name: "Create passkey" })); });
     expect(state.enroll).not.toHaveBeenCalled();
+  });
+  it("never shows while NEXT_PUBLIC_CAVOS_PASSKEY is off (the code stays)", async () => {
+    delete process.env.NEXT_PUBLIC_CAVOS_PASSKEY;
+    markPasskeyOfferPending();
+    await act(async () => { mount(); });
+    expect(screen.queryByTestId("passkey-offer")).toBeNull();
   });
 });
