@@ -78,6 +78,9 @@ async function currentToken(): Promise<string> {
 /** How long a first connect may stay silent before it is started over. */
 const SHOW_CODE = cavosDebugEnabled();
 export const CONNECT_WATCHDOG_MS = 20_000;
+// Once the vault has answered with an address the remaining steps (authorize, fund, trustline, link) are slower and can legitimately take a while:
+// give each step this long before treating it as stuck.
+export const PREP_WATCHDOG_MS = 60_000;
 
 export function CavosWalletProvider({ children }: { children: ReactNode }) {
   const identity = useIdentity();
@@ -97,16 +100,19 @@ export function CavosWalletProvider({ children }: { children: ReactNode }) {
   // up to twice; a third silence is shown as a failure with Retry instead of an endless "getting ready".
   const [timedOut, setTimedOut] = useState(false);
   const watchdogRuns = useRef(0);
-  const noAddress = !live || live.userId !== userId || !live.state.address;
-  const waiting = cavosConfigured && !!identity && !timedOut && noAddress && (!live || live.state.phase === "preparing");
+  const mineNow = live && live.userId === userId ? live.state : null;
+  const noAddress = !mineNow?.address;
+  // Also covers "address known but never ready" (e.g. waiting on the device authorization): the timer restarts whenever the step changes.
+  const waiting = cavosConfigured && !!identity && !timedOut && (!mineNow || mineNow.phase === "preparing");
+  const progress = `${mineNow?.address ?? ""}:${mineNow?.step ?? ""}`;
   useEffect(() => {
     if (!waiting) return;
     const timer = setTimeout(() => {
       if (watchdogRuns.current < 2) { watchdogRuns.current += 1; console.warn("[cavos] the wallet did not open in time: starting over", { run: watchdogRuns.current }); setLive(null); setAttempt((n) => n + 1); }
       else { console.error("[cavos] the wallet did not open after two restarts"); setTimedOut(true); }
-    }, CONNECT_WATCHDOG_MS);
+    }, noAddress ? CONNECT_WATCHDOG_MS : PREP_WATCHDOG_MS);
     return () => clearTimeout(timer);
-  }, [waiting, attempt]);
+  }, [waiting, attempt, noAddress, progress]);
   useEffect(() => { if (live?.state.address) watchdogRuns.current = 0; }, [live]);
   const mineRaw = live && live.userId === userId ? live.state : null; // never show the previous person's wallet while the next one opens
   // "Retry" with no wallet yet means the connect itself failed (nothing inside the provider re-runs it): start the provider over.
