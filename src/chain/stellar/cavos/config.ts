@@ -8,13 +8,13 @@ export const cavosConfigured = CAVOS_APP_ID !== "" && CAVOS_APP_SALT !== "";
 export const cavosEnvironment = (): "development" | "production" => (process.env.NEXT_PUBLIC_CAVOS_ENV === "production" ? "production" : "development");
 
 /**
- * Stellar testnet only (CLAUDE.md rule 4). No `socialRecovery` / `socialRecoveryAttestation`: with an external sign-in (Supabase) there is no
- * social credential, so the kit's recovery client could never get one and the wallet would ask to "sign in again with Google, Apple or an
- * email code". New devices are approved with a passkey (`deviceApproval: "passkey"`), not the enclave (which needs social recovery).
+ * Stellar testnet only (CLAUDE.md rule 4). Social recovery is ON (enabled in the Cavos console, Development): signing in to samehere on a
+ * new browser or phone authorizes that device through Cavos' attested enclave, with no passkey. `socialRecovery: true` uses the kit's
+ * built-in attestation policy (DEFAULT_SOCIAL_RECOVERY_ATTESTATION, shipped and versioned in @cavos/kit); we pin nothing of our own.
  */
 const CONFIG = Object.freeze({
   appId: CAVOS_APP_ID, chains: ["stellar"] as ("stellar")[], network: "testnet" as const, appSalt: CAVOS_APP_SALT,
-  environment: cavosEnvironment(), deviceApproval: "passkey" as const,
+  environment: cavosEnvironment(), socialRecovery: true as const, deviceApproval: "enclave" as const,
 });
 /** ALWAYS the same object: connect and every later call (enroll a passkey, ...) must see exactly the same appId, appSalt and environment. */
 export const cavosConfig = () => CONFIG;

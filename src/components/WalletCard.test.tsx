@@ -65,4 +65,32 @@ describe("WalletCard", () => {
     expect(screen.queryByTestId("wallet-passkey")).toBeNull();
     expect(screen.getByTestId("wallet-card")).toBeTruthy();
   });
+  describe("wallet state lives inside the card (never a banner)", () => {
+    const mountNoAddress = (state: Record<string, unknown>, locale: "en" | "es" = "es") => {
+      w.state = { passkeySupported: false, passkeyReady: false, retry: vi.fn(), step: null, error: null, errorCode: null, ...state };
+      return render(<I18nProvider locale={locale}><WalletCard address={null} xlm={null} explorerUrl={null} /></I18nProvider>);
+    };
+    it("preparing: a small status line inside 'Tu wallet'", () => {
+      mountNoAddress({ phase: "preparing", step: "connect" });
+      expect(screen.getByRole("region", { name: "Tu wallet" }).contains(screen.getByTestId("wallet-preparing"))).toBe(true);
+      expect(screen.getByTestId("wallet-preparing").textContent).toBe("Preparando tu wallet…");
+    });
+    it("failed: one line with a 'Reintentar' link that retries", () => {
+      const retry = vi.fn();
+      mountNoAddress({ phase: "failed", error: "We could not prepare your wallet. Try again.", retry });
+      const line = screen.getByTestId("wallet-error");
+      expect(screen.getByRole("region", { name: "Tu wallet" }).contains(line)).toBe(true);
+      expect(line.textContent).toContain("No pudimos preparar tu wallet");
+      fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
+      expect(retry).toHaveBeenCalledOnce();
+    });
+    it("renders nothing without an address when signed out, off or ready", () => {
+      for (const phase of ["signed_out", "off", "ready"]) { const { container } = mountNoAddress({ phase }); expect(container.textContent).toBe(""); cleanup(); }
+    });
+    it("keeps the address and shows the failure line too when the wallet is known but the browser could not open it", () => {
+      mount("1", "es", { phase: "failed", error: "We could not prepare your wallet. Try again.", retry: vi.fn() });
+      expect(screen.getByTestId("wallet-address")).toBeTruthy();
+      expect(screen.getByTestId("wallet-error")).toBeTruthy();
+    });
+  });
 });

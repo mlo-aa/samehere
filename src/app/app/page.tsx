@@ -11,7 +11,8 @@ import { PageSkeleton } from "@/components/ui/Skeleton";
 import { getT } from "@/i18n/server";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import PasskeyOffer from "@/components/PasskeyOffer";
-import WalletPreparing from "@/components/WalletPreparing";
+import { InstallPrompt } from "@/components/PwaSetup";
+import { cavosPasskeyEnabled } from "@/chain/stellar/cavos/config";
 import WalletCard from "@/components/WalletCard";
 import { readerFor } from "@/server/http";
 import { walletInfoFor } from "@/server/walletInfo";
@@ -52,9 +53,9 @@ async function Content() {
           <TourButton className="btn btn-outline" />
         </>}
       />
-      <PasskeyOffer />
-      <WalletPreparing />
-      {wallet && <WalletCard address={wallet.address} xlm={wallet.xlm} explorerUrl={readerFor("stellar").explorerUrl("address", wallet.address)} />}
+      {/* At most ONE notice above the content. Wallet problems live inside the wallet card, not here. */}
+      {cavosPasskeyEnabled() ? <PasskeyOffer /> : (orgs ?? []).length > 0 && <InstallPrompt />}
+      <WalletCard address={wallet?.address ?? null} xlm={wallet?.xlm ?? null} explorerUrl={wallet ? readerFor("stellar").explorerUrl("address", wallet.address) : null} />
       {(orgs ?? []).length === 0 ? (
         <EmptyState title={t("You are not in an organization yet")} action={<Link href="/orgs/new" className="btn btn-outline">{t("Create one")}</Link>}>
           {t("Ask an admin to add you, or create a community of your own.")}
