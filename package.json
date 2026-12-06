@@ -12,7 +12,8 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "seed:demo": "tsx scripts/seed-demo.ts",
-    "reset:demo": "tsx scripts/seed-demo.ts --reset-only"
+    "reset:demo": "tsx scripts/seed-demo.ts --reset-only",
+    "check:prerender": "node scripts/check-prerender.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

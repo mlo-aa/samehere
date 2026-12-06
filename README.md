@@ -201,6 +201,8 @@ Run with `pnpm tsx scripts/<name>.ts`. Keys live in `.keys/` (ignored by Git: ne
 | `check-storage-rls.ts` | tests the bucket policies against your real Supabase with two temporary users |
 | `gen-keys.ts`, `create-test-token.ts`, `c0-*`, `c3-*`, `c5-*` | the original Solana devnet experiments; the Solana adapter is kept dormant (no screen uses it) |
 
+`pnpm check:prerender` builds, serves the session-reading pages against a fake Supabase and fails on any "unstable value ... while prerendering" error.
+
 Tests against Stellar testnet (optional): `RUN_STELLAR_INTEGRATION=1 STELLAR_WASM_HASH=<hash> pnpm vitest run src/chain/stellar`.
 
 ### Starting from clean data
