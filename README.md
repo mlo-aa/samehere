@@ -55,7 +55,7 @@ Names only; values live in `.env.local` (never committed) and in Vercel.
 | `PASSKEY_RP_ID`, `PASSKEY_ALLOWED_HOSTS` | server only | optional: widen the WebAuthn RP ID / allowed hosts |
 | `RESEND_API_KEY`, `INVITE_EMAIL_FROM` | server only | optional, legacy email notice for invitations |
 | `DEMO_ADMIN_EMAIL`, `NEXT_PUBLIC_APP_URL` | scripts | only for `seed:demo` |
-| `NEXT_PUBLIC_SOLANA_RPC_URL` | client | dormant Solana adapter; unused by any screen |
+| `NEXT_PUBLIC_SOLANA_RPC_URL` | client | Solana adapter (not part of the Stellar setup; leave empty) |
 | `RUN_STELLAR_INTEGRATION`, `STELLAR_WASM_HASH` | tests | opt-in real-testnet tests (below) |
 
 Set by the platform, not by you: `VERCEL_ENV`, `VERCEL_URL`, `VERCEL_BRANCH_URL`, `VERCEL_PROJECT_PRODUCTION_URL`. `next.config.ts` turns them into `NEXT_PUBLIC_APP_BASE_URL`, `NEXT_PUBLIC_DEPLOY_ENV` and `NEXT_PUBLIC_CAVOS_ENV` (previews use the Cavos development environment; invitation links are built from the current deployment host).
@@ -96,7 +96,7 @@ Build the contract: `cd contracts && rustup target add wasm32v1-none && cargo bu
 ```
 src/app/         screens and API route handlers (App Router)
 src/domain/      pure TypeScript: money (bigint), readiness, invites, validation (no chain SDK imports)
-src/chain/       chain port + adapters: stellar/ (active, incl. cavos/ wallet), solana/ (dormant), testing/
+src/chain/       chain port + adapters: stellar/ (active, incl. cavos/ wallet), solana/ (kept, not used by the Stellar setup), testing/
 src/server/      server-only logic: verifier, team, invites, receipts
 src/i18n/        English keys + Spanish dictionary (every UI string needs both)
 contracts/       Soroban treasury contract (Rust) + its tests and README

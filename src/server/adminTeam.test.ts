@@ -14,8 +14,9 @@ describe("inviteStage", () => {
     expect(inviteStage(inv({ wallet: "W2" }), chain)).toBe("ready_to_add");
     expect(inviteStage(inv({ wallet: "W" }), chain)).toBe("on_chain");
     expect(inviteStage(inv({ wallet: "W", added_on_chain_at: "t" }), chain)).toBe("active");
-    // a stored "added" flag means nothing when the chain no longer lists the wallet
-    expect(inviteStage(inv({ wallet: "W", added_on_chain_at: "t" }), { members: ["A"], threshold: 1 })).toBe("ready_to_add");
+    // an admin the chain no longer lists was replaced: a reader now, never offered "Add" again
+    expect(inviteStage(inv({ wallet: "W", added_on_chain_at: "t" }), { members: ["A"], threshold: 1 })).toBe("replaced");
+    expect(inviteStage(inv({ wallet: "W", added_on_chain_at: "t" }), null)).toBe("ready_to_add"); // chain unreadable: no conclusion
   });
 });
 

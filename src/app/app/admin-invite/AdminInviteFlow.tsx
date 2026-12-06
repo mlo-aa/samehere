@@ -54,7 +54,7 @@ function Flow({ email }: { email: string }) {
       setCheckedAt(new Date().toLocaleTimeString());
       if (manual && !body.statuses?.some((s) => s.stage === "active")) toast.success(t("Checked. Nothing new yet."));
       const done = body.statuses?.find((s) => s.stage === "active");
-      if (done) { toast.success(t("You are an admin now")); router.push(`/orgs/${done.orgId}`); }
+      if (done) { toast.success(t("You are an admin now")); router.refresh(); /* the "invited to be an admin" banner lives in the layout */ router.push(`/orgs/${done.orgId}`); }
     } catch (e) {
       setError((e as Error).message);
     } finally {

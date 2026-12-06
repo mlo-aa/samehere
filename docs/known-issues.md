@@ -11,7 +11,7 @@
 ## `aes/gcm: invalid ghash tag`
 
 - Cavos' vault sometimes fails the **first connect on a fresh browser** with this error. A reload connects fine.
-- The app starts the connect over once by itself when it sees it. A watchdog also restarts a connect that stays silent for 20 s (up to twice), then shows a failure with **Retry**.
+- The app starts the connect over once by itself when it sees it. A watchdog also starts the wallet over when it does not get ready: after 20 s while connecting (no address yet, or the connect step), and after 60 s on a later step (fund, trustline, link). It restarts up to twice, then shows a failure with **Retry**.
 - Adding a second passkey (`enrollPasskeyDefault`) can still hit it. Details and a ready-to-send report: `docs/cavos-issue-vault-ghash.md`.
 - Previews show Cavos' real `code: message`, the wallet status and the error chain on screen; production never does.
 
@@ -36,6 +36,6 @@
 ## Other
 
 - Supabase's own emails cannot be customized without custom SMTP; invitations therefore use app links and codes, not email.
-- Soroban RPC keeps about 7 days of events: deposit sync looks back about a day and relies on running regularly.
-- Receipt reading runs only on files up to 4 MB, and its rate cap is per server instance (a cost brake, not a strict limit).
-- The Solana adapter is kept dormant; no screen uses it.
+- Soroban RPC keeps about 7 days of events. Deposit sync looks back 17,280 ledgers (about one day) and reads them in windows of 4,000 ledgers, so deposits are picked up only if the sync runs at least daily.
+- Receipt reading runs only on files up to 4 MB (4,000,000 bytes); larger files are filled in by hand. Its hourly cap is kept in each server instance's memory, so it is a cost brake, not a strict limit (the wallet funding endpoint and other limits use a shared table).
+- The Solana adapter is still in the code and the chain registry (the organizations API accepts `chain: "solana"`), but the app, the contract and the wallets are built and tested for Stellar only.

@@ -1112,6 +1112,8 @@ export const es: Record<string, string> = {
   "This device or browser cannot create a passkey. Open this page on a phone or computer that supports passkeys.": "Este dispositivo o navegador no puede crear una passkey. Abrí esta página en un celular o computadora que las soporte.",
   "Add a passkey to your wallet: without it, losing this device means losing your admin seat.": "Agregá una passkey a tu wallet: sin ella, perder este dispositivo es perder tu lugar de admin.",
   "Add it from your wallet card": "Agregala desde la tarjeta de tu wallet",
+  "Replaced: now a reader": "Reemplazado: ahora es lector",
+  "This person was replaced and is a reader now.": "Esta persona fue reemplazada y ahora es lector.",
   "Enabling USDC on your wallet…": "Habilitando USDC en tu wallet…",
   "The recipient wallet cannot receive USDC yet: it has no USDC trustline. Ask them to open the app once (it enables USDC automatically) and try again.": "La wallet de destino todavía no puede recibir USDC: no tiene la trustline de USDC. Pedile que abra la app una vez (la habilita sola) y probá de nuevo.",
   "Linking your wallet to your account…": "Vinculando tu wallet a tu cuenta…",

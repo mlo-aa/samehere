@@ -75,11 +75,10 @@ async function currentToken(): Promise<string> {
   });
 }
 
-/** How long a first connect may stay silent before it is started over. */
 const SHOW_CODE = cavosDebugEnabled();
+/** How long the "connect" step (no address yet, or an address but still connecting) may stay silent before it is started over. */
 export const CONNECT_WATCHDOG_MS = 20_000;
-// Once the vault has answered with an address the remaining steps (authorize, fund, trustline, link) are slower and can legitimately take a while:
-// give each step this long before treating it as stuck.
+// The later steps (fund, trustline, link) are slower and can legitimately take a while: give each one this long before treating it as stuck.
 export const PREP_WATCHDOG_MS = 60_000;
 
 export function CavosWalletProvider({ children }: { children: ReactNode }) {
@@ -110,9 +109,9 @@ export function CavosWalletProvider({ children }: { children: ReactNode }) {
     const timer = setTimeout(() => {
       if (watchdogRuns.current < 2) { watchdogRuns.current += 1; console.warn("[cavos] the wallet did not open in time: starting over", { run: watchdogRuns.current }); setLive(null); setAttempt((n) => n + 1); }
       else { console.error("[cavos] the wallet did not open after two restarts"); setTimedOut(true); }
-    }, noAddress ? CONNECT_WATCHDOG_MS : PREP_WATCHDOG_MS);
+    }, noAddress || (mineNow?.step ?? "connect") === "connect" ? CONNECT_WATCHDOG_MS : PREP_WATCHDOG_MS);
     return () => clearTimeout(timer);
-  }, [waiting, attempt, noAddress, progress]);
+  }, [waiting, attempt, noAddress, progress, mineNow?.step]);
   useEffect(() => { if (live?.state.address) watchdogRuns.current = 0; }, [live]);
   const mineRaw = live && live.userId === userId ? live.state : null; // never show the previous person's wallet while the next one opens
   // "Retry" with no wallet yet means the connect itself failed (nothing inside the provider re-runs it): start the provider over.

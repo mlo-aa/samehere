@@ -13,7 +13,7 @@ import { useT } from "@/i18n/client";
 import InviteLinkCard, { type InviteLinkInfo } from "@/components/InviteLinkCard";
 import { TEAM_REFRESH } from "./teamEvents";
 
-type Stage = "needs_wallet" | "ready_to_add" | "on_chain" | "active";
+type Stage = "needs_wallet" | "ready_to_add" | "on_chain" | "active" | "replaced";
 interface TeamState {
   readiness: { ready: boolean; message?: string };
   chain: { members: number; threshold: number };
@@ -24,6 +24,7 @@ const CONFIG = CHAIN_CONFIG;
 const STAGE_TEXT: Record<Stage, string> = {
   needs_wallet: "Waiting for them to sign in to samehere with this email",
   ready_to_add: "Wallet ready. Add them to the shared account",
+  replaced: "Replaced: now a reader",
   on_chain: "On the shared account. Waiting for them to confirm",
   active: "Admin",
 };
@@ -100,7 +101,7 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
   }, t("Approvals updated"));
   const stuck = !!state && state.chain.members === state.declared.members && state.chain.threshold < state.declared.threshold;
 
-  const seatsLeft = state ? Math.max(0, state.declared.members - state.chain.members - state.invites.filter((i) => i.stage !== "on_chain" && i.stage !== "active").length) : 0;
+  const seatsLeft = state ? Math.max(0, state.declared.members - state.chain.members - state.invites.filter((i) => i.stage !== "on_chain" && i.stage !== "active" && i.stage !== "replaced").length) : 0;
   return (
     <section id="admins" className="card card-pad flex flex-col gap-4">
       <div>

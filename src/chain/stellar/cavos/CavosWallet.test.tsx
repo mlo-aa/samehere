@@ -70,10 +70,20 @@ describe("CavosWalletProvider", () => {
       h.next = [stuck, { phase: "ready", address: "G" + "A".repeat(55), error: null }];
       await act(async () => { render(<CavosWalletProvider><Probe /></CavosWalletProvider>); });
       await act(async () => { await vi.advanceTimersByTimeAsync(CONNECT_WATCHDOG_MS + 10); });
-      expect(h.mounts).toBe(1); // a known address gets the longer allowance
+      expect(h.mounts).toBe(2); // still on "connect": same 20 s allowance as with no address
+      expect(screen.getByTestId("phase").textContent).toBe("ready");
+    } finally { vi.useRealTimers(); }
+  });
+  it("a later step (fund) gets the longer allowance before it is started over", async () => {
+    vi.useFakeTimers();
+    try {
+      const slow = { phase: "preparing" as const, step: "fund" as const, address: "G" + "A".repeat(55), error: null };
+      h.next = [slow, { phase: "ready", address: "G" + "A".repeat(55), error: null }];
+      await act(async () => { render(<CavosWalletProvider><Probe /></CavosWalletProvider>); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(CONNECT_WATCHDOG_MS + 10); });
+      expect(h.mounts).toBe(1);
       await act(async () => { await vi.advanceTimersByTimeAsync(PREP_WATCHDOG_MS); });
       expect(h.mounts).toBe(2);
-      expect(screen.getByTestId("phase").textContent).toBe("ready");
     } finally { vi.useRealTimers(); }
   });
   it("a wallet that opens in time is never restarted", async () => {

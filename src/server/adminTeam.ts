@@ -12,19 +12,19 @@ export class TeamError extends Error {
 export interface InviteRow { id: string; /** null until someone accepts an app-generated invitation (migration 0013) */ email: string | null; wallet: string | null; wallet_linked_at: string | null; /** the admin this person takes over from (contract v2 rotation); null for a normal invitation */ replaces_wallet?: string | null; added_on_chain_at: string | null; accepted_at?: string | null; expires_at?: string }
 export interface ChainTeamState { members: string[]; threshold: number }
 
-export type InviteStage = "needs_wallet" | "ready_to_add" | "on_chain" | "active";
+export type InviteStage = "needs_wallet" | "ready_to_add" | "on_chain" | "active" | "replaced";
 
 /** Where an invited admin stands, judged by what the CHAIN says about their wallet. */
 export function inviteStage(invite: InviteRow, chain: ChainTeamState | null): InviteStage {
   if (!invite.wallet) return "needs_wallet";
-  if (!chain || !chain.members.includes(invite.wallet)) return "ready_to_add";
+  if (!chain || !chain.members.includes(invite.wallet)) return invite.added_on_chain_at && chain ? "replaced" : "ready_to_add"; // was an admin once, no longer on the account: a reader now
   return invite.added_on_chain_at ? "active" : "on_chain";
 }
 
 /** May one more admin be invited (by link + code, no email)? Only while the team is being built (threshold 1) and there is a free seat. */
 export function checkSeat(i: { declared: DeclaredTeam; chain: ChainTeamState; invites: InviteRow[] }): void {
   if (i.chain.threshold !== 1) throw new TeamError("The shared account already asks for more than one approval, so changing the team needs the team's approvals.", 409, "not_bootstrap");
-  const waiting = i.invites.filter((x) => !x.wallet || !i.chain.members.includes(x.wallet)).length;
+  const waiting = i.invites.filter((x) => !x.added_on_chain_at && (!x.wallet || !i.chain.members.includes(x.wallet))).length;
   if (i.chain.members.length + waiting >= i.declared.members) throw new TeamError("Every admin seat already has a person or an invitation.", 409, "team_full");
 }
 
@@ -35,7 +35,7 @@ export function checkInvite(i: { declared: DeclaredTeam; chain: ChainTeamState; 
   const email = i.email.trim().toLowerCase();
   if (!EMAIL.test(email) || email.length > 254) throw new TeamError("Enter a valid email address.", 422, "invalid_email");
   if (i.chain.threshold !== 1) throw new TeamError("The shared account already asks for more than one approval, so changing the team needs the team's approvals.", 409, "not_bootstrap");
-  const waiting = i.invites.filter((x) => !x.wallet || !i.chain.members.includes(x.wallet)).length;
+  const waiting = i.invites.filter((x) => !x.added_on_chain_at && (!x.wallet || !i.chain.members.includes(x.wallet))).length;
   if (i.chain.members.length + waiting >= i.declared.members) throw new TeamError("Every admin seat already has a person or an invitation.", 409, "team_full");
   if (i.invites.some((x) => x.email === email) || i.memberEmails.includes(email)) throw new TeamError("That email is already an admin or has an invitation.", 409, "duplicate");
   return email;
@@ -46,6 +46,7 @@ export function planAddMember(i: { declared: DeclaredTeam; chain: ChainTeamState
   if (i.chain.threshold !== 1) throw new TeamError("The shared account already asks for more than one approval, so changing the team needs the team's approvals.", 409, "not_bootstrap");
   if (!i.invite.wallet) throw new TeamError("This person has not created their wallet yet.", 409, "no_wallet");
   if (i.chain.members.includes(i.invite.wallet)) throw new TeamError("This wallet is already on the shared account.", 409, "already_member");
+  if (i.invite.added_on_chain_at) throw new TeamError("This person was replaced and is a reader now.", 409, "already_member");
   const step = nextTeamStep(i.declared, { threshold: i.chain.threshold, members: i.chain.members.length });
   if (!step.addMember) throw new TeamError(step.finishThreshold ? "Every seat is filled: only the approvals still need to be raised." : "The team is already complete.", 409, "team_full");
   return { member: i.invite.wallet, ...(step.newThreshold !== null ? { newThreshold: step.newThreshold } : {}) };
