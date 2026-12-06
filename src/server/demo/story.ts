@@ -19,13 +19,13 @@ export const STORY = {
   category: "venue",
   receiptDate: "2026-01-15",
   invoiceNo: "DEMO-0001",
-  incomeUnits: "3000000000", // The sponsor pays 3000 USDC
-  requestUnits: "1000000000", // the requester asks for 1000
-  decimals: 6,
-  asset: { code: "USDC", decimals: 6 },
+  incomeUnits: "30000000000", // The sponsor pays 3000 USDC (7 decimals, like every Stellar asset)
+  requestUnits: "10000000000", // the requester asks for 1000
+  decimals: 7,
+  asset: { code: "USDC", decimals: 7 },
   members: [
     { key: "admin-a", name: "Admin A (demo)" },
-    { key: "admin-b", name: "Admin B (demo)" }, // the wallet imported in Phantom: signs in the demo
+    { key: "admin-b", name: "Admin B (demo)" }, // the one the demo user is shown as
     { key: "admin-c", name: "Admin C (demo)" },
   ],
 } as const;

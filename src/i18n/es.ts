@@ -297,7 +297,6 @@ export const es: Record<string, string> = {
   "Sign in with {email}. Use the same email as this invitation.": "Iniciar sesión con {email}. Usar el mismo correo de la invitación.",
   "Wallet ready:": "Wallet lista:",
   "Sign out of the wallet service": "Cerrar la sesión del servicio de wallets",
-  "You are signed in to the wallet service as {pollarEmail}, but the invitation is for {email}. A wallet created with another email cannot be used for this invitation.": "La sesión del servicio de wallets es de {pollarEmail}, pero la invitación es para {email}. Una wallet creada con otro correo no sirve para esta invitación.",
   "1. Create your wallet": "1. Crear la wallet",
   "An admin invited {email}. You sign in with that email, we create your wallet, and they add it to the shared account.": "Un admin invitó a {email}. Se inicia sesión con ese correo, se crea la wallet y luego el admin la agrega a la cuenta compartida.",
   "Set up your admin wallet": "Configurar la wallet de admin",

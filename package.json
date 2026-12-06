@@ -12,10 +12,7 @@
     "typecheck": "next typegen && tsc --noEmit",
     "test": "vitest run",
     "seed:demo": "tsx scripts/seed-demo.ts",
-    "reset:demo": "tsx scripts/seed-demo.ts --reset-only",
-    "demo:deposit": "tsx scripts/demo-deposit.ts",
-    "demo:cosign": "tsx scripts/demo-cosign.ts",
-    "demo:rehearsal": "tsx scripts/demo-rehearsal.ts"
+    "reset:demo": "tsx scripts/seed-demo.ts --reset-only"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",

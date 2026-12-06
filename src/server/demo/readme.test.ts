@@ -21,7 +21,7 @@ describe("README: 3-minute demo", () => {
   it("quotes the receipt hash the request page will show", () => has(DEMO_RECEIPT_SHA256()));
   it("names the commands that exist as package scripts", () => {
     const scripts = JSON.parse(fs.readFileSync(path.resolve(process.cwd(), "package.json"), "utf8")).scripts as Record<string, string>;
-    for (const name of ["seed:demo", "reset:demo", "demo:deposit", "demo:cosign"]) { has(`pnpm ${name}`); expect(scripts[name], name).toBeTruthy(); }
+    for (const name of ["seed:demo", "reset:demo"]) { has(`pnpm ${name}`); expect(scripts[name], name).toBeTruthy(); }
   });
   it("lists every environment variable of .env.example", () => {
     const names = fs.readFileSync(path.resolve(process.cwd(), ".env.example"), "utf8").split("\n").map((l) => /^([A-Z_]+)=/.exec(l)?.[1]).filter(Boolean) as string[];
