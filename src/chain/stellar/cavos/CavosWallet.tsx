@@ -79,13 +79,16 @@ export function CavosWalletProvider({ children }: { children: ReactNode }) {
   const router = useRouter();
   const refresh = useCallback(() => router.refresh(), [router]);
   const [live, setLive] = useState<{ userId: string; state: BridgeState } | null>(null);
+  const [attempt, setAttempt] = useState(0); // bumping it remounts the Cavos provider: the only way to run a failed first connect again
   const userId = identity?.userId ?? "";
   const report = useCallback((state: BridgeState) => setLive({ userId, state }), [userId]);
-  const mine = live && live.userId === userId ? live.state : null; // never show the previous person's wallet while the next one opens
+  const mineRaw = live && live.userId === userId ? live.state : null; // never show the previous person's wallet while the next one opens
+  // "Retry" with no wallet yet means the connect itself failed (nothing inside the provider re-runs it): start the provider over.
+  const mine = mineRaw && !mineRaw.address ? { ...mineRaw, retry: () => { setLive(null); setAttempt((n) => n + 1); } } : mineRaw;
   const value: CavosWalletState = !cavosConfigured ? base("off") : !identity ? base("signed_out") : mine ?? { ...base("preparing"), step: "connect" };
   return (
     <Ctx.Provider value={value}>
-      {cavosConfigured && identity && <Bridge key={identity.userId} identity={identity} getToken={currentToken} onState={report} onLinked={refresh} />}
+      {cavosConfigured && identity && <Bridge key={`${identity.userId}:${attempt}`} identity={identity} getToken={currentToken} onState={report} onLinked={refresh} />}
       {children}
     </Ctx.Provider>
   );

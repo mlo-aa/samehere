@@ -145,6 +145,9 @@ function Inner({ onState, userId, onLinked }: { onState: (s: BridgeState) => voi
   const detail = errorMessage !== null ? `${errorCode ?? "unknown"}: ${errorMessage}` : authDetail ? `${authDetail.code}: ${authDetail.message}` : null;
   const failed = !!error || (!!authError && !stellar && !isLoading);
   useEffect(() => {
+    if (failed) console.error("[cavos] wallet failed", { code: errorCode ?? authDetail?.code ?? "unknown", message: errorMessage ?? authDetail?.message ?? "", step, authError });
+  }, [failed, errorCode, errorMessage, authDetail?.code, authDetail?.message, step, authError]);
+  useEffect(() => {
     const port: WalletPort | null = ready && stellar ? {
       address: stellar.address,
       signTransaction: (xdr: unknown) => stellar.signXdr(String(xdr)),
