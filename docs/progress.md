@@ -4,6 +4,15 @@
 
 Bitácora por checkpoint, con evidencia y lo que quedó sin verificar. Las secciones están en orden cronológico y conservan lo que se sabía en ese momento; **el estado vigente está resumido aquí arriba**.
 
+## Patrocinios por hitos · PARADO
+
+No se escribió adaptador, migración ni pantalla. La plata no se manda a una wallet de admin.
+
+- **Qué se quería:** un escrow multi-release v2 de Trustless Work (testnet, `https://beta.api.trustlesswork.com`). El patrocinador deposita; cada hito se libera a la tesorería (`C…`) cuando hay evidencia y su aprobación. El gasto 2 de 3 no se toca.
+- **Contrato:** en `multi-release-main-v2`, el receiver de cada hito es un `Address` y el pago sale por `token::Client::transfer`. Un contrato puede recibir USDC por el SAC sin trustline clásica. La comisión del protocolo es 30 puntos básicos, división entera hacia abajo (`amount * 30 / 10000`); con comisión de plataforma 0 el neto es el monto menos ese piso. El admin no puede ser el receiver.
+- **API (la que arma el XDR):** antes del deploy exige que cada receiver tenga trustline clásica del activo. Si no, responde 422 `ESCROW_RECEIVER_TRUSTLINE_MISSING` (`trustline-missing` o `account-missing`). Una dirección `C…` no es una cuenta clásica y no puede abrir esa trustline. El skill oficial (Trustless Work, verificado contra el código de su API) no exime a los contratos. Sin ese deploy, el resto del flujo no existe.
+- **Qué sigue:** hace falta que Trustless Work acepte un receiver `C…` en el preflight, o una decisión de producto distinta. No se construyó un escrow propio.
+
 ## Estado actual
 
 - **Producción:** <https://samehereapp.vercel.app> (dominio oficial). Repo: <https://github.com/mlo-aa/samehere>. Despliegue de Vercel desde `main`; cada rama tiene su preview.
