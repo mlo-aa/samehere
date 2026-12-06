@@ -12,6 +12,9 @@ import { getT } from "@/i18n/server";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import PasskeyOffer from "@/components/PasskeyOffer";
 import WalletPreparing from "@/components/WalletPreparing";
+import WalletCard from "@/components/WalletCard";
+import { readerFor } from "@/server/http";
+import { walletInfoFor } from "@/server/walletInfo";
 import { claimInvitesFor, getSessionAmr } from "@/server/invites";
 
 export const metadata: Metadata = { title: "Dashboard", robots: { index: false, follow: false } };
@@ -30,7 +33,8 @@ async function Content() {
   const { data: pending } = await supabase.rpc("has_pending_invite");
   if (pending === true) await claimInvitesFor(user, await getSessionAmr(supabase));
 
-  const [{ data: orgs }, { data: mine }, { data: expenses }] = await Promise.all([
+  const [wallet, { data: orgs }, { data: mine }, { data: expenses }] = await Promise.all([
+    walletInfoFor(supabase, user.id),
     supabase.from("organizations").select("id, name").order("created_at"),
     supabase.from("members").select("org_id, role").eq("user_id", user.id),
     supabase.from("expenses").select("org_id, status"), // RLS: only what this person may see
@@ -50,6 +54,7 @@ async function Content() {
       />
       <PasskeyOffer />
       <WalletPreparing />
+      {wallet && <WalletCard address={wallet.address} xlm={wallet.xlm} explorerUrl={readerFor("stellar").explorerUrl("address", wallet.address)} />}
       {(orgs ?? []).length === 0 ? (
         <EmptyState title={t("You are not in an organization yet")} action={<Link href="/orgs/new" className="btn btn-outline">{t("Create one")}</Link>}>
           {t("Ask an admin to add you, or create a community of your own.")}

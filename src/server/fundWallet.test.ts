@@ -4,7 +4,8 @@ import { fundWallet } from "./fundWallet";
 const G = "G" + "A".repeat(55);
 const OTHER = "G" + "B".repeat(55);
 const res = (status: number, body = "") => new Response(body, { status });
-const run = (input: { linked: string | null; requested: string | null }, routes: { horizon?: Response | Error; friendbot?: Response | Error }) => {
+const bal = (xlm: string) => res(200, JSON.stringify({ balances: [{ asset_type: "native", balance: xlm }] }));
+const run = (input: { linked: string | null; requested: string | null }, routes: { horizon?: Response | Error; friendbot?: Response | Error }, pay?: (to: string, xlm: string) => Promise<string>) => {
   const calls: string[] = [];
   const log = vi.fn();
   const fetcher = async (u: string) => {
@@ -14,7 +15,7 @@ const run = (input: { linked: string | null; requested: string | null }, routes:
     if (r instanceof Error) throw r;
     return r;
   };
-  return fundWallet({ userId: "u1", ...input }, { fetcher, log }).then((out) => ({ out, calls, log }));
+  return fundWallet({ userId: "u1", ...input }, { fetcher, log, pay }).then((out) => ({ out, calls, log }));
 };
 
 describe("fundWallet", () => {
@@ -53,5 +54,25 @@ describe("fundWallet", () => {
   it("treats 'already funded' from friendbot as success (a race)", async () => {
     const { out } = await run({ linked: null, requested: G }, { horizon: res(404), friendbot: res(400, '{"detail":"account already funded"}') });
     expect(out).toEqual({ ok: true, funded: false, exists: true });
+  });
+
+  it("tops up an existing account with a low balance from the funder (Cavos accounts exist with 0 XLM)", async () => {
+    const pay = vi.fn(async () => "txhash");
+    const { out } = await run({ linked: null, requested: G }, { horizon: bal("0.0000000") }, pay);
+    expect(out).toEqual({ ok: true, funded: true, exists: true });
+    expect(pay).toHaveBeenCalledWith(G, "10");
+  });
+  it("does not pay when the balance is already 5 XLM or more, or when no funder is configured", async () => {
+    const pay = vi.fn(async () => "txhash");
+    expect((await run({ linked: null, requested: G }, { horizon: bal("5.0000000") }, pay)).out).toEqual({ ok: true, funded: false, exists: true });
+    expect(pay).not.toHaveBeenCalled();
+    const none = await run({ linked: null, requested: G }, { horizon: bal("0.0000000") });
+    expect(none.out).toEqual({ ok: true, funded: false, exists: true });
+    expect(none.log).toHaveBeenCalledWith("low_balance_no_funder", expect.anything());
+  });
+  it("logs why the funder failed", async () => {
+    const r = await run({ linked: null, requested: G }, { horizon: bal("1") }, async () => { throw new Error("op_underfunded"); });
+    expect(r.out).toMatchObject({ ok: false, reason: "funder_failed", code: "faucet_unavailable" });
+    expect(r.log).toHaveBeenCalledWith("funder_failed", expect.objectContaining({ detail: expect.stringContaining("op_underfunded") }));
   });
 });

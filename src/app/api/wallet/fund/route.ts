@@ -3,6 +3,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import { createRateLimiter } from "@/server/rateLimit";
 import { fundWallet } from "@/server/fundWallet";
+import { payFromFunder } from "@/chain/stellar/funder";
 import { readerFor } from "@/server/http";
 
 const limiter = createRateLimiter(6, 10 * 60_000); // per person; a cost brake for friendbot, not a security boundary
@@ -29,7 +30,10 @@ export async function POST(req: Request) {
   const { data, error } = await admin.from("user_wallets").select("wallet").eq("user_id", user.id).maybeSingle();
   if (error) { console.error("[wallet/fund] could not read user_wallets", { userId: user.id, message: error.message }); return NextResponse.json({ error: TEXT.network_unavailable, code: "network_unavailable" }, { status: 502 }); }
 
-  const r = await fundWallet({ userId: user.id, linked: (data?.wallet as string | undefined) ?? null, requested }, { validate: (a) => readerFor("stellar").validateAddress(a) });
+  const r = await fundWallet({ userId: user.id, linked: (data?.wallet as string | undefined) ?? null, requested }, {
+    validate: (a) => readerFor("stellar").validateAddress(a),
+    pay: process.env.TESTNET_FUNDER_SECRET ? (to, xlm) => payFromFunder(process.env.TESTNET_FUNDER_SECRET!, to, xlm) : undefined,
+  });
   if (!r.ok) return NextResponse.json({ error: TEXT[r.code], code: r.code }, { status: r.status });
   return NextResponse.json({ funded: r.funded, exists: r.exists });
 }

@@ -8,7 +8,7 @@ export type PrepStep = "connect" | "create" | "fund" | "link";
 export type WalletPhase = "off" | "signed_out" | "preparing" | "ready" | "failed";
 
 /** Under this many stroops (1 XLM = 10,000,000) the wallet asks the faucet for test XLM. */
-export const MIN_BALANCE_STROOPS = 20_000_000n;
+export const MIN_BALANCE_STROOPS = 50_000_000n;
 
 export const STEP_TEXT: Record<PrepStep, string> = {
   connect: "Preparing your wallet…",

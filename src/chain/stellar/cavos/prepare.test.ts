@@ -16,6 +16,6 @@ describe("walletErrorText", () => {
 
 describe("preparing", () => {
   it("opens with the sentence people asked for", () => expect(STEP_TEXT.connect).toBe("Preparing your wallet…"));
-  it("asks the faucet below 2 XLM", () => expect(MIN_BALANCE_STROOPS).toBe(20_000_000n));
+  it("asks the faucet below 5 XLM", () => expect(MIN_BALANCE_STROOPS).toBe(50_000_000n));
   it("encodes signatures as base64", () => expect(bytesToBase64(Uint8Array.from([0, 255, 16]))).toBe(Buffer.from([0, 255, 16]).toString("base64")));
 });
