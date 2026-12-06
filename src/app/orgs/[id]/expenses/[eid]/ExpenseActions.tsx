@@ -1,5 +1,6 @@
 "use client";
 
+import { paymentErrorText } from "@/chain/stellar/cavos/prepare";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getChainReader, getChainSigner } from "@/chain/registry";
@@ -52,7 +53,7 @@ function Panel(p: Props) {
     try {
       const out = await fn();
       for (const o of out ? [out].flat() : []) toast[o.kind](t(o.message)); // errors stay inline, below; toasts are for successes and info
-    } catch (e) { setError((e as Error).message); } finally { setBusy(""); setNote(""); router.refresh(); } // progress notes only live while the action runs
+    } catch (e) { const m = (e as Error).message; const known = paymentErrorText(m); setError(known ? t(known) : m); } finally { setBusy(""); setNote(""); router.refresh(); } // progress notes only live while the action runs
   }
 
   // While the request is waiting on the chain, check it every ~10 s (other admins may have voted).

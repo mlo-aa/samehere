@@ -3,8 +3,9 @@
 //  connect  → Cavos opens the wallet with the Supabase identity (no second login)
 //  create   → the account does not exist on Stellar yet: create it
 //  fund     → it has no test XLM for network fees: ask the testnet faucet
+//  trustline→ open the Circle testnet USDC trustline (sponsored), so this wallet can be paid in USDC
 //  link     → sign a one-time message and let the server save the G address
-export type PrepStep = "connect" | "create" | "fund" | "link";
+export type PrepStep = "connect" | "create" | "fund" | "trustline" | "link";
 export type WalletPhase = "off" | "signed_out" | "preparing" | "ready" | "failed";
 
 /** Under this many stroops (1 XLM = 10,000,000) the wallet asks the faucet for test XLM. */
@@ -14,6 +15,7 @@ export const STEP_TEXT: Record<PrepStep, string> = {
   connect: "Preparing your wallet…",
   create: "Creating your wallet…",
   fund: "Adding test funds for network fees…",
+  trustline: "Enabling USDC on your wallet…",
   link: "Linking your wallet to your account…",
 };
 
@@ -30,4 +32,22 @@ export function bytesToBase64(bytes: Uint8Array): string {
   let bin = "";
   bytes.forEach((b) => { bin += String.fromCharCode(b); });
   return btoa(bin);
+}
+
+export const USDC_TRUSTLINE = { code: "USDC", issuer: "GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5" } as const;
+const HORIZON_TESTNET = "https://horizon-testnet.stellar.org";
+
+/** True when the account already trusts Circle's testnet USDC (so nothing needs signing). Throws when Horizon cannot answer. */
+export async function hasUsdcTrustline(address: string, fetcher: typeof fetch = fetch): Promise<boolean> {
+  const res = await fetcher(`${HORIZON_TESTNET}/accounts/${address}`, { cache: "no-store" });
+  if (res.status === 404) return false;
+  if (!res.ok) throw new Error(`Horizon answered ${res.status}`);
+  const body = (await res.json()) as { balances?: { asset_code?: string; asset_issuer?: string }[] };
+  return !!body.balances?.some((b) => b.asset_code === USDC_TRUSTLINE.code && b.asset_issuer === USDC_TRUSTLINE.issuer);
+}
+
+/** A Soroban payment failing with token error #13 means the payee has no trustline for the asset. */
+export function paymentErrorText(message: string): string | null {
+  if (/Error\(Contract,\s*#13\)/.test(message)) return "The recipient wallet cannot receive USDC yet: it has no USDC trustline. Ask them to open the app once (it enables USDC automatically) and try again.";
+  return null;
 }

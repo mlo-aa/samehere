@@ -10,7 +10,7 @@ import { useCallback, useEffect, useRef, useState } from "react";
 import { CavosProvider, useCavos } from "@cavos/kit/react";
 import type { WalletPort } from "../../port";
 import { CAVOS_MODAL, cavosConfig, cavosDebugEnabled } from "./config";
-import { MIN_BALANCE_STROOPS, bytesToBase64, walletErrorText, type PrepStep, type WalletPhase } from "./prepare";
+import { MIN_BALANCE_STROOPS, USDC_TRUSTLINE, bytesToBase64, hasUsdcTrustline, walletErrorText, type PrepStep, type WalletPhase } from "./prepare";
 
 export interface BridgeState {
   phase: WalletPhase; address: string | null; port: WalletPort | null; step: PrepStep | null; error: string | null;
@@ -114,6 +114,10 @@ function Inner({ onState, userId, onLinked }: { onState: (s: BridgeState) => voi
           const r = await post("/api/wallet/fund", { wallet: stellar.address });
           if (!r.ok) throw Object.assign(new Error(r.body.code === "network_unavailable" ? "network" : "faucet"), { code: r.body.code ?? `fund_${r.status}` });
         }
+        setStep("trustline");
+        try { // never blocks the wallet: without it the person can still use the app, they just cannot be paid in USDC yet
+          if (!(await hasUsdcTrustline(stellar.address))) await stellar.addTrustline(USDC_TRUSTLINE);
+        } catch (e) { console.error("[cavos] USDC trustline failed", describeError(e)); }
         setStep("link");
         const mine = await json<{ wallet?: string | null }>("/api/wallet/link");
         const firstLink = mine.body.wallet !== stellar.address;
