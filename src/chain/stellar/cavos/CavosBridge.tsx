@@ -171,7 +171,7 @@ function Inner({ onState, userId, onLinked }: { onState: (s: BridgeState) => voi
   const failed = !!error || !!authDetail;
   const retryable = !stellar && !!authDetail && /ghash/i.test(authDetail.message);
   useEffect(() => {
-    if (failed) console.error("[cavos] wallet failed", { code: errorCode ?? authDetail?.code ?? "unknown", message: errorMessage ?? authDetail?.message ?? "", step, walletStatus, authError, authChain: errorChain(authError) });
+    if (failed) console.error("[cavos] wallet failed", { code: errorCode ?? authDetail?.code ?? "unknown", message: errorMessage ?? authDetail?.message ?? "", step, walletStatus: statusRef.current, authError, authChain: errorChain(authError) });
   }, [failed, errorCode, errorMessage, authDetail, step, authError]);
   useEffect(() => {
     const port: WalletPort | null = ready && stellar ? {
