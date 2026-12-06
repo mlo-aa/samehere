@@ -10,7 +10,7 @@ vi.mock("@/lib/supabase/client", () => ({ createSupabaseBrowser: () => ({ auth: 
   getSession: async () => ({ data: { session: { user: { id: "u1", email: "a@x.test" }, access_token: "t" } } }),
   onAuthStateChange: () => ({ data: { subscription: { unsubscribe() {} } } }),
 } }) }));
-vi.mock("./config", () => ({ cavosConfigured: true }));
+vi.mock("./config", () => ({ cavosConfigured: true, cavosDebugEnabled: () => false }));
 vi.mock("next/dynamic", async () => {
   const React = await import("react");
   return { default: () => function Bridge({ onState }: { onState: (s: BridgeState) => void }) {
@@ -23,7 +23,7 @@ vi.mock("next/dynamic", async () => {
     return null;
   } };
 });
-const { CavosWalletProvider, useCavosWallet } = await import("./CavosWallet");
+const { CavosWalletProvider, CONNECT_WATCHDOG_MS, useCavosWallet } = await import("./CavosWallet");
 const Probe = () => { const w = useCavosWallet(); return <p data-testid="phase">{w.phase}</p>; };
 beforeEach(() => { h.mounts = 0; h.next = []; });
 afterEach(cleanup);
@@ -45,5 +45,32 @@ describe("CavosWalletProvider", () => {
     await act(async () => { render(<CavosWalletProvider><Probe /></CavosWalletProvider>); });
     expect(h.mounts).toBe(1);
     expect(screen.getByTestId("phase").textContent).toBe("failed");
+  });
+  it("a first connect that stays silent is started over twice, then shown as a failure with Retry", async () => {
+    vi.useFakeTimers();
+    try {
+      const silent = { phase: "preparing" as const, step: "connect" as const, error: null };
+      h.next = [silent, silent, silent, { phase: "ready", address: "G" + "A".repeat(55), error: null }];
+      await act(async () => { render(<CavosWalletProvider><Probe /></CavosWalletProvider>); });
+      expect(h.mounts).toBe(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(CONNECT_WATCHDOG_MS + 10); });
+      expect(h.mounts).toBe(2);
+      await act(async () => { await vi.advanceTimersByTimeAsync(CONNECT_WATCHDOG_MS + 10); });
+      expect(h.mounts).toBe(3);
+      expect(screen.getByTestId("phase").textContent).toBe("preparing");
+      await act(async () => { await vi.advanceTimersByTimeAsync(CONNECT_WATCHDOG_MS + 10); });
+      expect(screen.getByTestId("phase").textContent).toBe("failed");
+      expect(h.mounts).toBe(3);
+    } finally { vi.useRealTimers(); }
+  });
+  it("a wallet that opens in time is never restarted", async () => {
+    vi.useFakeTimers();
+    try {
+      h.next = [{ phase: "ready", address: "G" + "A".repeat(55), error: null }];
+      await act(async () => { render(<CavosWalletProvider><Probe /></CavosWalletProvider>); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(CONNECT_WATCHDOG_MS * 3); });
+      expect(h.mounts).toBe(1);
+      expect(screen.getByTestId("phase").textContent).toBe("ready");
+    } finally { vi.useRealTimers(); }
   });
 });

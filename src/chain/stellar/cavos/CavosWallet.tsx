@@ -7,7 +7,7 @@ import { useRouter } from "next/navigation";
 import { createContext, useCallback, useContext, useEffect, useRef, useState, type ReactNode } from "react";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import type { WalletPort } from "../../port";
-import { cavosConfigured } from "./config";
+import { cavosConfigured, cavosDebugEnabled } from "./config";
 import type { PrepStep, WalletPhase } from "./prepare";
 import type { BridgeState } from "./CavosBridge";
 
@@ -75,6 +75,10 @@ async function currentToken(): Promise<string> {
   });
 }
 
+/** How long a first connect may stay silent before it is started over. */
+const SHOW_CODE = cavosDebugEnabled();
+export const CONNECT_WATCHDOG_MS = 20_000;
+
 export function CavosWalletProvider({ children }: { children: ReactNode }) {
   const identity = useIdentity();
   const router = useRouter();
@@ -89,10 +93,27 @@ export function CavosWalletProvider({ children }: { children: ReactNode }) {
     if (state.phase === "ready") autoRetried.current = false;
     setLive({ userId, state });
   }, [userId]);
+  // Some first connects never answer at all (no error, so nothing above fires): after CONNECT_WATCHDOG_MS without an address, start over,
+  // up to twice; a third silence is shown as a failure with Retry instead of an endless "getting ready".
+  const [timedOut, setTimedOut] = useState(false);
+  const watchdogRuns = useRef(0);
+  const noAddress = !live || live.userId !== userId || !live.state.address;
+  const waiting = cavosConfigured && !!identity && !timedOut && noAddress && (!live || live.state.phase === "preparing");
+  useEffect(() => {
+    if (!waiting) return;
+    const timer = setTimeout(() => {
+      if (watchdogRuns.current < 2) { watchdogRuns.current += 1; console.warn("[cavos] the wallet did not open in time: starting over", { run: watchdogRuns.current }); setLive(null); setAttempt((n) => n + 1); }
+      else { console.error("[cavos] the wallet did not open after two restarts"); setTimedOut(true); }
+    }, CONNECT_WATCHDOG_MS);
+    return () => clearTimeout(timer);
+  }, [waiting, attempt]);
+  useEffect(() => { if (live?.state.address) watchdogRuns.current = 0; }, [live]);
   const mineRaw = live && live.userId === userId ? live.state : null; // never show the previous person's wallet while the next one opens
   // "Retry" with no wallet yet means the connect itself failed (nothing inside the provider re-runs it): start the provider over.
   const mine = mineRaw && !mineRaw.address ? { ...mineRaw, retry: () => { setLive(null); setAttempt((n) => n + 1); } } : mineRaw;
-  const value: CavosWalletState = !cavosConfigured ? base("off") : !identity ? base("signed_out") : mine ?? { ...base("preparing"), step: "connect" };
+  const timeoutState: CavosWalletState = { ...base("failed"), error: "We could not reach your wallet in time. Try again.", errorCode: SHOW_CODE ? "timeout" : null, errorDetail: SHOW_CODE ? "timeout: no answer from the wallet after 3 tries" : null,
+    retry: () => { watchdogRuns.current = 0; setTimedOut(false); setLive(null); setAttempt((n) => n + 1); } };
+  const value: CavosWalletState = !cavosConfigured ? base("off") : !identity ? base("signed_out") : timedOut ? timeoutState : mine ?? { ...base("preparing"), step: "connect" };
   return (
     <Ctx.Provider value={value}>
       {cavosConfigured && identity && <Bridge key={`${identity.userId}:${attempt}`} identity={identity} getToken={currentToken} onState={report} onLinked={refresh} />}

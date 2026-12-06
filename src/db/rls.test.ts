@@ -64,7 +64,7 @@ beforeAll(async () => {
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
     alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
   `);
-  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql", "0006_passkeys.sql", "0007_passkey_sessions_rate_limits.sql", "0008_org_profile.sql", "0009_invite_links.sql", "0010_public_page_timeline.sql", "0011_user_wallets.sql", "0012_app_invites.sql", "0013_admin_app_invites.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
+  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql", "0006_passkeys.sql", "0007_passkey_sessions_rate_limits.sql", "0008_org_profile.sql", "0009_invite_links.sql", "0010_public_page_timeline.sql", "0011_user_wallets.sql", "0012_app_invites.sql", "0013_admin_app_invites.sql", "0014_pending_admin_invite_active.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
   await db.query(`select set_config('request.jwt.claim.role', 'service_role', false)`);
   await db.exec(`
     insert into auth.users (id, email) values
@@ -1096,5 +1096,29 @@ describe("admin_invites by link + code (migration 0013)", () => {
     const a = await mk("TWO1"), b = await mk("TWO2");
     expect(await accept(a, NEW2)).toBe(ORG_A);
     expect(await accept(b, NEW2)).toBeNull();
+  });
+});
+
+describe("has_pending_admin_invite (migration 0014)", () => {
+  const server = { role: "service_role" as const };
+  const P = "00000000-0000-4000-8000-0000007b0001";
+  const pending = async (uid: string, email: string) => {
+    await db.query(`select set_config('request.jwt.claim.email', $1, false)`, [email]);
+    try { return (await as(as_(uid), () => db.query<{ p: boolean }>(`select has_pending_admin_invite() as p`))).rows[0].p; }
+    finally { await db.query(`select set_config('request.jwt.claim.email', '', false)`); }
+  };
+  beforeAll(async () => {
+    await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations/0014_pending_admin_invite_active.sql"), "utf8")); // the 0005 idempotency test above re-created the old function
+    await db.exec(`insert into auth.users (id, email, email_confirmed_at) values ('${P}','pend@x.test', now())`);
+    await as(server, () => db.query(`insert into admin_invites (org_id, invited_by, email) values ($1, $2, 'pend@x.test')`, [ORG_A, U.alice]));
+  });
+  it("is true while the invited person is not yet an admin, false once they are one or were added on chain", async () => {
+    expect(await pending(P, "pend@x.test")).toBe(true);
+    await as(server, () => db.query(`update admin_invites set added_on_chain_at = now() where email = 'pend@x.test'`));
+    expect(await pending(P, "pend@x.test")).toBe(false);
+  });
+  it("is false for someone who already is an admin of that organization even if the invitation row is still open", async () => {
+    await as(server, () => db.query(`insert into admin_invites (org_id, invited_by, email) values ($1, $2, 'alice@x.test') on conflict do nothing`, [ORG_A, U.alice]));
+    expect(await pending(U.alice, "alice@x.test")).toBe(false);
   });
 });
