@@ -9,6 +9,7 @@ import PageHeader from "@/components/ui/PageHeader";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 import { getT } from "@/i18n/server";
 import { createSupabaseServer } from "@/lib/supabase/server";
+import PasskeyOffer from "@/components/PasskeyOffer";
 import WalletPreparing from "@/components/WalletPreparing";
 import { claimInvitesFor, getSessionAmr } from "@/server/invites";
 
@@ -45,6 +46,7 @@ async function Content() {
           <TourButton className="btn btn-outline" />
         </>}
       />
+      <PasskeyOffer />
       <WalletPreparing />
       {(orgs ?? []).length === 0 ? (
         <EmptyState title={t("You are not in an organization yet")} action={<Link href="/orgs/new" className="btn btn-outline">{t("Create one")}</Link>}>

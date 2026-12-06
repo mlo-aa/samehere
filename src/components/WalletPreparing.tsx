@@ -17,9 +17,10 @@ export default function WalletPreparing({ compact = false }: { compact?: boolean
     return (
       <div role="alert" className="notice notice-danger flex flex-wrap items-center justify-between gap-2">
         <span>{t(w.error ?? "We could not prepare your wallet. Try again.")}</span>
-        <button type="button" onClick={w.retry} className="btn btn-outline btn-sm">{t("Try again")}</button>
+        <button type="button" onClick={w.retry} className="btn btn-outline btn-sm">{t("Retry")}</button>
       </div>
     );
   }
-  return <p role="status" aria-live="polite" className="notice" data-testid="wallet-preparing">{t(STEP_TEXT[w.step ?? "connect"])}</p>;
+  const text = STEP_TEXT[w.step ?? "connect"];
+  return <p role="status" aria-live="polite" className="notice" data-testid="wallet-preparing">{t(text)}</p>;
 }

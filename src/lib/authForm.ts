@@ -26,13 +26,24 @@ export function safeNext(raw: string | null, origin = "http://localhost"): strin
 export const AUTH_LINK_ERROR = "The link expired or was opened in another browser. Request a new one.";
 export const authLinkError = (t: T = id) => t("The link expired or was opened in another browser. Request a new one.");
 
+/** Where the password-reset email sends the person: the callback turns the link into a session, then /reset asks for the new password. */
+export const resetRedirect = (origin: string): string => `${origin}/auth/callback?next=${encodeURIComponent("/reset")}`;
+
+export function validateNewPassword(password: string, again: string, t: T = id): string | null {
+  if (password.length < MIN_PASSWORD) return t("The password needs at least {n} characters.", { n: MIN_PASSWORD });
+  if (password !== again) return t("The two passwords are not the same.");
+  return null;
+}
+
 export function friendlyAuthError(message: string, code?: string, t: T = id): string {
   const m = `${code ?? ""} ${message}`.toLowerCase();
   if (/invalid login|invalid_credentials/.test(m)) return t("Wrong email or password.");
   if (/already registered|user_already_exists/.test(m)) return t("That email already has an account. Sign in instead.");
   if (/rate limit|over_.*_rate_limit|too many/.test(m)) return t("Too many attempts. Wait a few minutes and try again.");
+  if (/same_password|different from the old/.test(m)) return t("Choose a password you have not used before.");
   if (/weak_password|password should/.test(m)) return t("Choose a stronger password (at least {n} characters).", { n: MIN_PASSWORD });
   if (/email not confirmed|email_not_confirmed/.test(m)) return t("Confirm your email first: check your inbox for the link.");
+  if (/session.{0,12}(missing|not found)|not authenticated|jwt|refresh_token/.test(m)) return t("The link expired or was opened in another browser. Request a new one.");
   return t("Something went wrong. Try again in a moment.");
 }
 
