@@ -5,7 +5,7 @@ import { createSupabaseServer } from "@/lib/supabase/server";
 import { errorResponse, readerFor, requestDomain } from "@/server/http";
 import { issueWalletChallenge, supabaseNonceStore } from "@/server/walletProof";
 
-const Body = z.object({ chain: z.enum(["solana", "stellar"]).default("solana"), wallet: z.string().min(1).max(64), purpose: z.enum(["register-organization", "claim-admin"]) });
+const Body = z.object({ chain: z.enum(["solana", "stellar"]).default("solana"), wallet: z.string().min(1).max(64), purpose: z.enum(["register-organization", "claim-admin", "link-wallet"]) });
 
 // Step 1 of proving wallet control: the server issues a one-time challenge (nonce valid for 5 minutes).
 export async function POST(request: Request) {

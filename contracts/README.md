@@ -5,8 +5,8 @@ The shared account of a samehere organization on Stellar: admins approve, nobody
 | | |
 | --- | --- |
 | Network | Stellar **testnet** (`Test SDF Network ; September 2015`). Never mainnet. |
-| Reference instance | `CCVDMQDBCGDJNPLZKUSUC4TZ7BHAXGANWE7OOCER5ZT2VFNMTDR6UJ3F` ([stellar.expert](https://stellar.expert/explorer/testnet/contract/CCVDMQDBCGDJNPLZKUSUC4TZ7BHAXGANWE7OOCER5ZT2VFNMTDR6UJ3F)) |
-| WASM hash (what new treasuries deploy) | `8e784c1fa9d47589ea8722089efd23b3079e010627cf18f4075e48453e94cb33` → `NEXT_PUBLIC_STELLAR_TREASURY_WASM_HASH` |
+| Reference instance (v1, kept as it was) | `CCVDMQDBCGDJNPLZKUSUC4TZ7BHAXGANWE7OOCER5ZT2VFNMTDR6UJ3F` ([stellar.expert](https://stellar.expert/explorer/testnet/contract/CCVDMQDBCGDJNPLZKUSUC4TZ7BHAXGANWE7OOCER5ZT2VFNMTDR6UJ3F)) |
+| WASM hash (what new treasuries deploy) | `b067acd12c11961b2849742b067b3fd837e294237eea4bc0d3beff1226c910fe` (contract **v2**) → `NEXT_PUBLIC_STELLAR_TREASURY_WASM_HASH`. The first contract (v1, `8e784c1f…cb33`) cannot change its admins; treasuries made with it show a notice to create a new one. |
 | Asset | Circle USDC **testnet**: `USDC-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5` (7 decimals) |
 | Asset contract (SAC) | `CBIELTK6YBZJU5UP2WWQEUCYKLPU6AUNZ2BQ4WWFEIE3USCIHMXQDAMA` |
 
@@ -25,16 +25,34 @@ treasury (a contract account, `C...`) go through the asset's SAC (`transfer`), *
 | `execute(caller, id)` | an admin | pays `to` through the asset's SAC, once, only if approved and the team is ready. Emits `executed(id) -> (to, amount, memo)`. |
 | `get_config()`, `get_proposal(id)`, `proposal_count()` | anyone | reads. Proposal status: 0 active, 1 approved, 2 executed, 3 rejected. |
 
+### v2: changing the team, upgrading, emergency recovery
+
+| Function | Who | What |
+| --- | --- | --- |
+| `propose_replace(creator, old, new) -> u64` | any admin | opens a proposal to swap admin `old` for `new`. Same `approve` / `reject` as a payment; `execute` applies it. The threshold and the declared team do not change. Checked again at `execute` (the team may have changed). If `old` was the owner, the ownership moves to `new`. |
+| `propose_upgrade(creator, wasm_hash) -> u64` | any admin | opens a proposal to run other contract code (`memo` holds the hash of an uploaded WASM). Applied by `execute`. |
+| `start_recovery(owner, admins, threshold)` | the owner only | EMERGENCY (see the risk below). Names the declared team (exactly `declared_members` admins and `declared_threshold`) that takes over after **7 days**. |
+| `cancel_recovery(caller)` | any current admin | stops a pending recovery. |
+| `finish_recovery(owner)` | the owner only, after the wait | the named team replaces the admins and the threshold; `epoch` goes up, so every proposal opened before is `Stale` (cannot be voted or executed). |
+| `get_recovery()`, `version()` | anyone | the pending recovery (or none); `2`. A v1 treasury has no `version()`: that is how the app tells them apart. |
+
+Proposal fields added in v2: `kind` (0 pay, 1 replace, 2 upgrade), `old` (the admin leaving), `epoch`. Config fields: `owner` (the first admin; follows the seat when replaced) and `epoch`.
+New errors: `Stale 15, NotOwner 16, RecoveryPending 17, NoRecovery 18, TooEarly 19, InvalidRecovery 20`.
+
+**The emergency recovery is a risk, on purpose isolated.** It is a back door for one case: so many admins lost their keys that the threshold can never be reached again (for example 2 of 3 lost). It is not governed by the threshold. What limits it: only the owner can start it; nothing happens for 7 days; any current admin can cancel it during that time; it can only install the declared team shape (same number of admins and threshold); and proposals opened before it become stale. What it does not limit: whoever controls the owner's wallet, if nobody cancels in 7 days, takes the treasury (a single remaining admin that is not watching is enough for that). Keep the owner's wallet safe, give it a passkey, and cancel any recovery you did not start.
+A lone admin can also cancel a legitimate recovery; that is the price of the safeguard.
+
 Errors: `AlreadyInitialized 1, NotInitialized 2, InvalidConfig 3, NotAdmin 4, TeamNotReady 5, InvalidAmount 6, NoSuchProposal 7, NotActive 8, AlreadyVoted 9, NotApproved 10, NotBootstrap 11, AlreadyMember 12, NoFreeSeat 13, InvalidTeamChange 14`.
 
 ## Build, test, deploy
 
 ```bash
 cd contracts
-cargo test                                                            # 11 tests, native
+cargo test                                                            # 22 tests, native
 rustup target add wasm32v1-none
 cargo build --release --target wasm32v1-none -p samehere-treasury     # target/wasm32v1-none/release/samehere_treasury.wasm
-cd .. && pnpm tsx scripts/stellar-deploy.ts                           # uploads the WASM and creates a reference instance (testnet, throwaway key in .keys/)
+cd .. && pnpm tsx scripts/stellar-upload-wasm.ts                       # uploads the WASM and prints its hash (testnet, throwaway key in .keys/)
+pnpm tsx scripts/stellar-deploy.ts                           # uploads the WASM and creates a reference instance
 ```
 
 `Cargo.lock` pins `ed25519-dalek` 2.2.0 (3.0.0 does not build with soroban-sdk 23 test utilities).

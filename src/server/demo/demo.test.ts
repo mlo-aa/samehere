@@ -45,7 +45,7 @@ function world() {
   let chains = 0;
   const chain: DemoChain = {
     address: (k) => wallets[k],
-    createTreasury: async () => { chains++; return { chain: "solana", multisigRef: `Multisig${chains}`, treasuryAddress: `Vault${chains}`, asset: { code: "USDC", id: "MintAddr1111", decimals: 6 }, threshold: 2, members: Object.values(wallets).slice(0, 3) }; },
+    fundTreasury: async () => "txhash", createTreasury: async () => { chains++; return { chain: "stellar", multisigRef: `Multisig${chains}`, treasuryAddress: `Vault${chains}`, asset: { code: "USDC", id: "MintAddr1111", decimals: 7 }, threshold: 2, members: Object.values(wallets).slice(0, 3) }; },
   };
   return { db, chain, orgs, files, users };
 }
@@ -60,8 +60,8 @@ describe("seedDemo", () => {
     expect(org.members.filter((m) => m.role === "admin").map((m) => m.wallet)).toEqual(["AdminBWallet1111", "AdminAWallet1111", "AdminCWallet1111"]);
     expect(org.funds.map((f) => f.name)).toEqual(["Community Event (demo)"]);
     expect(org.expenses).toHaveLength(1);
-    expect(org.expenses[0]).toMatchObject({ concept: STORY.concept, amountUnits: "1000000000", payoutAddress: "RequesterWallet11", category: "venue" });
-    expect(s.incomeUnits).toBe("3000000000"); // the income is NOT seeded: it arrives on the chain during the demo
+    expect(org.expenses[0]).toMatchObject({ concept: STORY.concept, amountUnits: "10000000000", payoutAddress: "RequesterWallet11", category: "venue" });
+    expect(s.incomeUnits).toBe("30000000000"); // the income is NOT seeded: it arrives on the chain during the demo
   });
   it("the receipt is in the private bucket under org/expense/file, and the stored hash is the hash of those exact bytes", async () => {
     const w = world();
@@ -103,9 +103,9 @@ describe("the figures of the demo, formatted the way the screens do (as text, in
     const { fundSummary, checkLiquidity } = await import("@/domain/liquidity");
     const { formatUnits } = await import("@/domain/money");
     const sum = fundSummary([{ fundId: null, amountUnits: STORY.incomeUnits }], [{ fundId: "f", status: "solicitado", amountUnits: STORY.requestUnits }], "f");
-    expect(`${formatUnits(sum.free.toString(), 6)} USDC`).toBe("-1000 USDC"); // the incomes page
+    expect(`${formatUnits(sum.free.toString(), 7)} USDC`).toBe("-1000 USDC"); // the incomes page
     const c = checkLiquidity({ fundId: "f", incomes: [], expenses: [{ fundId: "f", status: "solicitado", amountUnits: STORY.requestUnits }], balanceUnits: STORY.incomeUnits, reserveUnits: "0" });
-    expect(`${formatUnits(c.fundFree.toString(), 6)}`).toBe("-1000"); // the "(free after this request: ...)" hint
+    expect(`${formatUnits(c.fundFree.toString(), 7)}`).toBe("-1000"); // the "(free after this request: ...)" hint
   });
 });
 

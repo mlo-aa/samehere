@@ -194,3 +194,213 @@ fn a_proposal_cannot_pay_more_than_the_treasury_has() {
     assert!(s.client.try_execute(&s.admins[0], &id).is_err());
     assert_eq!(s.client.get_proposal(&id).status, APPROVED);
 }
+
+// ---------------------------------------------------------------- v2: team rotation, upgrade, emergency recovery
+use soroban_sdk::testutils::{Ledger, LedgerInfo};
+
+fn approve_all(s: &Setup, id: u64, voters: &[usize]) {
+    for &i in voters {
+        s.client.approve(&s.admins[i], &id);
+    }
+}
+
+fn advance(s: &Setup, secs: u64) {
+    let mut li: LedgerInfo = s.env.ledger().get();
+    li.timestamp += secs;
+    s.env.ledger().set(li);
+}
+
+#[test]
+fn version_is_2_and_the_owner_is_the_first_admin() {
+    let s = setup(3, 2);
+    assert_eq!(s.client.version(), 2);
+    assert_eq!(s.client.get_config().owner, s.admins[0]);
+    assert_eq!(s.client.get_config().epoch, 0);
+}
+
+#[test]
+fn any_admin_proposes_a_replacement_and_the_threshold_applies_it() {
+    let s = setup(3, 2);
+    let newcomer = Address::generate(&s.env);
+    // a stranger cannot propose
+    assert_eq!(s.client.try_propose_replace(&newcomer, &s.admins[2], &newcomer), Err(Ok(Error::NotAdmin)));
+    // admin 1 (not the owner) proposes to replace admin 2
+    let id = s.client.propose_replace(&s.admins[1], &s.admins[2], &newcomer);
+    assert_eq!(s.client.get_proposal(&id).kind, REPLACE);
+    assert_eq!(s.client.try_execute(&s.admins[0], &id), Err(Ok(Error::NotApproved)));
+    approve_all(&s, id, &[0, 1]);
+    s.client.execute(&s.admins[0], &id);
+    let c = s.client.get_config();
+    assert_eq!(c.threshold, 2);
+    assert!(c.admins.contains(&newcomer));
+    assert!(!c.admins.contains(&s.admins[2]));
+    assert_eq!(c.admins.len(), 3);
+    // the removed admin can no longer act, the new one can
+    assert_eq!(s.client.try_propose(&s.admins[2], &newcomer, &1, &memo(&s.env, 1)), Err(Ok(Error::NotAdmin)));
+    s.client.propose(&newcomer, &Address::generate(&s.env), &1, &memo(&s.env, 1));
+    // once only
+    assert_eq!(s.client.try_execute(&s.admins[0], &id), Err(Ok(Error::NotApproved)));
+}
+
+#[test]
+fn replacement_is_validated_when_proposed_and_again_when_executed() {
+    let s = setup(3, 2);
+    let stranger = Address::generate(&s.env);
+    let newcomer = Address::generate(&s.env);
+    // the old one must be an admin; the new one must not be
+    assert_eq!(s.client.try_propose_replace(&s.admins[0], &stranger, &newcomer), Err(Ok(Error::InvalidTeamChange)));
+    assert_eq!(s.client.try_propose_replace(&s.admins[0], &s.admins[1], &s.admins[2]), Err(Ok(Error::AlreadyMember)));
+    assert_eq!(s.client.try_propose_replace(&s.admins[0], &s.admins[1], &s.admins[1]), Err(Ok(Error::AlreadyMember)));
+    // two proposals to bring the same newcomer: the second one fails to execute (it would be a duplicate seat)
+    let a = s.client.propose_replace(&s.admins[0], &s.admins[1], &newcomer);
+    let b = s.client.propose_replace(&s.admins[0], &s.admins[2], &newcomer);
+    approve_all(&s, a, &[0, 1]);
+    approve_all(&s, b, &[0, 1]);
+    s.client.execute(&s.admins[0], &a);
+    assert_eq!(s.client.try_execute(&s.admins[0], &b), Err(Ok(Error::InvalidTeamChange)));
+    assert_eq!(s.client.get_config().admins.len(), 3);
+}
+
+#[test]
+fn replacing_the_owner_moves_the_ownership_to_the_new_admin() {
+    let s = setup(3, 2);
+    let newcomer = Address::generate(&s.env);
+    let id = s.client.propose_replace(&s.admins[1], &s.admins[0], &newcomer);
+    approve_all(&s, id, &[1, 2]);
+    s.client.execute(&s.admins[1], &id);
+    assert_eq!(s.client.get_config().owner, newcomer);
+}
+
+#[test]
+fn a_replacement_works_while_one_admin_is_lost_and_the_threshold_is_still_reachable() {
+    // admin 2 lost the key: admins 0 and 1 (2 of 3) replace them and the treasury keeps paying
+    let s = setup(3, 2);
+    let newcomer = Address::generate(&s.env);
+    let id = s.client.propose_replace(&s.admins[0], &s.admins[2], &newcomer);
+    approve_all(&s, id, &[0, 1]);
+    s.client.execute(&s.admins[1], &id);
+    let to = Address::generate(&s.env);
+    let pid = s.client.propose(&s.admins[0], &to, &100, &memo(&s.env, 9));
+    s.client.approve(&s.admins[0], &pid);
+    s.client.approve(&newcomer, &pid);
+    s.client.execute(&s.admins[0], &pid);
+    assert_eq!(balance(&s, &to), 100);
+}
+
+#[test]
+fn a_payment_still_needs_a_ready_team_but_a_replacement_does_not() {
+    // 2 admins of the declared 3: payments are refused, rotation is not
+    let s = setup(2, 2);
+    assert_eq!(s.client.try_propose(&s.admins[0], &Address::generate(&s.env), &1, &memo(&s.env, 1)), Err(Ok(Error::TeamNotReady)));
+    let newcomer = Address::generate(&s.env);
+    let id = s.client.propose_replace(&s.admins[0], &s.admins[1], &newcomer);
+    approve_all(&s, id, &[0, 1]);
+    s.client.execute(&s.admins[0], &id);
+    assert!(s.client.get_config().admins.contains(&newcomer));
+}
+
+#[test]
+fn an_upgrade_is_a_proposal_with_the_same_approvals() {
+    let s = setup(3, 2);
+    let hash = BytesN::from_array(&s.env, &[5u8; 32]);
+    assert_eq!(s.client.try_propose_upgrade(&Address::generate(&s.env), &hash), Err(Ok(Error::NotAdmin)));
+    let id = s.client.propose_upgrade(&s.admins[0], &hash);
+    let p = s.client.get_proposal(&id);
+    assert_eq!((p.kind, p.memo.clone()), (UPGRADE, hash));
+    assert_eq!(s.client.try_execute(&s.admins[0], &id), Err(Ok(Error::NotApproved)));
+    s.client.approve(&s.admins[0], &id);
+    assert_eq!(s.client.try_execute(&s.admins[0], &id), Err(Ok(Error::NotApproved)));
+    s.client.approve(&s.admins[1], &id);
+    assert_eq!(s.client.get_proposal(&id).status, APPROVED);
+    // the code of an upload that does not exist cannot be installed (the host refuses it): nothing is applied
+    assert!(s.client.try_execute(&s.admins[0], &id).is_err());
+}
+
+#[test]
+fn emergency_recovery_waits_seven_days_and_only_the_owner_can_run_it() {
+    let s = setup(3, 2);
+    let team: std::vec::Vec<Address> = (0..3).map(|_| Address::generate(&s.env)).collect();
+    let named = vec![&s.env, team[0].clone(), team[1].clone(), team[2].clone()];
+    // not the owner
+    assert_eq!(s.client.try_start_recovery(&s.admins[1], &named, &2), Err(Ok(Error::NotOwner)));
+    // the team must have the declared shape
+    let two = vec![&s.env, team[0].clone(), team[1].clone()];
+    assert_eq!(s.client.try_start_recovery(&s.admins[0], &two, &2), Err(Ok(Error::InvalidRecovery)));
+    assert_eq!(s.client.try_start_recovery(&s.admins[0], &named, &1), Err(Ok(Error::InvalidRecovery)));
+    let dup = vec![&s.env, team[0].clone(), team[0].clone(), team[1].clone()];
+    assert_eq!(s.client.try_start_recovery(&s.admins[0], &dup, &2), Err(Ok(Error::InvalidRecovery)));
+    assert_eq!(s.client.try_finish_recovery(&s.admins[0]), Err(Ok(Error::NoRecovery)));
+
+    let t0 = s.env.ledger().timestamp();
+    s.client.start_recovery(&s.admins[0], &named, &2);
+    assert_eq!(s.client.get_recovery().unwrap().ready_at, t0 + RECOVERY_DELAY_SECS);
+    assert_eq!(s.client.try_start_recovery(&s.admins[0], &named, &2), Err(Ok(Error::RecoveryPending)));
+    // too early, even one second before
+    assert_eq!(s.client.try_finish_recovery(&s.admins[0]), Err(Ok(Error::TooEarly)));
+    advance(&s, RECOVERY_DELAY_SECS - 1);
+    assert_eq!(s.client.try_finish_recovery(&s.admins[0]), Err(Ok(Error::TooEarly)));
+    advance(&s, 1);
+    // nobody else can finish it
+    assert_eq!(s.client.try_finish_recovery(&s.admins[1]), Err(Ok(Error::NotOwner)));
+    s.client.finish_recovery(&s.admins[0]);
+    let c = s.client.get_config();
+    assert_eq!(c.threshold, 2);
+    assert_eq!(c.epoch, 1);
+    assert!(c.admins.contains(&team[0]) && c.admins.contains(&team[2]));
+    assert!(!c.admins.contains(&s.admins[1]));
+    assert!(s.client.get_recovery().is_none());
+    // the new team pays
+    let to = Address::generate(&s.env);
+    let id = s.client.propose(&team[0], &to, &50, &memo(&s.env, 3));
+    s.client.approve(&team[0], &id);
+    s.client.approve(&team[1], &id);
+    s.client.execute(&team[2], &id);
+    assert_eq!(balance(&s, &to), 50);
+}
+
+#[test]
+fn any_current_admin_cancels_a_recovery() {
+    let s = setup(3, 2);
+    let team: std::vec::Vec<Address> = (0..3).map(|_| Address::generate(&s.env)).collect();
+    let named = vec![&s.env, team[0].clone(), team[1].clone(), team[2].clone()];
+    assert_eq!(s.client.try_cancel_recovery(&s.admins[1]), Err(Ok(Error::NoRecovery)));
+    s.client.start_recovery(&s.admins[0], &named, &2);
+    assert_eq!(s.client.try_cancel_recovery(&Address::generate(&s.env)), Err(Ok(Error::NotAdmin)));
+    s.client.cancel_recovery(&s.admins[2]);
+    assert!(s.client.get_recovery().is_none());
+    advance(&s, RECOVERY_DELAY_SECS + 1);
+    assert_eq!(s.client.try_finish_recovery(&s.admins[0]), Err(Ok(Error::NoRecovery)));
+    // the owner can try again afterwards
+    s.client.start_recovery(&s.admins[0], &named, &2);
+}
+
+#[test]
+fn proposals_opened_before_a_recovery_are_stale() {
+    let s = setup(3, 2);
+    let to = Address::generate(&s.env);
+    let old = s.client.propose(&s.admins[1], &to, &200, &memo(&s.env, 4));
+    s.client.approve(&s.admins[1], &old);
+    let team: std::vec::Vec<Address> = (0..3).map(|_| Address::generate(&s.env)).collect();
+    let named = vec![&s.env, team[0].clone(), team[1].clone(), team[2].clone()];
+    s.client.start_recovery(&s.admins[0], &named, &2);
+    advance(&s, RECOVERY_DELAY_SECS);
+    s.client.finish_recovery(&s.admins[0]);
+    // the old admins' vote does not count any more, and the proposal cannot move money
+    assert_eq!(s.client.try_approve(&team[0], &old), Err(Ok(Error::Stale)));
+    assert_eq!(s.client.try_reject(&team[0], &old), Err(Ok(Error::Stale)));
+    assert_eq!(s.client.try_execute(&team[0], &old), Err(Ok(Error::Stale)));
+    assert_eq!(balance(&s, &to), 0);
+}
+
+#[test]
+fn recovery_owner_follows_a_replaced_owner() {
+    let s = setup(3, 2);
+    let newcomer = Address::generate(&s.env);
+    let id = s.client.propose_replace(&s.admins[1], &s.admins[0], &newcomer);
+    approve_all(&s, id, &[1, 2]);
+    s.client.execute(&s.admins[1], &id);
+    let named = vec![&s.env, Address::generate(&s.env), Address::generate(&s.env), Address::generate(&s.env)];
+    // the former owner lost the seat and the right
+    assert_eq!(s.client.try_start_recovery(&s.admins[0], &named, &2), Err(Ok(Error::NotOwner)));
+    s.client.start_recovery(&newcomer, &named, &2);
+}

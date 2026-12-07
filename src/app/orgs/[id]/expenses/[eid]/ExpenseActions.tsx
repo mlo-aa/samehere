@@ -1,18 +1,16 @@
 "use client";
 
+import { paymentErrorText } from "@/chain/stellar/pollar/prepare";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getChainSigner } from "@/chain/registry";
+import { getChainReader, getChainSigner } from "@/chain/registry";
 import type { TreasuryRef } from "@/chain/port";
 import { ApprovalStepper, Shape } from "@/components/BrandShapes";
-import { ConnectWalletButton, SolanaWalletProvider, useWalletPort } from "@/chain/solana/wallet";
+import { useWallet } from "@/chain/stellar/pollar/PollarWallet";
+import WalletPreparing from "@/components/WalletPreparing";
 import { CHAIN_CONFIG } from "@/lib/chainConfig";
-import PollarActivate from "@/components/PollarActivate";
-import { activationOf } from "@/app/orgs/new/createOrgFlow";
-import { PollarWalletProvider, pollarConfigured, usePollarWallet } from "@/chain/solana/pollarWallet";
 import type { ExpenseStatus } from "@/domain/expense";
 import { formatUnits } from "@/domain/money";
-import { SOLANA_RPC_URL } from "@/lib/supabase/env";
 import { useToast } from "@/components/ui/Toaster";
 import { useLocale, useT } from "@/i18n/client";
 import { formatUtc } from "@/lib/format";
@@ -32,11 +30,9 @@ const CONFIG = CHAIN_CONFIG;
 
 function Panel(p: Props) {
   const router = useRouter();
-  const phantom = useWalletPort();
-  const pollar = usePollarWallet();
-  // Phantom when connected; otherwise the email wallet (Pollar), if this person signed in with it.
-  const stellar = p.treasury.chain === "stellar";
-  const wallet = stellar ? pollar.stellarPort : (phantom ?? pollar.port);
+  // The person's own wallet (Pollar): it opens after sign-in (see PollarWallet). Null until it is ready.
+  const wallet = useWallet().port;
+  const explorer = useMemo(() => getChainReader(p.treasury.chain, CONFIG), [p.treasury.chain]);
   const signer = useMemo(() => getChainSigner(p.treasury.chain, CONFIG), [p.treasury.chain]);
   const [busy, setBusy] = useState("");
   const [error, setError] = useState("");
@@ -57,7 +53,7 @@ function Panel(p: Props) {
     try {
       const out = await fn();
       for (const o of out ? [out].flat() : []) toast[o.kind](t(o.message)); // errors stay inline, below; toasts are for successes and info
-    } catch (e) { setError((e as Error).message); } finally { setBusy(""); setNote(""); router.refresh(); } // progress notes only live while the action runs
+    } catch (e) { const m = (e as Error).message; const known = paymentErrorText(m); setError(known ? t(known) : m); } finally { setBusy(""); setNote(""); router.refresh(); } // progress notes only live while the action runs
   }
 
   // While the request is waiting on the chain, check it every ~10 s (other admins may have voted).
@@ -80,6 +76,18 @@ function Panel(p: Props) {
   const canExecute = !p.paymentsOff && isMember && p.chain?.status === "aprobada";
   const ref = p.chainRef ? { chainRef: p.chainRef } : null;
 
+  // Executes an approved payment and has the server verify it. Shared by the "Execute" button and by the approval that reaches the threshold.
+  const executeNow = async (): Promise<Outcome[]> => {
+    if (!wallet || !ref) return [];
+    setNote(t("Signing with your wallet: executing the payment..."));
+    const { signature } = await signer.execute(p.treasury, ref, wallet);
+    setNote(t("Executed. Verifying the payment on the chain..."));
+    const r = await refreshChain(signature);
+    if (r.paid && r.paid.paid === false) throw new Error(t("Executed on the chain, but it is NOT marked as paid: {reason}", { reason: t(r.paid.reason ?? "") }));
+    return executeOutcomes(r.paid); // executed for sure; "verified" only if the server said paid === true
+  };
+  // Whoever proposes also votes yes (the contract does not count the proposer by itself, so the app sends the approval right after the proposal is
+  // registered). When that vote already reaches the threshold (1 of 1), the payment is executed in the same action.
   const propose = () => run("propose", async () => {
     if (!wallet) return;
     const prep = await post("propose/prepare");
@@ -88,29 +96,27 @@ function Panel(p: Props) {
       const fmt = (u?: string) => (u ? ` (${t("free after this request: {amount}", { amount: `${formatUnits(u, p.decimals)} ${p.assetCode}` })})` : "");
       throw new Error(`${t(String(prep.json.error))}${d?.reasons?.includes("fund") ? fmt(d.fundFreeUnits) : fmt(d?.treasuryFreeUnits)}`);
     }
-    setNote(t("Approve in Phantom: creating the payment proposal..."));
+    setNote(t("Signing with your wallet: creating the payment proposal..."));
     const created = await signer.createPaymentProposal(p.treasury, prep.json.request as never, wallet);
     setNote(t("Checking on the chain that the proposal pays exactly what was requested..."));
     const reg = await post("propose/register", { chainRef: created.chainRef });
     if (!reg.ok) throw new Error(`${t(reg.json.error ?? "Could not register the proposal")} (${t("it exists on the chain as #{ref}; do not approve it", { ref: created.chainRef })})`);
-    return { kind: "success", message: "Proposal created" };
+    setNote(t("Signing with your wallet: approving your own proposal..."));
+    try { await signer.approve(p.treasury, { chainRef: created.chainRef }, wallet); } catch { await refreshChain(); return { kind: "info", message: "Proposal created, but your approval was not sent. Approve it below." }; }
+    await refreshChain();
+    if (p.treasury.threshold <= 1) { const done = await signer.execute(p.treasury, { chainRef: created.chainRef }, wallet); setNote(t("Executed. Verifying the payment on the chain...")); const r = await refreshChain(done.signature); return executeOutcomes(r.paid); }
+    return { kind: "success", message: "Proposal created and approved" };
   });
   const vote = (kind: "approve" | "reject") => run(kind, async () => {
     if (!wallet || !ref) return;
-    setNote(t("Approve in Phantom..."));
+    const reaches = kind === "approve" && !!p.chain && p.chain.approvals.length + 1 >= p.chain.threshold; // this vote is the last one needed
+    setNote(t("Signing with your wallet..."));
     await signer[kind](p.treasury, ref, wallet);
     await refreshChain();
+    if (reaches) return executeNow(); // the last approval pays in the same action
     return { kind: "success", message: kind === "approve" ? "Approval sent" : "Rejection sent" };
   });
-  const execute = () => run("execute", async () => {
-    if (!wallet || !ref) return;
-    setNote(t("Approve in Phantom: executing the payment..."));
-    const { signature } = await signer.execute(p.treasury, ref, wallet);
-    setNote(t("Executed. Verifying the payment on the chain..."));
-    const r = await refreshChain(signature);
-    if (r.paid && r.paid.paid === false) throw new Error(t("Executed on the chain, but it is NOT marked as paid: {reason}", { reason: t(r.paid.reason ?? "") }));
-    return executeOutcomes(r.paid); // executed for sure; "verified" only if the server said paid === true
-  });
+  const execute = () => run("execute", executeNow);
   const verify = () => run("verify", async () => {
     const r = await refreshChain();
     if (r.paid && r.paid.paid === false) throw new Error(t("Not marked as paid: {reason}", { reason: t(r.paid.reason ?? "") }));
@@ -155,7 +161,7 @@ function Panel(p: Props) {
         <div className="notice flex flex-col gap-1 !text-xs">
           <div><b>{t("On-chain proposal #{ref}", { ref: p.chainRef })}</b></div>
           <div className="break-all">{t("Multisig")} <span className="font-mono">{p.treasury.multisigRef}</span></div>
-          <a className="link" href={`https://explorer.solana.com/address/${p.treasury.multisigRef}?cluster=devnet`} target="_blank" rel="noreferrer">{t("View the multisig on the explorer")}</a>
+          <a className="link" href={explorer.explorerUrl("address", p.treasury.multisigRef)} target="_blank" rel="noreferrer">{t("View the multisig on the explorer")}</a>
         </div>
       )}
 
@@ -179,14 +185,10 @@ function Panel(p: Props) {
 
       {(p.status === "propuesto" || p.status === "aprobado") && (
         <div className="flex flex-col gap-2">
-          {!stellar && <ConnectWalletButton />}
           {p.paymentsOff && <p role="status" className="notice notice-warn">{p.paymentsOff}</p>}
-          {pollarConfigured && (stellar || !phantom) && ((stellar ? pollar.stellarAddress : pollar.address)
-            ? <p className="hint !text-sm">{t("Signed in with your email wallet:")} <span className="font-mono">{short((stellar ? pollar.stellarAddress : pollar.address)!)}</span></p>
-            : stellar
-              ? <PollarActivate activation={activationOf({ ready: pollar.ready, stellarStatus: pollar.stellarStatus, configError: pollar.configError })} reason={pollar.stellarReason} onActivate={pollar.signedIn ? pollar.createStellarWallet : pollar.openLogin} onRetryConfig={pollar.retryConfig} idleLabel={t("Sign in with email instead")} />
-              : <button onClick={pollar.openLogin} className="btn btn-outline btn-sm self-start">{t("Sign in with email instead")}</button>)}
-          {wallet && p.chainMembers && !isMember && <p className="hint !text-sm">{t("This wallet is not a member of the multisig, so it cannot vote.")}</p>}
+          <WalletPreparing />
+          {wallet && <p className="hint !text-sm">{t("Signing with your wallet:")} <span className="font-mono">{short(wallet.address)}</span></p>}
+          {wallet && p.chainMembers && !isMember && <p className="hint !text-sm">{t("Your wallet is not an admin of the shared account, so it cannot vote.")}</p>}
           <div className="flex flex-wrap gap-3">
             {p.chain?.status === "activa" && (
               <>
@@ -210,9 +212,5 @@ function Panel(p: Props) {
 }
 
 export default function ExpenseActions(props: Props) {
-  return (
-    <SolanaWalletProvider rpcUrl={SOLANA_RPC_URL}>
-      <PollarWalletProvider><Panel {...props} /></PollarWalletProvider>
-    </SolanaWalletProvider>
-  );
+  return <Panel {...props} />;
 }

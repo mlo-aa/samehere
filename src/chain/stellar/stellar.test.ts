@@ -2,7 +2,7 @@ import { Address, Keypair, nativeToScVal } from "@stellar/stellar-sdk";
 import { describe, expect, it } from "vitest";
 import { USDC_TESTNET, fromScVal, parseAssetId, sacAddress, scMemo, usdcTestnetAsset } from "./common";
 import { KeypairStellarWallet } from "./keypairWallet";
-import { StellarReader, executedOf, transfersOf, type DecodedEvent } from "./reader";
+import { StellarReader, executedOf, teamProposalOf, transfersOf, type DecodedEvent } from "./reader";
 
 const reader = new StellarReader({ rpcUrl: "https://soroban-testnet.stellar.org" });
 const TREASURY = "CCVDMQDBCGDJNPLZKUSUC4TZ7BHAXGANWE7OOCER5ZT2VFNMTDR6UJ3F";
@@ -63,5 +63,19 @@ describe("sanity of the ScVal helpers", () => {
   it("round-trips addresses and amounts the way the contract expects", () => {
     expect(fromScVal(new Address(TO).toScVal())).toBe(TO);
     expect(fromScVal(nativeToScVal(5n, { type: "i128" }))).toBe(5n);
+  });
+});
+
+describe("team proposals (contract v2)", () => {
+  const A = "GAMTSZTTFACUXEXD2ACDF3Y745TPWA3S4ZUWYEEBMNC6635T2JWMIQZD";
+  const raw = (over: Record<string, unknown>) => ({ kind: 0, to: A, old: null, memo: new Uint8Array(32), approvals: [], rejections: [], status: 0, epoch: 0, ...over }) as Parameters<typeof teamProposalOf>[1];
+  it("a payment is not a team proposal", () => expect(teamProposalOf(1, raw({}), 0)).toBeNull());
+  it("a replacement says who leaves and who arrives, and when it is stale", () => {
+    const old = Keypair.random().publicKey();
+    expect(teamProposalOf(4n, raw({ kind: 1, old, status: 1, approvals: [A] }), 0)).toEqual({ id: "4", kind: "replace", status: "aprobada", approvals: [A], rejections: [], old, to: A, stale: false });
+    expect(teamProposalOf(4n, raw({ kind: 1, old, epoch: 0 }), 1)?.stale).toBe(true);
+  });
+  it("an upgrade carries the hash of the code", () => {
+    expect(teamProposalOf(2, raw({ kind: 2, memo: Buffer.from("ab".repeat(32), "hex") }), 0)).toMatchObject({ kind: "upgrade", wasmHash: "ab".repeat(32) });
   });
 });

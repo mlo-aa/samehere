@@ -3,7 +3,7 @@
 // Without a valid proof nobody becomes an administrator.
 import type { ChainReader } from "@/chain/port";
 
-export type ProofPurpose = "register-organization" | "claim-admin";
+export type ProofPurpose = "register-organization" | "claim-admin" | "link-wallet";
 export const PROOF_TTL_SECONDS = 300;
 
 export class WalletProofError extends Error {
@@ -25,7 +25,10 @@ export interface NonceStore {
 const PURPOSE_TEXT: Record<ProofPurpose, string> = {
   "register-organization": "register an organization and become its administrator",
   "claim-admin": "become an administrator of an organization",
+  "link-wallet": "link this wallet to your samehere account",
 };
+/** What proof of wallet control needs from a chain: the address check and the signature check. */
+export type ProofReader = Pick<ChainReader, "validateAddress" | "verifyMessageSignature">;
 
 /** The exact text the wallet signs. The server rebuilds it from its own records: the client never supplies it. */
 export function buildProofMessage(i: { domain: string; wallet: string; purpose: ProofPurpose } & Challenge): string {
@@ -44,7 +47,7 @@ export function buildProofMessage(i: { domain: string; wallet: string; purpose: 
 }
 
 export async function issueWalletChallenge(
-  reader: ChainReader, store: NonceStore, i: { domain: string; userId: string; wallet: string; purpose: ProofPurpose },
+  reader: Pick<ChainReader, "validateAddress">, store: NonceStore, i: { domain: string; userId: string; wallet: string; purpose: ProofPurpose },
 ): Promise<{ nonce: string; message: string; expiresAt: string }> {
   if (!reader.validateAddress(i.wallet)) throw new WalletProofError("Invalid wallet address", "invalid_input");
   const c = await store.issue({ userId: i.userId, wallet: i.wallet, purpose: i.purpose });
@@ -53,7 +56,7 @@ export async function issueWalletChallenge(
 
 /** Throws unless `signature` (base64) is a valid signature, by `wallet`, of the message tied to a fresh nonce. */
 export async function verifyWalletOwnership(
-  reader: ChainReader, store: NonceStore,
+  reader: ProofReader, store: NonceStore,
   i: { domain: string; userId: string; wallet: string; purpose: ProofPurpose; nonce: string; signature: string },
 ): Promise<void> {
   if (!reader.validateAddress(i.wallet) || !i.nonce || !i.signature) throw new WalletProofError("Invalid proof", "invalid_input");

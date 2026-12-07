@@ -11,6 +11,7 @@ import { fetchAllRows } from "@/lib/paginate";
 import OverviewView from "./OverviewView";
 import TeamStatus from "@/components/TeamStatus";
 import { logoUrlOf } from "@/domain/orgProfile";
+import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { declaredTeamOf } from "@/server/context";
 import { getOrgContext, treasuryOf } from "@/server/context";
@@ -73,6 +74,13 @@ async function OrgContent({ params }: { params: PageProps<"/orgs/[id]">["params"
   ];
   const statusLabel: Record<ExpenseStatus, string> = { solicitado: t("Requested"), propuesto: t("Awaiting approvals"), aprobado: t("Approved · ready to pay"), pagado: t("Paid · verified on-chain"), rechazado: t("Rejected") };
   const reader2 = readerFor(org.chain);
+  // A new admin (after a rotation) has no member row with their wallet yet: label them with the email of the invitation that carries it.
+  const inviteLabels = new Map<string, string>();
+  const adminDb = createSupabaseAdmin();
+  if (adminDb && chain) {
+    const { data: inv } = await adminDb.from("admin_invites").select("wallet, email").eq("org_id", id).not("wallet", "is", null);
+    for (const i of inv ?? []) if (i.wallet && i.email) inviteLabels.set(i.wallet as string, i.email as string);
+  }
   return (
     <OverviewView
       t={t}
@@ -80,7 +88,7 @@ async function OrgContent({ params }: { params: PageProps<"/orgs/[id]">["params"
       view={{
         id, orgName: org.name, logoUrl: logoUrlOf(getSupabaseEnv()?.url, org.logo_path), description: org.description ?? null, assetCode: org.asset.code, role: member.role, isAdmin, seesAll, canRequest: isAdmin || member.role === "solicitante",
         multisigUrl: reader2.explorerUrl("address", org.multisig_ref), vaultUrl: reader2.explorerUrl("address", org.treasury_address), vaultAddress: org.treasury_address,
-        chain: chain ? { threshold: chain.threshold, members: chain.members.map((w) => ({ wallet: w, name: (members ?? []).find((m) => m.wallet === w)?.display_name })) } : null,
+        chain: chain ? { threshold: chain.threshold, members: chain.members.map((w) => ({ wallet: w, name: (members ?? []).find((m) => m.wallet === w)?.display_name ?? inviteLabels.get(w) })) } : null,
         verifiedAdmin, waitingOnMe: waitingOnMe === null ? null : waitingOnMe.length,
         money: { free: money(totals.free), reserved: money(totals.reserved), paid: money(totals.paid), received: money(totals.received), unassigned: money(totals.unassigned), hasUnassigned: totals.unassigned > 0n },
         counts, fresh: allIncomes.length === 0 || (funds ?? []).length === 0,

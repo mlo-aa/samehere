@@ -1,45 +1,63 @@
 "use client";
 
 import { useState } from "react";
-import OtpCodeForm, { type AuthFailure } from "@/components/OtpCodeForm";
-import { claimUrl } from "@/lib/authForm";
+import { useRouter } from "next/navigation";
+import { MIN_PASSWORD } from "@/lib/authForm";
 import { useT } from "@/i18n/client";
 
-/** The link holder asks for a code (and link) to be emailed to the invited mailbox and types the code here. The address stays masked: the server knows it. */
-export default function AcceptInvite({ token, maskedEmail }: { token: string; maskedEmail: string }) {
+type Mode = "signup" | "signin";
+
+/**
+ * Accepting an invitation, all server-side: a signed-in person just confirms; otherwise they create an account (no email confirmation: the
+ * invitation is the proof) or sign in, with email + password. Then they land inside the organization. Nothing is emailed.
+ * `lockedEmail` is only known to the server (the page gets a masked one); when the invitation is for one address, the person types it themselves.
+ */
+export default function AcceptInvite({ input, maskedEmail, signedInAs }: { input: string; lockedEmail?: string | null; maskedEmail: string | null; signedInAs: string | null }) {
   const t = useT();
-  const [state, setState] = useState<"idle" | "busy" | "sent">("idle");
+  const router = useRouter();
+  const [mode, setMode] = useState<Mode>("signup");
+  const [email, setEmail] = useState("");
+  const [password, setPassword] = useState("");
+  const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
 
-  async function send(): Promise<AuthFailure | null> {
+  async function accept(body: Record<string, unknown>) {
+    setBusy(true); setError("");
     try {
-      const res = await fetch("/api/invite-link/send", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token }) });
-      const body = (await res.json().catch(() => ({}))) as { error?: string };
-      return res.ok ? null : { message: t(body.error ?? "Something went wrong.") };
-    } catch { return { message: t("Something went wrong. Try again in a moment.") }; }
-  }
-  async function first() {
-    setState("busy"); setError("");
-    const failure = await send();
-    if (failure) { setError(failure.message ?? ""); setState("idle"); } else setState("sent");
-  }
-  async function verify(code: string): Promise<AuthFailure | null> {
-    const res = await fetch("/api/invite-link/verify", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ token, code }) });
-    const body = (await res.json().catch(() => ({}))) as { error?: string; code?: string };
-    if (!res.ok) return { message: body.error ?? "", code: body.code };
-    window.location.assign(claimUrl(window.location.origin, "/app")); // full load so the server sees the new session cookie
-    return null;
+      const res = await fetch("/api/invites/accept", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ input, ...body }) });
+      const json = (await res.json().catch(() => ({}))) as { error?: string; orgId?: string; next?: string };
+      if (!res.ok || !json.orgId) { setError(t(json.error ?? "Something went wrong. Try again in a moment.")); setBusy(false); return; }
+      router.push(json.next ?? `/orgs/${json.orgId}`); router.refresh(); // the session cookie was set by the response; refresh makes the server read it
+    } catch { setError(t("Something went wrong. Try again in a moment.")); setBusy(false); }
   }
 
-  if (state === "sent") {
-    return <OtpCodeForm email={maskedEmail} onVerify={verify} onResend={send}
-      intro={t("Check your inbox at {email}. Enter the 6-digit code, or open the link in the same email: either one signs you in and adds you to the organization.", { email: maskedEmail })} />;
+  if (signedInAs) {
+    return (
+      <div className="flex flex-col gap-3">
+        <p className="text-ink-500">{t("You are signed in as {email}.", { email: signedInAs })}</p>
+        <button type="button" onClick={() => accept({ mode: "session" })} disabled={busy} aria-busy={busy} className="btn btn-primary">{busy ? t("Working...") : t("Join the organization")}</button>
+        {error && <p role="alert" className="notice notice-danger">{error}</p>}
+      </div>
+    );
   }
   return (
-    <div className="flex flex-col gap-3">
-      <p className="text-ink-500">{t("We will email a 6-digit code (and a link) to {email}. Either one joins you.", { email: maskedEmail })}</p>
-      <button type="button" onClick={first} disabled={state === "busy"} aria-busy={state === "busy"} className="btn btn-primary">{state === "busy" ? t("Sending...") : t("Email me a code")}</button>
+    <form onSubmit={(e) => { e.preventDefault(); void accept({ mode, email, password }); }} className="flex flex-col gap-3">
+      <div role="group" aria-label={t("Account")} className="flex gap-1 rounded-full bg-sky-100 p-1 text-sm self-start">
+        {(["signup", "signin"] as const).map((m) => (
+          <button key={m} type="button" aria-pressed={mode === m} onClick={() => { setMode(m); setError(""); }}
+            className={`rounded-full px-4 py-2 ${mode === m ? "bg-ink text-white shadow" : "text-ink-500 hover:text-ink"}`}>{m === "signup" ? t("Create account") : t("Sign in")}</button>
+        ))}
+      </div>
+      {maskedEmail && <p className="hint">{t("This invitation is for {email}. Use that address.", { email: maskedEmail })}</p>}
+      <label className="flex flex-col gap-1 text-sm">{t("Email")}
+        <input type="email" required autoComplete="email" className="input" value={email} onChange={(e) => setEmail(e.target.value)} />
+      </label>
+      <label className="flex flex-col gap-1 text-sm">{t("Password")}
+        <input type="password" required minLength={MIN_PASSWORD} autoComplete={mode === "signin" ? "current-password" : "new-password"} className="input" value={password} onChange={(e) => setPassword(e.target.value)}
+          placeholder={mode === "signup" ? t("At least {n} characters", { n: MIN_PASSWORD }) : t("Your password")} />
+      </label>
+      <button disabled={busy} aria-busy={busy} className="btn btn-primary">{busy ? t("Working...") : mode === "signup" ? t("Create account and join") : t("Sign in and join")}</button>
       {error && <p role="alert" className="notice notice-danger">{error}</p>}
-    </div>
+    </form>
   );
 }

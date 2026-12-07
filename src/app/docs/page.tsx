@@ -26,9 +26,9 @@ async function Content() {
     t("The payment is executed from the shared account."),
     t("The server checks the transaction on the blockchain (token, amount, recipient, memo). Only then does the request show Paid · verified on-chain."),
   ];
-  const pollarSteps = [
+  const walletSteps = [
     t("An admin invites the email of admin 2 (and later admin 3)."),
-    t("The invitee signs in to samehere with that same email and chooses Create my wallet. Pollar creates the wallet."),
+    t("The invitee signs in to samehere with that same email. They open their Pollar wallet with an email code: no extension, no seed phrase."),
     t("An existing admin adds that wallet to the shared account on-chain. The invitee becomes an admin only when the chain lists the wallet."),
     t("Payments stay off until the declared 2-of-3 team is complete. Then the threshold is 2 and payments turn on."),
   ];
@@ -59,27 +59,26 @@ async function Content() {
         </ol>
       </section>
 
-      <section aria-labelledby="pollar" className="card card-hero tex relative overflow-hidden p-6 sm:p-10">
+      <section aria-labelledby="wallets" className="card card-hero tex relative overflow-hidden p-6 sm:p-10">
         <div className="relative flex flex-col gap-6">
           <div>
-            <p className="label">{t("Admins 2 and 3")}</p>
-            <h2 id="pollar" className="mt-2" style={{ fontSize: "clamp(1.9rem, 5vw, 3rem)", lineHeight: 1.05 }}>{t("Wallets with Pollar")}</h2>
-            <p className="mt-3 max-w-3xl text-lg text-ink">{t("Signing in to samehere is email and password, or a magic link. The wallet is a separate thing. For admins 2 and 3, Pollar creates an embedded Solana wallet when they sign in with Google or an email code: no browser extension and no seed phrase.")}</p>
+            <p className="label">{t("Everyone")}</p>
+            <h2 id="wallets" className="mt-2" style={{ fontSize: "clamp(1.9rem, 5vw, 3rem)", lineHeight: 1.05 }}>{t("Wallets with Pollar")}</h2>
+            <p className="mt-3 max-w-3xl text-lg text-ink">{t("You sign in to samehere with a passkey, or with email and password. Your wallet opens with an email code sent to that same email: it is a Stellar wallet made by Pollar, with no extension and no seed phrase.")}</p>
           </div>
           <div className="grid gap-3 md:grid-cols-2">
             <div className="rounded-3xl bg-off p-5 text-ink">
               <h3 className="text-xl">{t("How they join")}</h3>
               <ol className="mt-3 flex flex-col gap-3 text-sm">
-                {pollarSteps.map((s, i) => <li key={s} className="flex gap-3"><span aria-hidden="true" className="tabular grid h-6 w-6 shrink-0 place-items-center rounded-full bg-ink text-xs text-white">{i + 1}</span><span>{s}</span></li>)}
+                {walletSteps.map((s, i) => <li key={s} className="flex gap-3"><span aria-hidden="true" className="tabular grid h-6 w-6 shrink-0 place-items-center rounded-full bg-ink text-xs text-white">{i + 1}</span><span>{s}</span></li>)}
               </ol>
-              <p className="mt-4 text-sm text-ink-500">{t("Phantom remains an option: admin 1 creates the organization with Phantom, and anyone with a Phantom wallet can join as an admin.")}</p>
             </div>
             <div className="rounded-3xl bg-off p-5 text-ink">
-              <h3 className="text-xl">{t("Test and Live: who holds the keys")}</h3>
+              <h3 className="text-xl">{t("Test mode and who holds the keys")}</h3>
               <ul className="mt-3 flex list-disc flex-col gap-3 pl-5 text-sm">
-                <li>{t("samehere runs in test mode only. It accepts only Pollar Test mode keys. A Live key is ignored or refused.")}</li>
-                <li>{t("With an embedded wallet, Pollar holds the keys. In Test mode, Pollar's docs say they are stored encrypted in Pollar's wallet services; in Live, Pollar uses Turnkey wallets, which samehere does not use. It is easier onboarding, not self-custody.")}</li>
-                <li>{t("Admin 1 and anyone who joins as an admin with Phantom keep their own keys.")}</li>
+                <li>{t("samehere runs in test mode only. The coins are worthless test coins.")}</li>
+                <li>{t("Pollar holds your wallet and signs for you when you approve an action, so you can open the same wallet from any device. samehere never sees its key.")}</li>
+                <li>{t("The passkey you create in samehere only signs you in to samehere. Your wallet has its own email-code sign-in; the two are separate.")}</li>
               </ul>
               <p className="mt-4 text-sm">
                 <a className="underline underline-offset-4" href="https://docs.pollar.xyz" target="_blank" rel="noreferrer">{t("Read the Pollar docs")}</a>
@@ -103,7 +102,7 @@ async function Content() {
           </div>
           <div className="card card-pad md:col-span-2">
             <h3 className="text-xl">{t("Deposits go through the asset contract")}</h3>
-            <p className="mt-2 text-ink-500">{t("The treasury is a contract address (C…), not a classic account. Deposits to it are transfers of the asset's Stellar Asset Contract, not a classic Payment, and samehere finds them by reading those events. Wallets are Pollar embedded Stellar wallets in Test mode, and admins 2 and 3 join by email as on Solana.")}</p>
+            <p className="mt-2 text-ink-500">{t("The treasury is a contract address (C…), not a classic account. Deposits to it are transfers of the asset's Stellar Asset Contract, not a classic Payment, and samehere finds them by reading those events. Wallets are Pollar wallets on Stellar, and the other admins join by email.")}</p>
           </div>
         </div>
       </section>
