@@ -60,3 +60,7 @@ pnpm tsx scripts/stellar-deploy.ts                           # uploads the WASM 
 ## Reproducible build
 
 Building the source in this folder gives the exact WASM that is on testnet: `sha256sum target/wasm32v1-none/release/samehere_treasury.wasm` prints `b067acd12c11961b2849742b067b3fd837e294237eea4bc0d3beff1226c910fe`, the same hash new organizations deploy (the uploaded WASM is identified on the network by the SHA-256 of its bytes). Use the committed `Cargo.lock` and `cargo build --release --target wasm32v1-none -p samehere-treasury`.
+
+## v3 (next version, not deployed)
+
+`cargo build --release --target wasm32v1-none -p samehere-treasury --features v3` builds the next contract version (`version()` returns 3). The only change: `propose_replace` fails with `TeamNotReady` while the team has fewer admins than it declared (`admins.len() < declared_members`); the seats are filled with `add_member` instead (no approvals while the threshold is 1). The default build (no feature) is still byte-for-byte the deployed v2 above, so the hash check in the README does not change. `cargo test --features v3` runs the v3 tests. Local build hash of v3: `ac1f873b1ec437e66e339f02f1e6fb0dfc082bb38ab8caaf3bbafbd04600e9f7` (it is not on the network until it is uploaded and `NEXT_PUBLIC_STELLAR_TREASURY_WASM_HASH` points to it).

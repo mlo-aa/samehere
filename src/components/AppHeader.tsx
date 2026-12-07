@@ -1,6 +1,7 @@
 import { Suspense } from "react";
 import Link from "next/link";
 import { createSupabaseServer } from "@/lib/supabase/server";
+import { reconcileForRequest } from "@/server/adminReconcile";
 import ConfirmEmailNotice from "./ConfirmEmailNotice";
 import { translator } from "@/i18n";
 import { I18nProvider } from "@/i18n/client";
@@ -81,14 +82,16 @@ async function EmailNotice() {
   // Member invitations are app-generated links/codes now (see /invite): no "verify your email" notice. Only the admin invitation (a wallet) is announced.
   const locale = await getLocale();
   // An admin invitation by email (migration 0005, applied). Quiet if the call fails.
-  const { data: adminPending } = await supabase.rpc("has_pending_admin_invite");
-  if (adminPending === true) {
+  await reconcileForRequest(user.id); // complete an invitation that was left half done before deciding whether to show the notice
+  const { data: pendingOrgs } = await supabase.rpc("pending_admin_invite_orgs");
+  const orgId = Array.isArray(pendingOrgs) ? (pendingOrgs as string[])[0] : undefined;
+  if (orgId) {
     const t = translator(locale);
     return (
       <div className="px-6">
         <div role="status" className="notice notice-warn mx-auto flex w-full max-w-5xl flex-wrap items-center gap-3">
           <span className="font-medium">{t("You were invited to be an admin of a shared account.")}</span>
-          <Link href="/app/admin-invite" className="btn btn-outline btn-sm !py-1">{t("Set up my wallet")}</Link>
+          <Link href={`/app/admin-invite?org=${orgId}`} className="btn btn-outline btn-sm !py-1">{t("Set up my wallet")}</Link>
         </div>
       </div>
     );

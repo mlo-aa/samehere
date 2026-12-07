@@ -15,6 +15,7 @@ import WalletCard from "@/components/WalletCard";
 import { readerFor } from "@/server/http";
 import { walletInfoFor } from "@/server/walletInfo";
 import { claimInvitesFor, getSessionAmr } from "@/server/invites";
+import { reconcileForRequest } from "@/server/adminReconcile";
 
 export const metadata: Metadata = { title: "Dashboard", robots: { index: false, follow: false } };
 
@@ -31,6 +32,7 @@ async function Content() {
   // Only when something is pending (one cheap call) and only for a session that came from an email link.
   const { data: pending } = await supabase.rpc("has_pending_invite");
   if (pending === true) await claimInvitesFor(user, await getSessionAmr(supabase));
+  await reconcileForRequest(user.id); // an admin who is on the shared account but has no members row yet gets it now (before the list below is read)
 
   const [wallet, { data: orgs }, { data: mine }, { data: expenses }] = await Promise.all([
     walletInfoFor(supabase, user.id),

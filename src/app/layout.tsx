@@ -20,7 +20,6 @@ export const viewport: Viewport = { themeColor: THEME_COLOR, width: "device-widt
 export const metadata: Metadata = {
   applicationName: BRAND.name,
   appleWebApp: { capable: true, title: BRAND.name, statusBarStyle: "default" },
-  icons: { apple: "/icons/apple-touch-icon.png" },
   metadataBase: new URL(SITE_URL),
   title: { default: BRAND.name, template: `%s · ${BRAND.name}` },
   description: BRAND.tagline,

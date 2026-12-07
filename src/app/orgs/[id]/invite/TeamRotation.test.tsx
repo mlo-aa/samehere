@@ -86,3 +86,12 @@ describe("TeamRotation", () => {
     await waitFor(() => expect(h.signer.finishRecovery).toHaveBeenCalledTimes(1));
   });
 });
+
+describe("TeamRotation with an incomplete team", () => {
+  it("offers no Replace button while fewer admins than declared are on the chain, and says what to do", async () => {
+    control = { ...control, declared: { threshold: 3, members: 3 }, threshold: 1, members: [p(A, "Ana"), p(B, "Beto")] };
+    await mount();
+    expect(await screen.findByText(/The team is not complete yet/)).toBeTruthy();
+    expect(screen.queryAllByRole("button", { name: "Replace" })).toHaveLength(0);
+  });
+});

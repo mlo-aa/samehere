@@ -211,9 +211,9 @@ fn advance(s: &Setup, secs: u64) {
 }
 
 #[test]
-fn version_is_2_and_the_owner_is_the_first_admin() {
+fn version_matches_the_build_and_the_owner_is_the_first_admin() {
     let s = setup(3, 2);
-    assert_eq!(s.client.version(), 2);
+    assert_eq!(s.client.version(), if cfg!(feature = "v3") { 3 } else { 2 });
     assert_eq!(s.client.get_config().owner, s.admins[0]);
     assert_eq!(s.client.get_config().epoch, 0);
 }
@@ -287,6 +287,24 @@ fn a_replacement_works_while_one_admin_is_lost_and_the_threshold_is_still_reacha
     assert_eq!(balance(&s, &to), 100);
 }
 
+#[cfg(feature = "v3")]
+#[test]
+fn v3_refuses_a_replacement_while_the_team_is_incomplete_and_allows_it_when_it_is_full() {
+    // 2 admins of the declared 3: payments and replacements are both refused; the seat is filled with add_member instead
+    let s = setup(2, 1);
+    let newcomer = Address::generate(&s.env);
+    assert_eq!(s.client.try_propose_replace(&s.admins[0], &s.admins[1], &newcomer), Err(Ok(Error::TeamNotReady)));
+    assert_eq!(s.client.proposal_count(), 0);
+    s.client.add_member(&s.admins[0], &s.admins[2], &Some(2));
+    // full team (3 of 3 declared): the replacement opens
+    let id = s.client.propose_replace(&s.admins[0], &s.admins[1], &newcomer);
+    assert_eq!(s.client.get_proposal(&id).kind, REPLACE);
+    // a stuck setup (every seat filled, threshold still low) may also rotate: the rule is about the number of admins
+    let s2 = setup(3, 1);
+    assert!(s2.client.try_propose_replace(&s2.admins[0], &s2.admins[1], &Address::generate(&s2.env)).is_ok());
+}
+
+#[cfg(not(feature = "v3"))]
 #[test]
 fn a_payment_still_needs_a_ready_team_but_a_replacement_does_not() {
     // 2 admins of the declared 3: payments are refused, rotation is not

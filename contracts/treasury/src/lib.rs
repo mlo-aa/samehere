@@ -43,7 +43,7 @@ pub enum Error {
 }
 
 /// The contract version (the app reads it to tell v2 treasuries from v1, which has no such function).
-pub const VERSION: u32 = 2;
+pub const VERSION: u32 = if cfg!(feature = "v3") { 3 } else { 2 };
 /// Wait between `start_recovery` and `finish_recovery`: long enough for any admin to notice and cancel.
 pub const RECOVERY_DELAY_SECS: u64 = 7 * 24 * 60 * 60;
 
@@ -235,7 +235,7 @@ impl Treasury {
     /// the declared team and the other admins do not change. Works at any time, also while the team is not complete.
     pub fn propose_replace(env: Env, creator: Address, old: Address, new: Address) -> Result<u64, Error> {
         let c = config(&env)?;
-        require_admin(&c, &creator)?;
+        require_admin(&c, &creator)?; if cfg!(feature = "v3") && c.admins.len() < c.declared_members { return Err(Error::TeamNotReady); } // v3: replace only a complete team
         if !c.admins.contains(&old) {
             return Err(Error::InvalidTeamChange);
         }

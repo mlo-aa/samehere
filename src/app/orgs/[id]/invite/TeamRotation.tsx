@@ -68,6 +68,8 @@ export default function TeamRotation({ orgId, treasury }: { orgId: string; treas
   const proposals = (ctl.proposals ?? []).filter((p) => p.kind === "replace");
   const openFor = (w: string) => proposals.some((p) => p.old?.wallet === w && (p.status === "activa" || p.status === "aprobada") && !p.stale);
   const need = ctl.threshold ?? 2;
+  // A replacement is for a complete team: until every declared seat is filled, people are added from "Admins of the shared account".
+  const complete = members.length >= (ctl.declared?.members ?? 3);
 
   const replace = (old: string) => act(`replace:${old}`, async () => {
     const res = await fetch(`/api/orgs/${orgId}/admins`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ replaces: old }) });
@@ -101,6 +103,8 @@ export default function TeamRotation({ orgId, treasury }: { orgId: string; treas
         <h2 className="mt-1 text-xl font-semibold tracking-tight">{t("Replace an admin")}</h2>
         <p className="hint mt-1">{t("If an admin lost their device or left, invite their replacement. The other admins approve the change with their wallets, like a payment.")}</p>
       </div>
+      {!complete && <p role="status" className="notice notice-warn">{t("The team is not complete yet. Add the missing admins from the list above first; an admin can only be replaced once every seat is filled.")}</p>}
+      {complete && (
       <ul className="flex flex-col gap-2">
         {members.map((m) => (
           <li key={m.wallet} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone bg-white px-3 py-2 text-sm">
@@ -109,6 +113,7 @@ export default function TeamRotation({ orgId, treasury }: { orgId: string; treas
           </li>
         ))}
       </ul>
+      )}
       {shown && <InviteLinkCard info={shown} onClose={() => setShown(null)} />}
       {proposals.length > 0 && (
         <ul className="flex flex-col gap-2" aria-label={t("Replacement proposals")}>

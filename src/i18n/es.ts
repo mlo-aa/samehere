@@ -1105,6 +1105,8 @@ export const es: Record<string, string> = {
   "Your account is linked to a different wallet. Reload the page and try again.": "Tu cuenta está vinculada a otra wallet. Recargá la página y probá de nuevo.",
   "We could not check your wallet on the network. Try again in a moment.": "No pudimos revisar tu wallet en la red. Probá de nuevo en un momento.",
   "Could not save your wallet": "No pudimos guardar tu wallet",
+  "The team is not complete yet. Add the missing admins from the list above first; an admin can only be replaced once every seat is filled.": "El equipo todavía no está completo. Primero agregá a los admins que faltan desde la lista de arriba: un admin solo se puede reemplazar cuando todos los lugares están ocupados.",
+  "The team is not complete yet. Add the missing admins first; an admin can only be replaced once every seat is filled.": "El equipo todavía no está completo. Primero agregá a los admins que faltan: un admin solo se puede reemplazar cuando todos los lugares están ocupados.",
   "The last approval also executes the payment from the shared account, in the same action.": "La última aprobación también ejecuta el pago desde la cuenta compartida, en la misma acción.",
   "Admins approve with their wallets until the declared threshold (2 of 3) is reached. The admin who proposes counts as the first approval.": "Los admins aprueban con sus wallets hasta llegar al umbral declarado (2 de 3). Quien propone cuenta como la primera aprobación.",
   "Replacing an admin": "Reemplazar a un admin",

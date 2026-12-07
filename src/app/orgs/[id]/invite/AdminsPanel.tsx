@@ -99,6 +99,8 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
     if (!plan) throw new Error(t("The server did not return a plan."));
     await signer.addMember(treasury, { ...plan, declared: state!.declared }, wallet);
   }, t("Approvals updated"));
+  // A replacement (propose_replace) is for a complete team (as many admins on the chain as declared). Until then a person is ADDED (add_member).
+  const canReplace = !!state && state.chain.members >= state.declared.members;
   const stuck = !!state && state.chain.members === state.declared.members && state.chain.threshold < state.declared.threshold;
 
   const seatsLeft = state ? Math.max(0, state.declared.members - state.chain.members - state.invites.filter((i) => i.stage !== "on_chain" && i.stage !== "active" && i.stage !== "replaced").length) : 0;
@@ -122,9 +124,9 @@ function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
         <ul className="flex flex-col gap-2">
           {state.invites.map((i) => (
             <li key={i.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone bg-white px-3 py-2 text-sm">
-              <span className="min-w-0"><span className="block break-all font-medium">{i.email ?? t("Anyone with the link")}</span><span className="hint">{t(i.accepted ? (i.replaces && i.stage === "ready_to_add" ? "Wallet ready. Propose the replacement" : STAGE_TEXT[i.stage]) : "Waiting for them to open the link")}</span></span>
+              <span className="min-w-0"><span className="block break-all font-medium">{i.email ?? t("Anyone with the link")}</span><span className="hint">{t(i.accepted ? (i.replaces && canReplace && i.stage === "ready_to_add" ? "Wallet ready. Propose the replacement" : STAGE_TEXT[i.stage]) : "Waiting for them to open the link")}</span></span>
               <span className="flex gap-2">
-                {i.stage === "ready_to_add" && <button onClick={() => add(i.id)} disabled={!!busy || !wallet} className="btn btn-primary btn-sm" aria-busy={busy === `add:${i.id}`}>{busy === `add:${i.id}` ? t("Working...") : i.replaces ? t("Propose the replacement") : t("Add to the shared account")}</button>}
+                {i.stage === "ready_to_add" && <button onClick={() => add(i.id)} disabled={!!busy || !wallet} className="btn btn-primary btn-sm" aria-busy={busy === `add:${i.id}`}>{busy === `add:${i.id}` ? t("Working...") : i.replaces && canReplace ? t("Propose the replacement") : t("Add to the shared account")}</button>}
                 {!i.accepted && i.stage === "needs_wallet" && <button onClick={() => renew(i.id)} disabled={!!busy} className="btn btn-outline btn-sm" aria-busy={busy === `link:${i.id}`}>{busy === `link:${i.id}` ? t("Working...") : t("New link")}</button>}
                 {(i.stage === "needs_wallet" || i.stage === "ready_to_add") && <button onClick={() => revoke(i.id)} disabled={!!busy} className="btn btn-outline btn-sm">{t("Remove")}</button>}
               </span>

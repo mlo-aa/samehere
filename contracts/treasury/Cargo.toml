@@ -12,5 +12,10 @@ doctest = false
 [dependencies]
 soroban-sdk = { workspace = true }
 
+[features]
+# The next contract version (v3): propose_replace is refused while the team is incomplete. Off by default, so the default build is
+# byte-for-byte the v2 that is deployed (see "Reproducible build" in ../README.md). Build v3 with `--features v3`.
+v3 = []
+
 [dev-dependencies]
 soroban-sdk = { workspace = true, features = ["testutils"] }
