@@ -1114,6 +1114,8 @@ export const es: Record<string, string> = {
   "Add it from your wallet card": "Agregala desde la tarjeta de tu wallet",
   "Replaced: now a reader": "Reemplazado: ahora es lector",
   "This person was replaced and is a reader now.": "Esta persona fue reemplazada y ahora es lector.",
+  "We could not add your passkey: the wallet key saved on this device does not match its record. Reload the page and try once more. If it fails again, this wallet cannot get a passkey from this device (a known problem of the wallet provider).": "No pudimos agregar tu passkey: la llave de la wallet guardada en este dispositivo no coincide con su registro. Recargá la página y probá una vez más. Si vuelve a fallar, esta wallet no puede obtener una passkey desde este dispositivo (es un problema conocido del proveedor de la wallet).",
+  "Your wallet is not open yet. Wait a moment and try again.": "Tu wallet todavía no está abierta. Esperá un momento y probá de nuevo.",
   "Enabling USDC on your wallet…": "Habilitando USDC en tu wallet…",
   "The recipient wallet cannot receive USDC yet: it has no USDC trustline. Ask them to open the app once (it enables USDC automatically) and try again.": "La wallet de destino todavía no puede recibir USDC: no tiene la trustline de USDC. Pedile que abra la app una vez (la habilita sola) y probá de nuevo.",
   "Linking your wallet to your account…": "Vinculando tu wallet a tu cuenta…",

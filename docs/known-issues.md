@@ -13,6 +13,8 @@
 - Cavos' vault sometimes fails the **first connect on a fresh browser** with this error. A reload connects fine.
 - The app starts the connect over once by itself when it sees it. A watchdog also starts the wallet over when it does not get ready: after 20 s while connecting (no address yet, or the connect step), and after 60 s on a later step (fund, trustline, link). It restarts up to twice, then shows a failure with **Retry**.
 - Adding a second passkey (`enrollPasskeyDefault`) can still hit it. Details and a ready-to-send report: `docs/cavos-issue-vault-ghash.md`.
+- **Adding the wallet's passkey can fail with the same error** on a wallet that was just created. The vault keeps two records in two IndexedDB stores of its own origin: the device key (`<userId>:<appSalt>`) and the wrap of the wallet key made for it (`<appId>|<userId>`). The error means the wrap was made for a different device key than the one stored now. Our code cannot read or repair either store (another origin). The screen explains it in plain words (the raw text stays only on previews, in brackets); the console logs `[cavos] provider started` with a counter and the same counter on the enroll line, to tell whether more than one provider ran in that tab.
+- **Is such a wallet recoverable?** Only while the vault still holds the key in this browser profile. Without a passkey or social recovery nothing else can restore it, and the address is fixed by the user id and the app salt (which must not change). For test accounts: use a new account. Funds on testnet are not real.
 - Previews show Cavos' real `code: message`, the wallet status and the error chain on screen; production never does.
 
 ## Wallets and USDC

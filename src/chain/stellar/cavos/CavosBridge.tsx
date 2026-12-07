@@ -82,6 +82,9 @@ async function json<T>(url: string, init?: RequestInit): Promise<{ ok: boolean; 
 }
 const post = (url: string, body?: unknown) => json<Record<string, string>>(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body ?? {}) });
 
+/** How many Cavos providers this page has started (restarts included). Two connects at once are the one way WE can make the vault's device key and its wrap disagree, so it goes in the logs. */
+let providerStarts = 0;
+
 function Inner({ onState, userId, onLinked }: { onState: (s: BridgeState) => void; userId: string; onLinked: () => void }) {
   const cavos = useCavos();
   const { wallet, isLoading, authError, logout, walletStatus } = cavos;
@@ -99,14 +102,15 @@ function Inner({ onState, userId, onLinked }: { onState: (s: BridgeState) => voi
   const onLinkedRef = useRef(onLinked);
   useEffect(() => { onLinkedRef.current = onLinked; }, [onLinked]);
   useCavosReviewMarker();
+  useEffect(() => { providerStarts += 1; console.info("[cavos] provider started", { starts: providerStarts }); }, []);
   const stellar = wallet && wallet.chain === "stellar" ? wallet : null;
   const address = stellar?.address ?? null;
   const enroll = cavos.enrollPasskeyDefault;
   const enrollPasskey = useCallback(async () => {
     const fp = await keyingFingerprint(userId);
-    console.info("[cavos] adding a passkey with", fp, { address }); // compare with the "[cavos] wallet connected" line
+    console.info("[cavos] adding a passkey with", { ...fp, providerStarts }, { address }); // compare with the "[cavos] wallet connected" line
     try { await enroll(); }
-    catch (e) { const d = describeError(e); console.error("[cavos] adding a passkey failed", { ...fp, address, code: d.code, message: d.message, error: e }); throw e; }
+    catch (e) { const d = describeError(e); console.error("[cavos] adding a passkey failed", { ...fp, providerStarts, address, code: d.code, message: d.message, error: e }); throw e; }
   }, [enroll, userId, address]);
   useEffect(() => {
     if (address) void keyingFingerprint(userId).then((fp) => console.info("[cavos] wallet connected with", fp, { address }));

@@ -1,6 +1,7 @@
 "use client";
 
 import { useState } from "react";
+import { walletPasskeyErrorText } from "@/components/PasskeyButtons";
 import { cavosPasskeyEnabled } from "@/chain/stellar/cavos/config";
 import { useCavosWallet } from "@/chain/stellar/cavos/CavosWallet";
 import { STEP_TEXT } from "@/chain/stellar/cavos/prepare";
@@ -25,7 +26,7 @@ export default function WalletCard({ address: serverAddress, xlm, explorerUrl }:
   async function addPasskey() {
     setBusy(true); setPasskeyError("");
     try { await w.enrollPasskey(); setAdded(true); }
-    catch (e) { setPasskeyError(e instanceof Error && e.message ? e.message : t("We could not add your passkey. Try again.")); } // Cavos' own message, as it is
+    catch (e) { setPasskeyError(walletPasskeyErrorText(e, t)); }
     finally { setBusy(false); }
   }
   const ready = w.phase === "ready";

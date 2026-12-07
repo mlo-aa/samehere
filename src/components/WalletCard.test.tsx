@@ -1,4 +1,5 @@
 // @vitest-environment jsdom
+import { walletPasskeyErrorText } from "@/components/PasskeyButtons";
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/i18n/client";
@@ -47,7 +48,15 @@ describe("WalletCard", () => {
   it("shows the real error when adding the passkey fails", async () => {
     mount("1", "en", { passkeySupported: true, enrollPasskey: vi.fn().mockRejectedValue(new Error("kit/vault: passkey PRF not supported")) });
     fireEvent.click(screen.getByRole("button", { name: "Add passkey" }));
-    expect((await screen.findByRole("alert")).textContent).toBe("kit/vault: passkey PRF not supported");
+    expect((await screen.findByRole("alert")).textContent).toBe("We could not add your passkey. Try again. [kit/vault: passkey PRF not supported]");
+  });
+  it("explains the vault's 'invalid ghash tag' in plain words (and in Spanish), keeping the raw text only on previews", async () => {
+    mount("1", "es", { passkeySupported: true, enrollPasskey: vi.fn().mockRejectedValue(new Error("aes/gcm: invalid ghash tag")) });
+    fireEvent.click(screen.getByRole("button", { name: "Agregar passkey" }));
+    const text = (await screen.findByRole("alert")).textContent ?? "";
+    expect(text).toContain("la llave de la wallet guardada en este dispositivo no coincide con su registro");
+    expect(text).toContain("[aes/gcm: invalid ghash tag]");
+    expect(walletPasskeyErrorText(new Error("aes/gcm: invalid ghash tag"), (k) => k, false)).not.toContain("ghash"); // production: never the raw text
   });
   it("says 'Passkey active' when the wallet already has one, and hides the button when unsupported or not ready", () => {
     mount("1", "es", { passkeySupported: true, passkeyReady: true });

@@ -4,6 +4,7 @@ import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import { useCavosWallet } from "@/chain/stellar/cavos/CavosWallet";
 import { cavosPasskeyEnabled } from "@/chain/stellar/cavos/config";
+import { walletPasskeyErrorText } from "@/components/PasskeyButtons";
 import WalletPreparing from "@/components/WalletPreparing";
 import { useToast } from "@/components/ui/Toaster";
 import { useT } from "@/i18n/client";
@@ -37,7 +38,7 @@ function Flow({ email }: { email: string }) {
   async function addPasskey() {
     setPasskeyBusy(true); setPasskeyError("");
     try { await wallet.enrollPasskey(); setAdded(true); }
-    catch (e) { setPasskeyError(e instanceof Error && e.message ? e.message : t("We could not add your passkey. Try again.")); }
+    catch (e) { setPasskeyError(walletPasskeyErrorText(e, t)); }
     finally { setPasskeyBusy(false); }
   }
 
