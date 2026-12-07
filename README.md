@@ -25,7 +25,7 @@ Requirements: Node 22+, pnpm 10, a Supabase project, a Pollar app (Test mode, St
 ```bash
 pnpm install
 cp .env.example .env.local     # fill in the variables below
-# apply supabase/migrations/0001 … 0015 in order (Supabase SQL editor)
+# apply supabase/migrations/0001 … 0016 in order (Supabase SQL editor)
 pnpm dev                       # http://localhost:3000
 ```
 
@@ -52,6 +52,7 @@ Names only; values live in `.env.local` (never committed) and in Vercel.
 | `ANTHROPIC_API_KEY`, `AI_MODEL` | server only | receipt reading (optional; without a key the form is filled by hand) |
 | `PASSKEY_RP_ID`, `PASSKEY_ALLOWED_HOSTS` | server only | optional: widen the WebAuthn RP ID / allowed hosts |
 | `RESEND_API_KEY`, `INVITE_EMAIL_FROM` | server only | optional, legacy email notice for invitations |
+| `METRICS_ALLOWED_EMAILS` | server only | comma-separated emails allowed to open the private `/admin/metrics` dashboard (404 for everyone else). Empty = nobody |
 | `DEMO_ADMIN_EMAIL`, `NEXT_PUBLIC_APP_URL` | scripts | only for `seed:demo` |
 | `NEXT_PUBLIC_SOLANA_RPC_URL` | client | Solana adapter (not part of the Stellar setup; leave empty) |
 | `RUN_STELLAR_INTEGRATION`, `STELLAR_WASM_HASH` | tests | opt-in real-testnet tests (below) |
@@ -98,7 +99,7 @@ src/chain/       chain port + adapters: stellar/ (active, incl. pollar/ wallet),
 src/server/      server-only logic: verifier, team, invites, receipts
 src/i18n/        English keys + Spanish dictionary (every UI string needs both)
 contracts/       Soroban treasury contract (Rust) + its tests and README
-supabase/        migrations (0001 … 0015) and dev-reset.sql
+supabase/        migrations (0001 … 0016) and dev-reset.sql
 docs/            architecture, known issues
 scripts/         seeds, deploy, reset, checks
 ```
