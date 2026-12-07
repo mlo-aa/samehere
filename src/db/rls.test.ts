@@ -64,7 +64,7 @@ beforeAll(async () => {
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
     alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
   `);
-  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql", "0006_passkeys.sql", "0007_passkey_sessions_rate_limits.sql", "0008_org_profile.sql", "0009_invite_links.sql", "0010_public_page_timeline.sql", "0011_user_wallets.sql", "0012_app_invites.sql", "0013_admin_app_invites.sql", "0014_pending_admin_invite_active.sql", "0015_team_rotation.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
+  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql", "0006_passkeys.sql", "0007_passkey_sessions_rate_limits.sql", "0008_org_profile.sql", "0009_invite_links.sql", "0010_public_page_timeline.sql", "0011_user_wallets.sql", "0012_app_invites.sql", "0013_admin_app_invites.sql", "0014_pending_admin_invite_active.sql", "0015_team_rotation.sql", "0016_passkey_wallets.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
   await db.query(`select set_config('request.jwt.claim.role', 'service_role', false)`);
   await db.exec(`
     insert into auth.users (id, email) values
@@ -986,19 +986,53 @@ describe("public profile: fund photos and impact metrics (migration 0010)", () =
   });
 });
 
-describe("Cavos wallets: one verified wallet per person (migration 0011)", () => {
+describe("Passkey wallets: challenges, signers and the verified step (migration 0016)", () => {
+  const C1 = "C" + "A".repeat(55);
+  const PUB = "04" + "b".repeat(128);
+  const save = (uid: string, wallet = C1) => asServer(() => db.query(`select save_user_wallet('${uid}', '${wallet}', 'cred-${uid}', '${PUB}', 'tx1', 7, 'wasm')`));
+  it("a saved wallet is NOT verified until the person proves the passkey, and link needs a saved wallet", async () => {
+    await save(U.dave);
+    const row = async () => (await db.query<{ wallet: string; verified_at: string | null; credential_id: string; public_key: string }>(`select wallet, verified_at, credential_id, public_key from user_wallets where user_id = '${U.dave}'`)).rows[0];
+    expect((await row()).verified_at).toBeNull();
+    expect((await db.query(`select wallet_for_email((select email from auth.users where id = '${U.dave}'))`)).rows[0]).toEqual({ wallet_for_email: null });
+    await asServer(() => db.query(`select link_user_wallet('${U.dave}', '${C1}')`));
+    expect((await row()).verified_at).not.toBeNull();
+    await expect(asServer(() => db.query(`select link_user_wallet('${U.alice}', '${C1}')`))).rejects.toThrow(/wallet_unknown/);
+    await as(as_(U.dave), async () => expectDenied(db.query(`select save_user_wallet('${U.dave}', '${C1}', 'x', '${PUB}', 't', 1, 'w')`)));
+  });
+  it("a challenge works exactly once, only for its person and purpose, and not after it expired", async () => {
+    await asServer(() => db.query(`insert into wallet_challenges (user_id, purpose, challenge, expires_at) values ('${U.bob}', 'link-wallet', 'one', now() + interval '5 minutes'), ('${U.bob}', 'link-wallet', 'old', now() - interval '1 minute')`));
+    const take = (uid: string, ch: string) => asServer(async () => (await db.query<{ ok: boolean }>(`select consume_wallet_challenge('${uid}', 'link-wallet', '${ch}') as ok`)).rows[0].ok);
+    expect(await take(U.carol, "one")).toBe(false);
+    expect(await take(U.bob, "old")).toBe(false);
+    expect(await take(U.bob, "one")).toBe(true);
+    expect(await take(U.bob, "one")).toBe(false);
+    await as(as_(U.bob), async () => expectDenied(db.query(`select * from wallet_challenges`)));
+  });
+  it("wallet_signers: a person reads only their own extra passkeys and cannot write them", async () => {
+    await asServer(() => db.query(`insert into wallet_signers (credential_id, user_id, wallet, public_key, label) values ('second', '${U.bob}', '${C1}', '${PUB}', 'phone')`));
+    expect(await as(as_(U.bob), async () => (await db.query(`select * from wallet_signers`)).rows.length)).toBe(1);
+    expect(await as(as_(U.dave), async () => (await db.query(`select * from wallet_signers`)).rows.length)).toBe(0);
+    await as(as_(U.bob), async () => expectDenied(db.query(`insert into wallet_signers (credential_id, user_id, wallet, public_key) values ('x', '${U.bob}', '${C1}', '${PUB}')`)));
+  });
+});
+
+describe("Passkey wallets: one verified wallet per person (migrations 0011 + 0016)", () => {
   const G1 = "G" + "A".repeat(55);
   const G2 = "G" + "B".repeat(55);
-  const CTRL = "G" + "C".repeat(55);
-  const link = (uid: string, wallet = G1) => asServer(() => db.query(`select link_user_wallet('${uid}', '${wallet}', '${CTRL}')`));
+  const PUB = "04" + "a".repeat(128);
+  const link = (uid: string, wallet = G1) => asServer(async () => {
+    await db.query(`select save_user_wallet('${uid}', '${wallet}', 'cred-${uid}', '${PUB}', 'tx', 1, 'wasm')`);
+    await db.query(`select link_user_wallet('${uid}', '${wallet}')`);
+  });
 
   it("only the server links a wallet; a person cannot write, and reads only their own", async () => {
-    await as(as_(U.bob), async () => expectDenied(db.query(`insert into user_wallets (user_id, wallet, control_key) values ('${U.bob}', '${G1}', '${CTRL}')`)));
+    await as(as_(U.bob), async () => expectDenied(db.query(`insert into user_wallets (user_id, wallet) values ('${U.bob}', '${G1}')`)));
     await link(U.bob);
     expect(await as(as_(U.bob), async () => (await db.query(`select * from user_wallets`)).rows.length)).toBe(1);
     expect(await as(as_(U.carol), async () => (await db.query(`select * from user_wallets`)).rows.length)).toBe(0);
     expect(await as({ role: "anon" }, async () => (await db.query(`select * from user_wallets`).catch(() => ({ rows: [] }))).rows.length)).toBe(0);
-    await as(as_(U.bob), async () => expectDenied(db.query(`select link_user_wallet('${U.bob}', '${G2}', '${CTRL}')`)));
+    await as(as_(U.bob), async () => expectDenied(db.query(`select link_user_wallet('${U.bob}', '${G2}')`)));
   });
   it("copies the wallet, verified, to the person's member rows and never overwrites another wallet", async () => {
     const row = (await db.query<{ wallet: string; wallet_verified_at: string | null }>(`select wallet, wallet_verified_at from members where id = '${M.bob}'`)).rows[0];
@@ -1134,7 +1168,7 @@ describe("sync_team_roles (migration 0015)", () => {
     await as(server, async () => {
       await db.query(`insert into members (org_id, user_id, display_name, role, wallet, wallet_verified_at) values ($1, $2, 'Leaving', 'admin', $3, now())`, [ORG_A, X, W1]);
       await db.query(`insert into members (org_id, user_id, display_name, role) values ($1, $2, 'Arriving', 'lector')`, [ORG_A, Y]);
-      await db.query(`insert into user_wallets (user_id, wallet, control_key) values ($1, $2, $3)`, [Y, W2, W3]);
+      await db.query(`insert into user_wallets (user_id, wallet, verified_at) values ($1, $2, now())`, [Y, W2]);
     });
   });
   it("does nothing with an empty list, and nobody but the server can call it", async () => {

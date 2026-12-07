@@ -47,7 +47,8 @@ beforeAll(async () => {
     insert into members (org_id, user_id, display_name, role, wallet, wallet_verified_at) values ('${ORG}','${U}','Ana','admin','${G}', now());
     insert into funds (org_id, name) values ('${ORG}','Fund');
     insert into events (org_id, actor, type) values ('${ORG}','seed','seed');
-    select link_user_wallet('${U}', '${G}', '${G}');
+    select save_user_wallet('${U}', '${G}', 'cred', '04' || repeat('a', 128), 'tx', 1, 'wasm');
+    select link_user_wallet('${U}', '${G}');
     insert into storage.objects (bucket_id, name) values ('receipts', '${ORG}/x/receipt.pdf');
   `);
 });
@@ -89,7 +90,8 @@ describe("scripts/reset.sql", () => {
   });
   it("leaves a database that works: the same kind of rows can be created again", async () => {
     await db.exec(`insert into auth.users (id, email) values ('${U}', 'ana@orbit.test')`);
-    await db.query(`select link_user_wallet('${U}', '${G}', '${G}')`);
+    await db.query(`select save_user_wallet('${U}', '${G}', 'cred', '04' || repeat('a', 128), 'tx', 1, 'wasm')`);
+    await db.query(`select link_user_wallet('${U}', '${G}')`);
     expect(await count("public.user_wallets")).toBe(1);
   });
 });

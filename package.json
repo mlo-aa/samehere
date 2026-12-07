@@ -28,11 +28,13 @@
     "@supabase/supabase-js": "^2.119.2",
     "bs58": "^6.0.0",
     "next": "16.4.6",
+    "passkey-kit": "0.20.1",
     "pdf-lib": "^1.17.1",
     "react": "19.3.0",
     "react-dom": "19.3.0",
     "server-only": "^0.0.1",
     "sharp": "0.35.5",
+    "stellar-sdk-16": "npm:@stellar/stellar-sdk@16.4.1",
     "tweetnacl": "^1.0.3",
     "zod": "^4.6.7"
   },
