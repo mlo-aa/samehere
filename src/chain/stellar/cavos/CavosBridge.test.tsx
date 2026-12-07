@@ -25,7 +25,7 @@ const kit = vi.hoisted(() => {
   };
   return k;
 });
-vi.mock("@cavos/kit", () => ({ CavosAuth: class { sendOtp = kit.sendOtp; verifyOtp = kit.verifyOtp; consumeSocialRecoveryCredential = kit.consume; } }));
+vi.mock("@cavos/kit", () => ({ VaultClient: { attach: () => ({ loginStart: async () => ({}), loginVerify: async () => "", loginEnd: async () => undefined }) }, CavosAuth: class { sendOtp = kit.sendOtp; verifyOtp = kit.verifyOtp; consumeSocialRecoveryCredential = kit.consume; } }));
 vi.mock("@cavos/kit/react", () => ({
   CavosProvider: ({ config, children }: { config: unknown; children: React.ReactNode }) => { kit.configs.push(config); return <>{children}</>; },
   useCavos: () => useSyncExternalStore(kit.subscribe, () => kit.snapshot, () => kit.snapshot),
@@ -128,7 +128,27 @@ describe("creating the wallet (first sign-in of an account)", () => {
     await wait();
     await act(async () => { kit.set({ authError: "kit/enclave: recovery rejected" }); });
     for (let i = 0; i < 20 && last().code?.error == null; i++) await wait(25); // the give-up is a timer: poll instead of guessing a delay
+    expect(last().code).toMatchObject({ error: "The wallet did not accept the code. Ask for a new one and try again.", detail: expect.stringContaining("recovery rejected") });
+    await wait(80);
+    expect(kit.sendOtp).toHaveBeenCalledTimes(1); // it NEVER mails another code by itself
+    expect(last().code!.error).not.toBeNull();     // and the error stays on screen
+    await act(async () => { last().code!.resend(); });
+    await wait();
+    expect(kit.sendOtp).toHaveBeenCalledTimes(2);  // only the person's Resend does
+  });
+  it("when the kit connects but creating the wallet still asks for the proof, that is shown as a refusal and no code is mailed by itself", async () => {
+    kit.create.mockRejectedValueOnce(new Error(PROTECTED_MSG));
+    kit.set({ authError: PROTECTED_MSG });
+    const { last } = await open();
+    await act(async () => { last().code!.verify("AB3D4EF5G"); });
+    for (let i = 0; i < 40 && !kit.submit.mock.calls.length; i++) await wait(10);
+    await act(async () => { kit.set({ authError: null, wallet: wallet(), session: {}, walletStatus: status({ isUndeployed: true, isReady: false }) }); });
+    for (let i = 0; i < 40 && !last().code?.error; i++) await wait(25);
     expect(last().code).toMatchObject({ error: "The wallet did not accept the code. Ask for a new one and try again." });
+    expect(last().code!.detail).toMatch(/protected by recovery/);
+    await wait(120);
+    expect(kit.sendOtp).toHaveBeenCalledTimes(1);
+    expect(last().code!.error).not.toBeNull();
   });
   it("a failure that is NOT about recovery is still a normal failure with Retry (no code step)", async () => {
     kit.set({ authError: "Connecting timed out. Check your connection and try again." });

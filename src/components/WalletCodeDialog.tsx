@@ -69,6 +69,7 @@ export default function WalletCodeDialog() {
         {sending && <p role="status" className="hint">{t("Sending the code…")}</p>}
         {c.stage === "sent" && !c.error && <p role="status" className="hint">{t("Code sent. It can take a minute to arrive; look in spam too.")}</p>}
         {c.error && <p role="alert" className="notice notice-danger">{t(c.error)}</p>}
+        {c.error && c.detail && <p className="hint break-words font-mono text-xs" data-testid="wallet-code-detail">{c.detail}</p>}
         <div className="flex flex-wrap items-center gap-2">
           <button type="submit" className="btn btn-primary" disabled={!complete || verifying || sending} aria-busy={verifying}>{verifying ? t("Checking…") : t("Confirm")}</button>
           <button type="button" className="btn btn-outline" onClick={() => { setValue(""); c.resend(); }} disabled={sending || verifying || seconds > 0}>

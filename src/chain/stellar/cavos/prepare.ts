@@ -21,6 +21,8 @@ export interface CodeState {
   stage: CodeStage;
   /** Plain-language reason (an English key for `t`), or null. */
   error: string | null;
+  /** The real Cavos error behind `error` (debug builds only), or null. */
+  detail: string | null;
   /** Epoch ms when "Resend code" is allowed again. */
   resendAt: number;
   resend: () => void;

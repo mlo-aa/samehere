@@ -38,6 +38,10 @@ describe("WalletCodeDialog", () => {
     mount(code({ error: "That code is not valid.", resendAt: Date.now() + 20_000 }), "en");
     expect(screen.getByRole("alert").textContent).toMatch(/not valid|code/i);
   });
+  it("shows the real Cavos error under the message when there is one", () => {
+    mount(code({ error: "The wallet did not accept the code. Ask for a new one and try again.", detail: "unknown: enclave: login key mismatch" }), "en");
+    expect(screen.getByTestId("wallet-code-detail").textContent).toBe("unknown: enclave: login key mismatch");
+  });
   it("only the enroll mode can be postponed", () => {
     const cancel = vi.fn();
     mount(code({ mode: "enroll", cancel }));
