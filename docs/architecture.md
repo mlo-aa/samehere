@@ -79,7 +79,7 @@ stateDiagram-v2
 
 ## USDC and trustlines
 
-The asset is Circle's testnet USDC (`USDC-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`, 7 decimals). The treasury is a contract account: deposits and payments go through the asset's Stellar Asset Contract (`transfer`), not a classic payment. A **person's wallet** is a classic G account and needs a **trustline** to receive USDC. Without it, executing a payment fails with `Error(Contract, #13)`; the app shows a plain message instead. The wallet preparation adds the trustline automatically (sponsored by Cavos' relayer), and the new-request form warns when the payee has none.
+The asset is Circle's testnet USDC (`USDC-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`, 7 decimals). The treasury is a contract account: deposits and payments go through the asset's Stellar Asset Contract (`transfer`), not a classic payment. A **person's wallet** is a classic G account and needs a **trustline** to receive USDC. Without it, executing a payment fails with `Error(Contract, #13)`; the app shows a plain message instead. The wallet preparation adds the trustline automatically (signed by the person's Pollar wallet, funded by the testnet funder), and the new-request form warns when the payee has none.
 
 ## Roles
 
@@ -100,6 +100,8 @@ A replaced admin keeps read access as a reader. `sync_team_roles()` (server only
 
 **Invite people.** An admin creates an invitation: a link plus an 8-character code (alphabet without look-alike characters), valid 7 days, single use. Only SHA-256 hashes are stored. The invited person opens the link (or types the code at `/invite`), creates an account with email + password (no email confirmation needed), and the server accepts the invitation and puts them in the organization.
 
+**Pay a request (v2).** An admin proposes the payment: the proposal already counts as the proposer's approval. Each further admin approves; the approval that reaches the threshold also executes the payment in the same action (the app sends `approve` and then `execute` back to back; the contract is unchanged). The server marks the request paid only after reading the transaction.
+
 **Build the admin team.** Invite an admin the same way; they open their wallet. An existing admin adds that wallet on-chain (`add_member`); the last seat raises the threshold to the declared one and payments turn on.
 
 ```mermaid
@@ -119,7 +121,7 @@ sequenceDiagram
 
 **Deposits.** The server syncs USDC `transfer`/`mint` events whose recipient is the treasury and lists them as incomes to assign to funds.
 
-**Replace an admin (v2).** Any admin invites the replacement (link + code) from *Invitations → Change the team*. The newcomer opens their wallet; an admin signs `propose_replace`; other admins approve; any admin applies it. The seat is swapped on-chain and roles are synced.
+**Replace an admin (v2).** Any admin invites the replacement (link + code) from *Invitations → Change the team*. The newcomer opens their wallet; an admin signs `propose_replace`; other admins approve; any admin applies it. The seat is swapped on-chain and roles are synced. Invitation and replace links are built from the origin of the current request (or `NEXT_PUBLIC_APP_URL` in production), never from a branch alias; accepting an invitation always uses the organization of that invitation. After a rotation the new admin is labelled with their email from `admin_invites.wallet`.
 
 **Emergency recovery.** The owner picks the declared number of people with verified wallets and starts the recovery; any admin may cancel for 7 days; afterwards the owner completes it.
 
