@@ -46,6 +46,6 @@ Demo ready.  Organization: ${STORY.org}   Fund: ${STORY.fund}   Request: ${usdc(
   Treasury:   ${state.multisig}
   Receipt SHA-256: ${state.receiptSha256}
 The sponsor's 3000 USDC (demo token) is already on the chain: "Incomes and funds" shows it as unassigned.
-The three admins are throwaway testnet keys in .keys/orbit-*.json. To sign in the app, use a real organization created with your own Cavos wallet.`);
+The three admins are throwaway testnet keys in .keys/orbit-*.json. To sign in the app, use a real organization created with your own passkey wallet.`);
 }
 main().catch((e) => { console.error(e instanceof Error ? e.message : e); process.exit(1); });

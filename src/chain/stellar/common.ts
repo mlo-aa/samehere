@@ -65,6 +65,10 @@ export interface InvokeResult { hash: string; returnValue: xdr.ScVal | undefined
  * The wallet gets and returns a base64 XDR string.
  */
 export async function invoke(srv: rpc.Server, wallet: WalletPort, op: xdr.Operation, timeoutMs = 60_000): Promise<InvokeResult> {
+  if (wallet.invokeOperation) { // a passkey smart wallet: it signs its own authorization and the sponsor sends the call
+    const r = await wallet.invokeOperation(op.toXDR("base64"));
+    return { hash: r.hash, returnValue: r.returnValue ? xdr.ScVal.fromXDR(r.returnValue, "base64") : undefined };
+  }
   const source = await srv.getAccount(wallet.address);
   const tx = new TransactionBuilder(source, { fee: "1000000", networkPassphrase: TESTNET_PASSPHRASE }).addOperation(op).setTimeout(120).build();
   const prepared = await srv.prepareTransaction(tx); // simulates and adds the resources and the auth

@@ -2,11 +2,9 @@ import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
   /* config options here */
-  // Cavos console environment: production only on Vercel production; previews and local use development. (VERCEL_ENV is not visible to the browser.)
   env: {
-    NEXT_PUBLIC_CAVOS_ENV: process.env.VERCEL_ENV === "production" ? "production" : "development",
     // "preview" | "production" | "development" | "" (local): lets previews show wallet debugging details on screen (never in production).
-    // Which commit this build is (shown in the wallet diagnostics panel of the Cavos development environment only).
+    // Which commit this build is (shown in the wallet diagnostics panel of previews and development only).
     NEXT_PUBLIC_BUILD_SHA: (process.env.VERCEL_GIT_COMMIT_SHA ?? "").slice(0, 7),
     NEXT_PUBLIC_DEPLOY_ENV: process.env.VERCEL_ENV ?? "",
     // Where emailed links must point (same rule as src/lib/appUrl.ts): the branch URL on a preview, the production domain in production, "" locally.

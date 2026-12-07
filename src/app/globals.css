@@ -257,8 +257,3 @@ html { scroll-padding-top: calc(var(--header-h) + 0.75rem); }
 /* Nothing a person types or reads may push the page sideways. */
 html, body { max-width: 100%; overflow-x: clip; }
 
-/* While the Cavos review sheet is open nothing may sit above its iframe (it only arms "Approve" when fully visible). Our own overlays are
-   below it already (z-index <= 60); this also hides what a host can add on top, such as Vercel's preview toolbar. */
-html[data-cavos-open] vercel-live-feedback,
-html[data-cavos-open] #__vercel_toolbar { display: none !important; }
-html[data-cavos-open] .toast-region, html[data-cavos-open] .tour { visibility: hidden; }

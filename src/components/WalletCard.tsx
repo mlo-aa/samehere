@@ -1,8 +1,10 @@
 "use client";
 
 import { useState } from "react";
-import { useCavosWallet } from "@/chain/stellar/cavos/CavosWallet";
-import { STEP_TEXT } from "@/chain/stellar/cavos/prepare";
+import { useWallet } from "@/chain/stellar/passkey/PasskeyWallet";
+import { STEP_TEXT } from "@/chain/stellar/passkey/prepare";
+import { WalletDiagnostics } from "@/components/WalletDialog";
+import { walletDebugEnabled } from "@/chain/stellar/passkey/diag";
 import { useT } from "@/i18n/client";
 
 export const shortAddress = (a: string) => (a.length > 13 ? `${a.slice(0, 6)}…${a.slice(-6)}` : a);
@@ -16,7 +18,7 @@ const formatXlm = (x: string) => Number(x).toLocaleString("en-US", { maximumFrac
 export default function WalletCard({ address: serverAddress, xlm, explorerUrl }: { address: string | null; xlm: string | null; explorerUrl: string | null }) {
   const t = useT();
   const [copied, setCopied] = useState(false);
-  const w = useCavosWallet();
+  const w = useWallet();
   const address = serverAddress ?? w.address; // a failed preparation never hides a wallet that is already open
   async function copy() {
     if (!address) return;
@@ -36,23 +38,19 @@ export default function WalletCard({ address: serverAddress, xlm, explorerUrl }:
       </div>
       {address && explorerUrl && (
         <div className="flex flex-col items-end gap-1 text-sm">
-          <span data-testid="wallet-balance">{xlm === null ? t("Balance not available") : t("{amount} XLM (test)", { amount: formatXlm(xlm) })}</span>
+          {!address.startsWith("C") && <span data-testid="wallet-balance">{xlm === null ? t("Balance not available") : t("{amount} XLM (test)", { amount: formatXlm(xlm) })}</span>}
           <a href={explorerUrl} target="_blank" rel="noopener noreferrer" className="link">{t("View on stellar.expert")}</a>
         </div>
       )}
-      {w.recoveryOffer && (
-        <div className="flex w-full flex-wrap items-center gap-3 border-t pt-3 text-sm" data-testid="wallet-recovery-offer">
-          <span className="hint">{t("Your wallet is not protected yet: if you lose this device, you lose the wallet.")}</span>
-          <button type="button" onClick={w.startRecovery} className="btn btn-outline btn-sm">{t("Protect it")}</button>
-        </div>
-      )}
       {status === "preparing" && <p role="status" aria-live="polite" className="hint w-full" data-testid="wallet-preparing">{t(stepText)}</p>}
+      {w.phase === "needs_passkey" && <p className="hint w-full" data-testid="wallet-needs-passkey">{t("Tap to open your wallet with your passkey.")}</p>}
       {status === "failed" && (
         <p role="alert" className="hint w-full text-[color:var(--color-danger)]" data-testid="wallet-error">
-          {t(w.error ?? "We could not prepare your wallet. Try again.")}{w.errorCode && <code className="ml-2 text-xs opacity-70" data-testid="cavos-error-code">[{w.errorCode}]</code>}{w.errorDetail && <code className="mt-1 block break-all text-xs opacity-80" data-testid="cavos-debug">{w.errorDetail}</code>}{" "}
+          {t(w.error ?? "We could not prepare your wallet. Try again.")}{w.errorDetail && <code className="mt-1 block break-all text-xs opacity-80" data-testid="wallet-debug">{w.errorDetail}</code>}{" "}
           <button type="button" onClick={w.retry} className="link">{t("Retry")}</button>
         </p>
       )}
+      {walletDebugEnabled() && status === "failed" && <div className="w-full"><WalletDiagnostics /></div>}
     </section>
   );
 }

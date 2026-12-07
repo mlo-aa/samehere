@@ -4,8 +4,8 @@ import AppHeader from "@/components/AppHeader";
 import PwaSetup from "@/components/PwaSetup";
 import PointerFx from "@/components/PointerFx";
 import { ToastProvider } from "@/components/ui/Toaster";
-import { CavosWalletProvider } from "@/chain/stellar/cavos/CavosWallet";
-import WalletCodeDialog from "@/components/WalletCodeDialog";
+import { PasskeyWalletProvider } from "@/chain/stellar/passkey/PasskeyWallet";
+import WalletDialog from "@/components/WalletDialog";
 import { BRAND, SITE_URL } from "@/config/brand";
 import { openGraphBase } from "@/config/seo";
 import { THEME_COLOR } from "./manifest";
@@ -34,13 +34,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">
         <PointerFx />
         <ToastProvider>
-          <CavosWalletProvider>
+          <PasskeyWalletProvider>
           <AppHeader />
           {/* The only <main> of the app: pages render a <div>, so two pages that coexist during a navigation never give two landmarks. */}
           <PwaSetup />
           <main className="flex flex-1 flex-col">{children}</main>
-          <WalletCodeDialog />
-          </CavosWalletProvider>
+          <WalletDialog />
+          </PasskeyWalletProvider>
         </ToastProvider>
       </body>
     </html>

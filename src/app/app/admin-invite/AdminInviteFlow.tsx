@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useCavosWallet } from "@/chain/stellar/cavos/CavosWallet";
+import { useWallet } from "@/chain/stellar/passkey/PasskeyWallet";
 import WalletPreparing from "@/components/WalletPreparing";
 import { useToast } from "@/components/ui/Toaster";
 import { useT } from "@/i18n/client";
@@ -21,7 +21,7 @@ function Flow({ email }: { email: string }) {
   const router = useRouter();
   const toast = useToast();
   const t = useT();
-  const wallet = useCavosWallet();
+  const wallet = useWallet();
   const [statuses, setStatuses] = useState<Status[] | null>(null);
   const [needsLink, setNeedsLink] = useState(false);
   const [error, setError] = useState("");

@@ -81,9 +81,17 @@ export interface WalletPort {
   /**
    * Optional. A wallet that never hands out a raw signature but sends a program call through its own service. When present, the Solana
    * adapter uses it instead of signTransaction and gets the transaction signature back once submitted. `instructions` are web3.js
-   * TransactionInstruction objects. The Stellar wallet (Cavos) does not use it: it signs the transaction XDR.
+   * TransactionInstruction objects. The Stellar wallet does not use it.
    */
   sendInstructions?(instructions: unknown[]): Promise<string>;
+  /**
+   * Optional. A smart wallet (a Stellar C… address, with a passkey) cannot be the source of a transaction: it receives ONE contract call as base64 XDR
+   * (an invokeHostFunction operation), signs its own authorization with the passkey and has samehere's sponsor send it and pay the fee.
+   * When present, the Stellar adapter uses it instead of signTransaction.
+   */
+  invokeOperation?(operationXdr: string): Promise<{ hash: string; returnValue: string | null }>;
+  /** Optional. A smart wallet cannot deploy contracts: samehere's sponsor deploys an EMPTY treasury and returns its address; the wallet then initializes it. */
+  deployTreasury?(): Promise<string>;
 }
 export interface ChainSigner {
   readonly chain: ChainName;

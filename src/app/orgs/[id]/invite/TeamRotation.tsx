@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { getChainSigner } from "@/chain/registry";
 import type { TreasuryRef } from "@/chain/port";
 import { CHAIN_CONFIG } from "@/lib/chainConfig";
-import { useCavosWallet } from "@/chain/stellar/cavos/CavosWallet";
+import { useWallet } from "@/chain/stellar/passkey/PasskeyWallet";
 import { useToast } from "@/components/ui/Toaster";
 import { useT } from "@/i18n/client";
 import InviteLinkCard, { type InviteLinkInfo } from "@/components/InviteLinkCard";
@@ -23,7 +23,7 @@ const who = (p: Person | undefined) => (p ? p.name ?? short(p.wallet) : "");
 export default function TeamRotation({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
   const t = useT();
   const toast = useToast();
-  const cw = useCavosWallet();
+  const cw = useWallet();
   const wallet = cw.port;
   const signer = useMemo(() => getChainSigner(treasury.chain, CHAIN_CONFIG), [treasury.chain]);
   const [ctl, setCtl] = useState<Control | null>(null);

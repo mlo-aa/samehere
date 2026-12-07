@@ -8,7 +8,7 @@ import { BRAND } from "@/config/brand";
 import { I18nProvider } from "@/i18n/client";
 import { getLocale, getT } from "@/i18n/server";
 
-export const metadata: Metadata = { title: "Docs", description: "How samehere works: shared treasury, receipts, on-chain approvals, and wallets with Cavos." };
+export const metadata: Metadata = { title: "Docs", description: "How samehere works: shared treasury, receipts, on-chain approvals, and wallets protected by your own passkey." };
 
 // Public on purpose: /docs is not under /app or /orgs, so the proxy never asks for a session. The language comes from the cookie.
 export default function DocsPage() {
@@ -28,7 +28,7 @@ async function Content() {
   ];
   const walletSteps = [
     t("An admin invites the email of admin 2 (and later admin 3)."),
-    t("The invitee signs in to samehere with that same email. Their Cavos wallet opens by itself: no second sign-in, no extension."),
+    t("The invitee signs in to samehere with that same email. Their passkey wallet opens by itself with their passkey: no extension, no seed phrase."),
     t("An existing admin adds that wallet to the shared account on-chain. The invitee becomes an admin only when the chain lists the wallet."),
     t("Payments stay off until the declared 2-of-3 team is complete. Then the threshold is 2 and payments turn on."),
   ];
@@ -63,8 +63,8 @@ async function Content() {
         <div className="relative flex flex-col gap-6">
           <div>
             <p className="label">{t("Everyone")}</p>
-            <h2 id="wallets" className="mt-2" style={{ fontSize: "clamp(1.9rem, 5vw, 3rem)", lineHeight: 1.05 }}>{t("Wallets with Cavos")}</h2>
-            <p className="mt-3 max-w-3xl text-lg text-ink">{t("You sign in to samehere with a passkey, or with email and password. Your wallet opens by itself with that same account: it is a Stellar wallet made by Cavos, with no extension and no seed phrase.")}</p>
+            <h2 id="wallets" className="mt-2" style={{ fontSize: "clamp(1.9rem, 5vw, 3rem)", lineHeight: 1.05 }}>{t("Wallets with a passkey")}</h2>
+            <p className="mt-3 max-w-3xl text-lg text-ink">{t("You sign in to samehere with a passkey, or with email and password. Your wallet opens by itself with that same account: it is a Stellar smart wallet controlled by your own passkey (Face ID, fingerprint or phone), with no extension and no seed phrase.")}</p>
           </div>
           <div className="grid gap-3 md:grid-cols-2">
             <div className="rounded-3xl bg-off p-5 text-ink">
@@ -77,12 +77,9 @@ async function Content() {
               <h3 className="text-xl">{t("Test mode and who holds the keys")}</h3>
               <ul className="mt-3 flex list-disc flex-col gap-3 pl-5 text-sm">
                 <li>{t("samehere runs in test mode only. The coins are worthless test coins.")}</li>
-                <li>{t("Your wallet key is sealed on your device and in Cavos's secure enclave so you can recover it on another device. samehere never sees it.")}</li>
-                <li>{t("The passkey you create in samehere signs you in. Cavos asks for its own passkey on a new device; the two are separate.")}</li>
+                <li>{t("Your passkey stays in your device (or in your iCloud or Google passkey sync). samehere never sees it and pays the network fees for you.")}</li>
+                <li>{t("On another device, sign in and use the same synced passkey, or scan the QR code with your phone, to open the same wallet. In Settings you can add a second passkey.")}</li>
               </ul>
-              <p className="mt-4 text-sm">
-                <a className="underline underline-offset-4" href="https://docs.cavos.xyz/docs/stellar" target="_blank" rel="noreferrer">{t("Read the Cavos docs")}</a>
-              </p>
             </div>
           </div>
         </div>
@@ -102,7 +99,7 @@ async function Content() {
           </div>
           <div className="card card-pad md:col-span-2">
             <h3 className="text-xl">{t("Deposits go through the asset contract")}</h3>
-            <p className="mt-2 text-ink-500">{t("The treasury is a contract address (C…), not a classic account. Deposits to it are transfers of the asset's Stellar Asset Contract, not a classic Payment, and samehere finds them by reading those events. Wallets are Cavos wallets on Stellar, and the other admins join by email.")}</p>
+            <p className="mt-2 text-ink-500">{t("The treasury is a contract address (C…), not a classic account. Deposits to it are transfers of the asset's Stellar Asset Contract, not a classic Payment, and samehere finds them by reading those events. Wallets are passkey smart wallets on Stellar, and the other admins join by email.")}</p>
           </div>
         </div>
       </section>

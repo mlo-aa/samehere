@@ -1,9 +1,9 @@
 // @vitest-environment jsdom
 import { cleanup, fireEvent, render, screen } from "@testing-library/react";
-import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/i18n/client";
 const w = vi.hoisted(() => ({ state: {} as Record<string, unknown> }));
-vi.mock("@/chain/stellar/cavos/CavosWallet", () => ({ useCavosWallet: () => w.state }));
+vi.mock("@/chain/stellar/passkey/PasskeyWallet", () => ({ useWallet: () => w.state }));
 const { default: WalletCard, shortAddress } = await import("./WalletCard");
 
 const A = "GBJ247K4XAEQDT36SNDBUWATCK3PEJP5PCBG7UXIAED4XXRUJSHGOGYP";
@@ -11,8 +11,7 @@ const mount = (xlm: string | null, locale: "en" | "es" = "en", wallet: Record<st
   w.state = { phase: "ready", ...wallet };
   return render(<I18nProvider locale={locale}><WalletCard address={A} xlm={xlm} explorerUrl={`https://stellar.expert/explorer/testnet/account/${A}`} /></I18nProvider>);
 };
-beforeEach(() => { process.env.NEXT_PUBLIC_CAVOS_PASSKEY = "1"; });
-afterEach(() => { cleanup(); delete process.env.NEXT_PUBLIC_CAVOS_PASSKEY; });
+afterEach(() => { cleanup(); });
 
 describe("WalletCard", () => {
   it("shows the short address, the XLM balance and the stellar.expert link", () => {
@@ -42,7 +41,7 @@ describe("WalletCard", () => {
   });
   describe("wallet state lives inside the card (never a banner)", () => {
     const mountNoAddress = (state: Record<string, unknown>, locale: "en" | "es" = "es") => {
-      w.state = { retry: vi.fn(), step: null, error: null, errorCode: null, ...state };
+      w.state = { retry: vi.fn(), step: null, error: null, ...state };
       return render(<I18nProvider locale={locale}><WalletCard address={null} xlm={null} explorerUrl={null} /></I18nProvider>);
     };
     it("preparing: a small status line inside 'Tu wallet'", () => {
@@ -59,9 +58,9 @@ describe("WalletCard", () => {
       fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
       expect(retry).toHaveBeenCalledOnce();
     });
-    it("failed: the debug line with Cavos' real error is inside the card too (phones have no console)", () => {
+    it("failed: the debug line with the raw error is inside the card too (phones have no console)", () => {
       mountNoAddress({ phase: "failed", error: "We could not prepare your wallet. Try again.", errorDetail: "unknown: sign in again" });
-      expect(screen.getByTestId("wallet-card").contains(screen.getByTestId("cavos-debug"))).toBe(true);
+      expect(screen.getByTestId("wallet-card").contains(screen.getByTestId("wallet-debug"))).toBe(true);
     });
     it("renders nothing without an address when signed out, off or ready", () => {
       for (const phase of ["signed_out", "off", "ready"]) { const { container } = mountNoAddress({ phase }); expect(container.textContent).toBe(""); cleanup(); }
@@ -71,16 +70,5 @@ describe("WalletCard", () => {
       expect(screen.getByTestId("wallet-address")).toBeTruthy();
       expect(screen.getByTestId("wallet-error")).toBeTruthy();
     });
-  });
-  it("offers to protect an unprotected wallet, and the button starts the emailed-code step", () => {
-    const startRecovery = vi.fn();
-    mount("1", "es", { recoveryOffer: true, startRecovery });
-    expect(screen.getByTestId("wallet-recovery-offer")).toBeTruthy();
-    fireEvent.click(screen.getByRole("button", { name: "Protegerla" }));
-    expect(startRecovery).toHaveBeenCalled();
-  });
-  it("shows no offer for a protected wallet", () => {
-    mount("1", "en", { recoveryOffer: false });
-    expect(screen.queryByTestId("wallet-recovery-offer")).toBeNull();
   });
 });

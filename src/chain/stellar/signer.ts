@@ -14,7 +14,7 @@ export class StellarSigner implements ChainSigner {
 
   /**
    * Creates the treasury: deploys a new instance of the uploaded treasury WASM and initializes it. Two transactions signed by the
-   * creator (create, then initialize). The creator's wallet must be a G account with a few XLM (testnet friendbot, called by /api/wallet/fund).
+   * creator (create, then initialize). The creator is a passkey wallet (C…): the sponsor deploys the empty contract and the wallet initializes it.
    */
   async createTreasury(input: { members: string[]; threshold: number; asset: AssetRef; declared?: { threshold: number; members: number } }, wallet: WalletPort): Promise<TreasuryRef> {
     const { members, threshold, asset } = input;
@@ -22,12 +22,16 @@ export class StellarSigner implements ChainSigner {
     if (!this.cfg.wasmHash || !/^[0-9a-f]{64}$/.test(this.cfg.wasmHash)) throw new Error("The treasury contract is not configured (NEXT_PUBLIC_STELLAR_TREASURY_WASM_HASH)");
     if (members.length < 1 || new Set(members).size !== members.length) throw new Error("Members must be unique and non-empty");
     if (members[0] !== wallet.address) throw new Error("The first member must be the creator's own wallet");
-    if (!members.every((m) => StrKey.isValidEd25519PublicKey(m))) throw new Error("Stellar admins must be G addresses (the contract is signed by account keys)");
+    if (!members.every(isStellarAddress)) throw new Error("Stellar admins must be G (account) or C (passkey wallet) addresses");
     if (!Number.isInteger(threshold) || threshold < 1 || threshold > members.length) throw new Error(`Threshold must be an integer between 1 and ${members.length}`);
     parseAssetId(asset.id);
-    const salt = Buffer.from(Keypair.random().rawPublicKey());
-    const created = await invoke(this.srv, wallet, Operation.createCustomContract({ address: new Address(wallet.address), wasmHash: Buffer.from(this.cfg.wasmHash, "hex"), salt }));
-    const contractId = created.returnValue ? Address.fromScVal(created.returnValue).toString() : "";
+    let contractId: string;
+    if (wallet.deployTreasury) contractId = await wallet.deployTreasury(); // passkey wallet: the sponsor deploys it, the wallet initializes it
+    else {
+      const salt = Buffer.from(Keypair.random().rawPublicKey());
+      const created = await invoke(this.srv, wallet, Operation.createCustomContract({ address: new Address(wallet.address), wasmHash: Buffer.from(this.cfg.wasmHash, "hex"), salt }));
+      contractId = created.returnValue ? Address.fromScVal(created.returnValue).toString() : "";
+    }
     if (!StrKey.isValidContract(contractId)) throw new Error("The contract was created but its address could not be read");
     await invoke(this.srv, wallet, callOp(contractId, "initialize", [
       xdr.ScVal.scvVec(members.map(scAddress)), scU32(threshold), scAddress(sacAddress(asset.id)), scU32(declared.threshold), scU32(declared.members),
@@ -56,7 +60,7 @@ export class StellarSigner implements ChainSigner {
   }
 
   async proposeReplace(t: TreasuryRef, input: { old: string; next: string }, wallet: WalletPort): Promise<ProposalRef> {
-    if (!StrKey.isValidEd25519PublicKey(input.next)) throw new Error(`Invalid member address ${input.next}`);
+    if (!isStellarAddress(input.next)) throw new Error(`Invalid member address ${input.next}`);
     const cur = await this.reader.getTreasuryConfig(t.treasuryAddress);
     if (!cur.members.includes(wallet.address)) throw new Error("Your wallet is not a member of this shared account");
     if (!cur.members.includes(input.old)) throw new Error("That wallet is not an admin of this shared account");
@@ -76,7 +80,7 @@ export class StellarSigner implements ChainSigner {
   }
 
   async startRecovery(t: TreasuryRef, input: { admins: string[]; threshold: number }, wallet: WalletPort): Promise<void> {
-    if (new Set(input.admins).size !== input.admins.length || !input.admins.every((a) => StrKey.isValidEd25519PublicKey(a))) throw new Error("The recovery team must be unique G addresses");
+    if (new Set(input.admins).size !== input.admins.length || !input.admins.every(isStellarAddress)) throw new Error("The recovery team must be unique Stellar addresses");
     await invoke(this.srv, wallet, callOp(t.treasuryAddress, "start_recovery", [scAddress(wallet.address), xdr.ScVal.scvVec(input.admins.map(scAddress)), scU32(input.threshold)]));
   }
   async cancelRecovery(t: TreasuryRef, wallet: WalletPort): Promise<void> { await invoke(this.srv, wallet, callOp(t.treasuryAddress, "cancel_recovery", [scAddress(wallet.address)])); }
@@ -86,7 +90,7 @@ export class StellarSigner implements ChainSigner {
     const cur = await this.reader.getTreasuryConfig(t.treasuryAddress);
     if (cur.threshold !== 1) throw new Error("The shared account already asks for more than one approval: changing the team needs the team's approvals");
     if (!cur.members.includes(wallet.address)) throw new Error("Your wallet is not a member of this shared account");
-    if (input.member !== undefined && !StrKey.isValidEd25519PublicKey(input.member)) throw new Error(`Invalid member address ${input.member}`);
+    if (input.member !== undefined && !isStellarAddress(input.member)) throw new Error(`Invalid member address ${input.member}`);
     if (input.member && cur.members.includes(input.member)) throw new Error("That wallet is already a member");
     assertTeamChange(input.declared, { members: cur.members.length, threshold: cur.threshold }, input);
     if (input.member !== undefined) {

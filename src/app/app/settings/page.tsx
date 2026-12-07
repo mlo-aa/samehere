@@ -3,6 +3,7 @@ import { notFound } from "next/navigation";
 import { connection } from "next/server";
 import { PasskeyManager } from "@/components/PasskeyButtons";
 import WalletCard from "@/components/WalletCard";
+import WalletPasskeys from "@/components/WalletPasskeys";
 import PageHeader from "@/components/ui/PageHeader";
 import { PageSkeleton } from "@/components/ui/Skeleton";
 import { getLocale, getT } from "@/i18n/server";
@@ -29,6 +30,7 @@ async function Content() {
     <div className="page page-narrow">
       <PageHeader title={t("Account settings")} help={t("Signed in as {email}.", { email: user.email ?? "" })} />
       {wallet && <WalletCard address={wallet.address} xlm={wallet.xlm} explorerUrl={readerFor("stellar").explorerUrl("address", wallet.address)} />}
+      <WalletPasskeys />
       <PasskeyManager items={items} locale={locale} />
     </div>
   );

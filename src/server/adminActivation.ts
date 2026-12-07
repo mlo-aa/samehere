@@ -1,4 +1,4 @@
-// The invited person's side. They prove the mailbox (signed in by an email link), their Cavos wallet is the one they proved they control
+// The invited person's side. They prove the mailbox (signed in by an email link), their passkey wallet is the one they proved they control
 // (user_wallets, written only by the server), and the CHAIN says whether that wallet is a member of the shared account. Only then do they
 // become an admin. The wallet is never taken from the browser, so nobody can claim someone else's seat.
 import type { ChainReader } from "@/chain/port";
