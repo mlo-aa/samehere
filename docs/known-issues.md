@@ -2,10 +2,10 @@
 
 ## Wallets (Pollar)
 
-- **Not verified end to end in this branch**: the code was ported from the Pollar integration that works on `main` and checked with unit tests; the testnet run (login, create org, 3 admins, 2-of-3 payment) is the preview's job. Pollar must have the Stellar chain enabled in its dashboard for the app, and the publishable key must be a Test mode key (`pub_testnet_...`).
+- Pollar must have the Stellar chain enabled in its dashboard for the app, and the publishable key must be a Test mode key (`pub_testnet_...`).
 - **The wallet is a second sign-in.** The first time in a browser (and after signing out) the person opens it with an email code sent by Pollar. It must be the same email as the samehere account: another email is closed and ignored.
 - **Pollar's session lives in `localStorage`** (`pollar:<appId>:session`, `pollar:<appId>:dpopNonce`). Signing out of samehere removes it. A person who clears site data just signs in to the wallet again; the address does not change (it belongs to their Pollar account).
-- **If Pollar loses or changes a person's wallet**, the address linked in `user_wallets` no longer matches and linking is refused (`wallet_conflict`): that account needs an operator.
+- **If Pollar loses or changes a person's wallet**, the address linked in `user_wallets` no longer matches (`wallet_mismatch`). If the saved address is not a member of any organization on-chain, the person can link the new address with a fresh SEP-53 challenge; if it is a member, they must sign in with the original Pollar account.
 - **Consequence for admins:** an admin who loses access to their Pollar login (their mailbox) loses their seat. That is why the team can replace an admin by approvals, and why the owner has the 7-day emergency recovery.
 - Pollar's `pollar-*` modal styles load only with the SDK chunk.
 

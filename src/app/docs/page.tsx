@@ -22,8 +22,8 @@ async function Content() {
     t("Someone files a request and attaches the receipt. The server fingerprints the file (SHA-256)."),
     t("An AI model suggests the provider, amount, date and category. A person confirms or corrects every field."),
     t("An admin proposes the payment on-chain. The request can't spend more than its fund has free."),
-    t("Admins approve with their wallets until the declared threshold (2 of 3) is reached."),
-    t("The payment is executed from the shared account."),
+    t("Admins approve with their wallets until the declared threshold (2 of 3) is reached. The admin who proposes counts as the first approval."),
+    t("The last approval also executes the payment from the shared account, in the same action."),
     t("The server checks the transaction on the blockchain (token, amount, recipient, memo). Only then does the request show Paid · verified on-chain."),
   ];
   const walletSteps = [
@@ -99,6 +99,10 @@ async function Content() {
             <h3 className="text-xl">{t("Circle's test USDC")}</h3>
             <p className="mt-2 text-ink-500">{t("The asset is Circle's test USDC on Stellar (issuer GBBD47IF…LFLA5, 7 decimals). The recipient needs a trustline. Test USDC comes from the Circle faucet.")}</p>
             <p className="mt-2 text-sm"><a className="underline underline-offset-4" href="https://faucet.circle.com/" target="_blank" rel="noreferrer">{t("Circle faucet")}</a></p>
+          </div>
+          <div className="card card-pad md:col-span-2">
+            <h3 className="text-xl">{t("Replacing an admin")}</h3>
+            <p className="mt-2 text-ink-500">{t("If an admin loses access to their wallet, the team replaces them on-chain: an admin proposes the swap, the others approve until the threshold is reached, and the new admin takes the seat. The owner also has an emergency recovery that waits 7 days and that any admin can cancel.")}</p>
           </div>
           <div className="card card-pad md:col-span-2">
             <h3 className="text-xl">{t("Deposits go through the asset contract")}</h3>

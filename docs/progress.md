@@ -1,3 +1,5 @@
+> **OBSOLETE (historical log).** This file is the hackathon-era work log, written when samehere ran on Solana devnet (Squads, Phantom). None of that is the current product. samehere now runs on **Stellar testnet** with **Pollar** wallets and the **treasury contract v2** (`contracts/`). For the current state read [`README.md`](../README.md), [`architecture.md`](architecture.md) and [`known-issues.md`](known-issues.md). Kept only as history; its production domain is https://samehereapp.vercel.app.
+
 > Internal working notes (Spanish), not product documentation.
 
 # Progreso
