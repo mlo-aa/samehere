@@ -1,3 +1,5 @@
+<p align="center"><img src="docs/assets/banner.png" alt="samehere" width="100%"></p>
+
 # samehere
 
 **Shared money, shared decisions.** samehere is a treasury for communities and small teams. The funds sit in a shared account (a Soroban smart contract on **Stellar testnet**) where admins approve every payment: no single person can move the money, and every payment is checked on the chain before the app calls it paid. Test keys and test USDC only; not custody, not mainnet.
