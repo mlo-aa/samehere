@@ -49,7 +49,7 @@ const eslintConfig = defineConfig([
       "no-restricted-syntax": ["error", ...chainSyntax(ALL)],
     },
   },
-  // Exempt: standalone devnet scripts (not part of the app bundle). Documented in docs/progress.md (C1).
+  // Exempt: standalone scripts (testnet seeds, deploy, checks; not part of the app bundle).
   {
     files: ["scripts/**"],
     rules: { "no-restricted-imports": "off", "no-restricted-syntax": "off" },

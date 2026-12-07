@@ -56,3 +56,7 @@ pnpm tsx scripts/stellar-deploy.ts                           # uploads the WASM 
 ```
 
 `Cargo.lock` pins `ed25519-dalek` 2.2.0 (3.0.0 does not build with soroban-sdk 23 test utilities).
+
+## Reproducible build
+
+Building the source in this folder gives the exact WASM that is on testnet: `sha256sum target/wasm32v1-none/release/samehere_treasury.wasm` prints `b067acd12c11961b2849742b067b3fd837e294237eea4bc0d3beff1226c910fe`, the same hash new organizations deploy (the uploaded WASM is identified on the network by the SHA-256 of its bytes). Use the committed `Cargo.lock` and `cargo build --release --target wasm32v1-none -p samehere-treasury`.
