@@ -3,11 +3,11 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/i18n/client";
 
-const cavos = vi.hoisted(() => ({ state: {} as Record<string, unknown> }));
+const wallet0 = vi.hoisted(() => ({ state: {} as Record<string, unknown> }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 const toastSuccess = vi.hoisted(() => vi.fn());
 vi.mock("@/components/ui/Toaster", () => ({ useToast: () => ({ success: toastSuccess, error: vi.fn() }) }));
-vi.mock("@/chain/stellar/passkey/PasskeyWallet", () => ({ useWallet: () => cavos.state }));
+vi.mock("@/chain/stellar/passkey/PasskeyWallet", () => ({ useWallet: () => wallet0.state }));
 
 const wallet = (over: Record<string, unknown> = {}) => ({ phase: "ready", address: "G" + "A".repeat(55), port: {}, step: null, error: null, retry: vi.fn(), logout: vi.fn(), passkeyReady: false, ...over });
 const mount = async (statuses: unknown[] = [{ orgId: "o1", chain: "stellar", stage: "waiting_for_admin" }], status = 200) => {
@@ -16,7 +16,7 @@ const mount = async (statuses: unknown[] = [{ orgId: "o1", chain: "stellar", sta
   return render(<I18nProvider locale="en"><Flow email="ana@example.com" /></I18nProvider>);
 };
 
-beforeEach(() => { vi.resetModules(); cavos.state = wallet(); });
+beforeEach(() => { vi.resetModules(); wallet0.state = wallet(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("AdminInviteFlow", () => {
@@ -26,7 +26,7 @@ describe("AdminInviteFlow", () => {
     expect(screen.getByText("G" + "A".repeat(55))).toBeTruthy();
   });
   it("says the wallet is getting ready while it opens, with no sign-in step", async () => {
-    cavos.state = wallet({ phase: "preparing", address: null, step: "create" });
+    wallet0.state = wallet({ phase: "preparing", address: null, step: "create" });
     await mount([{ orgId: "o1", chain: "stellar", stage: "needs_wallet" }]);
     expect(await screen.findAllByText(/Creating your wallet/)).not.toHaveLength(0);
     expect(screen.queryByText(/Create my wallet/)).toBeNull();
@@ -43,7 +43,7 @@ describe("AdminInviteFlow", () => {
   });
   it("a failed wallet shows the error with Retry and the debug line instead of 'getting ready' for ever", async () => {
     const retry = vi.fn();
-    cavos.state = wallet({ phase: "failed", address: null, port: null, error: "We could not prepare your wallet. Try again.", errorDetail: "NotAllowedError: denied", retry });
+    wallet0.state = wallet({ phase: "failed", address: null, port: null, error: "We could not prepare your wallet. Try again.", errorDetail: "NotAllowedError: denied", retry });
     await mount([{ orgId: "o1", chain: "stellar", stage: "needs_wallet" }]);
     expect((await screen.findAllByTestId("wallet-debug"))[0].textContent).toContain("denied");
     expect(screen.queryByText(/Your wallet is getting ready/)).toBeNull();

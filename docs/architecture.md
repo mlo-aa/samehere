@@ -1,14 +1,14 @@
 # Architecture
 
-samehere is a Next.js app that coordinates three systems: **Supabase** (identity, data, receipts), **Cavos** (each person's wallet) and a **Soroban treasury contract** on Stellar testnet (the money and the approvals).
+samehere is a Next.js app that coordinates three systems: **Supabase** (identity, data, receipts), **passkey smart wallets** (each person's wallet, controlled by their own passkey) and a **Soroban treasury contract** on Stellar testnet (the money and the approvals).
 
 ```mermaid
 flowchart LR
   B["Browser"] -->|"screens, API calls"| N["Next.js on Vercel<br/>(App Router + route handlers)"]
   N -->|"Auth, Postgres + RLS, Storage"| S["Supabase"]
-  B -->|"identity token"| V["Cavos vault (iframe)<br/>holds the wallet keys"]
-  V -->|"signed transactions"| B
-  B -->|"signed tx"| R["Soroban RPC / Horizon<br/>(testnet)"]
+  B -->|"passkey signs the wallet's authorization"| P["Passkey<br/>(Face ID / fingerprint / phone)"]
+  B -->|"signed call"| N
+  N -->|"sponsor pays the fee, sends"| R["Soroban RPC<br/>(testnet)"]
   N -->|"reads + verifies"| R
   R --- C["Treasury contract<br/>+ USDC (SAC)"]
 ```
@@ -22,28 +22,21 @@ flowchart LR
 - **Chain code stays behind a port** (`src/chain/port.ts`). Stellar SDK imports are allowed only in `src/chain/stellar` (enforced by ESLint).
 - Every UI string exists in English and Spanish (`src/i18n`); tests fail on a missing translation.
 
-## Identity and wallets (Cavos)
+## Identity and wallets (passkey smart wallets)
 
-Sign-in is Supabase (passkey via WebAuthn, or email + password). The Supabase user id and access token are handed to Cavos as an **external identity**; Cavos derives a wallet from `(user id, app salt)`, so the address is stable and the salt must never change.
+Sign-in is Supabase (passkey via WebAuthn, or email + password). The wallet is separate: a **Stellar smart wallet** (a `C…` contract account from `passkey-kit`, fixed wallet WASM) whose signer is a **secp256r1 passkey** the person creates on their device. samehere never holds a key.
 
-Config is `deviceApproval: "enclave"` with `socialRecovery` in the Cavos development environment (and `"passkey"` without recovery in production unless `NEXT_PUBLIC_CAVOS_RECOVERY=on`). The identity is the samehere user (`sub` = user id, external identity token), so the address never depends on the recovery method. The recovery credential is a separate proof: the bridge (`CavosBridge.tsx`) asks Cavos to mail a code to the account's email (`CavosAuth.sendOtp`), checks it (`verifyOtp`), and hands the enclave's token to the kit (`submitSocialRecoveryToken`), which reconnects the same identity. The step is a dialog (`WalletCodeDialog`) with three modes: `create` (first wallet), `device` (a device without the key) and `enroll` (an older wallet, from the wallet card). It is not asked at normal sign-ins. See `known-issues.md` for what is unverified.
-
-On sign-in the app prepares the wallet (`src/chain/stellar/cavos/`):
-
-```mermaid
-flowchart LR
-  A["connect<br/>(vault opens the wallet)"] --> B["create<br/>(sponsored; account starts with 0 XLM)"]
-  B --> C["fund<br/>(friendbot or the testnet funder)"]
-  C --> D["USDC trustline<br/>(sponsored, non-blocking)"]
-  D --> E["link<br/>(sign a message; server checks it on Horizon)"]
-  E --> F["user_wallets"]
-```
-
-The link step is what lets the server trust a wallet: it verifies that the signing key is a signer of the account. Admin status is never taken from the browser.
+- **Create** (registration or first sign-in without a wallet): the browser makes the passkey and the kit prepares the deployment (`src/chain/stellar/passkey/kit.ts`). `POST /api/wallet/create` checks the deployment field by field (fixed wallet WASM, the kit's public deployer, salt = hash of the credential id, address, first signer = this credential), then deploys it **paid by the sponsor** (`src/server/sponsor.ts`). The `C…` address, the credential id and its public key are saved in `user_wallets`.
+- **Prove control**: `POST /api/wallet/challenge` issues a single-use server challenge; the passkey signs it; `POST /api/wallet/link` verifies the WebAuthn assertion against the saved public key (`src/server/walletAssertion.ts`, rp id from `resolveRp`), burns the challenge atomically (`consume_wallet_challenge`) and only then marks the wallet verified. Nothing on-chain is needed.
+- **Another device**: the app already knows the wallet (Supabase), so it only asks for the passkey. A passkey synced by iCloud/Google opens the same wallet with no codes. If the device has no passkey, the dialog offers "use my phone (QR)". Mercury/indexers are not used: the kit gets the wallet's birth data from our own database.
+- **Second passkey** (Settings): added as another signer of the same wallet (`kit.addSecp256r1`), recorded in `wallet_signers`.
+- **Calls and fees**: a contract call is simulated in the browser, the wallet's authorization entry is signed with the passkey, and `POST /api/wallet/sponsor` rebuilds the transaction with the **sponsor** as source and fee payer. The sponsor refuses anything that is not an `invokeContract` call, any authorization entry that is not an address credential, and any entry authorized by itself, so it can never spend its own funds on a caller's behalf. People never see gas.
+- **Treasury deploy**: a passkey wallet cannot be a contract deployer through the kit, so the sponsor deploys an empty treasury and the wallet calls `initialize`.
+- The kit needs `@stellar/stellar-sdk` 16 while the app uses 17: `.pnpmfile.cjs` pins the kit's own copy and the app aliases it as `stellar-sdk-16`. Objects never cross between the two: only base64 XDR strings.
 
 ## Treasury contract v2
 
-One contract instance per organization (`contracts/treasury`). Admins are G accounts; every state change is `require_auth` by the caller.
+One contract instance per organization (`contracts/treasury`). Admins are `G` accounts or `C` passkey wallets (the contract uses `Address::require_auth`, which both satisfy); every state change is `require_auth` by the caller.
 
 | Function | Who | Effect |
 | --- | --- | --- |
@@ -74,7 +67,7 @@ stateDiagram-v2
 
 ## USDC and trustlines
 
-The asset is Circle's testnet USDC (`USDC-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`, 7 decimals). The treasury is a contract account: deposits and payments go through the asset's Stellar Asset Contract (`transfer`), not a classic payment. A **person's wallet** is a classic G account and needs a **trustline** to receive USDC. Without it, executing a payment fails with `Error(Contract, #13)`; the app shows a plain message instead. The wallet preparation adds the trustline automatically (sponsored by Cavos' relayer), and the new-request form warns when the payee has none.
+The asset is Circle's testnet USDC (`USDC-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5`, 7 decimals). The treasury is a contract account: deposits and payments go through the asset's Stellar Asset Contract (`transfer`), not a classic payment. A **person's wallet** is a passkey smart wallet (`C…`), which keeps its USDC in the asset contract and needs no trustline. A classic **G** payee does need one: without it, executing a payment fails with `Error(Contract, #13)`; the app shows a plain message, and the new-request form warns when the payee has none.
 
 ## Roles
 

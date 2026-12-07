@@ -36,7 +36,7 @@ All must be green. Fix the cause; do not skip or weaken tests.
 ## Never do
 - Run `scripts/reset.sh` or `reset.sql` (they empty the database).
 - Use mainnet or real funds. Stellar **testnet** and test keys only.
-- Change `NEXT_PUBLIC_CAVOS_APP_SALT` (it derives every wallet address) or disable Cavos features without saying so.
+- Let the sponsor (`TESTNET_FUNDER_SECRET`) authorize anything: it may only be the source and fee payer of a transaction.
 
 ## Code rules
 - TypeScript strict. Money is integer minimum units as text, computed with `bigint`; never `number` for amounts.
