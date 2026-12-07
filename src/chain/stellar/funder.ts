@@ -1,5 +1,5 @@
 // A throwaway TESTNET account that tops up people's wallets with test XLM when friendbot cannot (friendbot only funds accounts that do not
-// exist yet; Cavos creates accounts with sponsored reserves, so they exist with 0 XLM). Server only: the secret is TESTNET_FUNDER_SECRET.
+// exist yet; Pollar creates accounts with sponsored reserves, so they exist with 0 XLM). Server only: the secret is TESTNET_FUNDER_SECRET.
 import { Asset, BASE_FEE, Horizon, Keypair, Operation, StrKey, TransactionBuilder } from "@stellar/stellar-sdk";
 import { TESTNET_PASSPHRASE } from "./common";
 

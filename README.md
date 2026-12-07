@@ -7,7 +7,7 @@ Shared money, shared decisions. samehere is a treasury for communities and small
 
 ## What it does
 
-1. A person signs up (passkey or email + password). A **Cavos** wallet is created for them automatically: no extension, no seed phrase.
+1. A person signs up (passkey or email + password). They open a **Pollar** wallet with an email code: no extension, no seed phrase.
 2. Admin 1 creates an organization. Its shared account is a treasury contract with a declared team (default 2 of 3). Payments stay off until the team is complete.
 3. Admins and members are invited with an app-generated **link + 8-character code** (nothing is emailed).
 4. Deposits (USDC) arrive on-chain and are assigned to funds. Members file spending requests with a receipt; an AI model only suggests the fields.
@@ -16,11 +16,11 @@ Shared money, shared decisions. samehere is a treasury for communities and small
 
 ## Stack
 
-Next.js 16 (App Router, TypeScript strict) · React 19 · Tailwind v4 · Supabase (Auth, Postgres with RLS, private Storage) · Stellar testnet + Soroban contract (Rust, `soroban-sdk` 23) · `@stellar/stellar-sdk` · Cavos (`@cavos/kit`) · WebAuthn (`@simplewebauthn`) · Anthropic SDK (receipt reading) · Vitest, ESLint, pnpm · English and Spanish UI.
+Next.js 16 (App Router, TypeScript strict) · React 19 · Tailwind v4 · Supabase (Auth, Postgres with RLS, private Storage) · Stellar testnet + Soroban contract (Rust, `soroban-sdk` 23) · `@stellar/stellar-sdk` · Pollar (`@pollar/react`) · WebAuthn (`@simplewebauthn`) · Anthropic SDK (receipt reading) · Vitest, ESLint, pnpm · English and Spanish UI.
 
 ## Run locally
 
-Requirements: Node 22+, pnpm 10, a Supabase project, a Cavos app (testnet). Rust + `wasm32v1-none` only if you touch the contract.
+Requirements: Node 22+, pnpm 10, a Supabase project, a Pollar app (Test mode, Stellar enabled). Rust + `wasm32v1-none` only if you touch the contract.
 
 ```bash
 pnpm install
@@ -45,8 +45,7 @@ Names only; values live in `.env.local` (never committed) and in Vercel.
 | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | client | Supabase project |
 | `SUPABASE_SERVICE_ROLE_KEY` | server only | privileged database access (server routes, scripts) |
-| `NEXT_PUBLIC_CAVOS_APP_ID`, `NEXT_PUBLIC_CAVOS_APP_SALT` | client | Cavos app. The salt derives every wallet address: never change it after launch |
-| `NEXT_PUBLIC_CAVOS_RECOVERY` | client | Wallet recovery by emailed code. Empty: on in the Cavos *development* environment, off in production. `on` / `off` forces it (see `docs/known-issues.md`) |
+| `NEXT_PUBLIC_POLLAR_PUBLISHABLE_KEY` | client | Pollar app, Test mode key (`pub_testnet_...`). Without it there are no wallets; a Live key is ignored |
 | `NEXT_PUBLIC_STELLAR_RPC_URL` | client | Soroban RPC (testnet). Default: the public testnet RPC |
 | `NEXT_PUBLIC_STELLAR_TREASURY_WASM_HASH` | client | hash of the uploaded treasury contract that new organizations deploy (see `contracts/README.md`). Inlined at build time: redeploy after changing it |
 | `TESTNET_FUNDER_SECRET` | server only | optional: secret key of a throwaway **testnet** account that tops up wallets with test XLM |
@@ -57,7 +56,7 @@ Names only; values live in `.env.local` (never committed) and in Vercel.
 | `NEXT_PUBLIC_SOLANA_RPC_URL` | client | Solana adapter (not part of the Stellar setup; leave empty) |
 | `RUN_STELLAR_INTEGRATION`, `STELLAR_WASM_HASH` | tests | opt-in real-testnet tests (below) |
 
-Set by the platform, not by you: `VERCEL_ENV`, `VERCEL_URL`, `VERCEL_BRANCH_URL`, `VERCEL_PROJECT_PRODUCTION_URL`. `next.config.ts` turns them into `NEXT_PUBLIC_APP_BASE_URL`, `NEXT_PUBLIC_DEPLOY_ENV` and `NEXT_PUBLIC_CAVOS_ENV` (previews use the Cavos development environment; invitation links are built from the current deployment host).
+Set by the platform, not by you: `VERCEL_ENV`, `VERCEL_URL`, `VERCEL_BRANCH_URL`, `VERCEL_PROJECT_PRODUCTION_URL`. `next.config.ts` turns them into `NEXT_PUBLIC_APP_BASE_URL`, and `NEXT_PUBLIC_DEPLOY_ENV` (previews show the wallet diagnostics panel; invitation links are built from the current deployment host).
 
 ## Scripts
 
@@ -95,7 +94,7 @@ Build the contract: `cd contracts && rustup target add wasm32v1-none && cargo bu
 ```
 src/app/         screens and API route handlers (App Router)
 src/domain/      pure TypeScript: money (bigint), readiness, invites, validation (no chain SDK imports)
-src/chain/       chain port + adapters: stellar/ (active, incl. cavos/ wallet), solana/ (kept, not used by the Stellar setup), testing/
+src/chain/       chain port + adapters: stellar/ (active, incl. pollar/ wallet), solana/ (kept, not used by the Stellar setup), testing/
 src/server/      server-only logic: verifier, team, invites, receipts
 src/i18n/        English keys + Spanish dictionary (every UI string needs both)
 contracts/       Soroban treasury contract (Rust) + its tests and README

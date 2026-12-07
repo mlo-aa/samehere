@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { getChainSigner } from "@/chain/registry";
 import type { TreasuryRef } from "@/chain/port";
 import { usdcTestnetAsset } from "@/chain/stellar";
-import { useCavosWallet } from "@/chain/stellar/cavos/CavosWallet";
+import { useWallet } from "@/chain/stellar/pollar/PollarWallet";
 import WalletPreparing from "@/components/WalletPreparing";
 import { CHAIN_CONFIG } from "@/lib/chainConfig";
 import { useToast } from "@/components/ui/Toaster";
@@ -17,7 +17,7 @@ export default function NewOrgForm() {
   const router = useRouter();
   const toast = useToast();
   const t = useT();
-  const wallet = useCavosWallet().port; // the person's own wallet, opened by itself after sign-in
+  const wallet = useWallet().port; // the person's own wallet, opened by itself after sign-in
   const signer = useMemo(() => getChainSigner("stellar", CHAIN_CONFIG), []);
 
   const [name, setName] = useState("");

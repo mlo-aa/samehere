@@ -1,7 +1,7 @@
--- Wallets with Cavos. One wallet per PERSON (the Cavos account is derived from the Supabase user id), not per organization.
+-- Wallets. One wallet per PERSON (the wallet belongs to their email at the wallet provider), not per organization.
 -- Idempotent: safe to run more than once. NOT applied by the pull request: the owner applies it.
 --
---  1. user_wallets: the Stellar (G...) address of a person's Cavos wallet. The owner can read their own row; nobody writes from the client.
+--  1. user_wallets: the Stellar (G...) address of a person's wallet. The owner can read their own row; nobody writes from the client.
 --     The server writes it after it checked a signed message AND that the signing key is a signer of that account on Stellar.
 --  2. link_user_wallet(): service-only. Stores the wallet and copies it (verified) to the person's member rows that have none yet.
 --  3. wallet_for_email(): service-only. The verified wallet of a confirmed email, so an admin can add an invited person to the shared account.
@@ -28,7 +28,7 @@ begin
   if _user is null or coalesce(_wallet, '') = '' then raise exception 'user and wallet are required'; end if;
   select w.wallet into _current from public.user_wallets w where w.user_id = _user;
   if _current is not null and _current <> _wallet then
-    -- A Cavos wallet is a pure function of the person and the app: a different address means something is wrong. Never overwrite.
+    -- A person has ONE wallet: a different address means something is wrong. Never overwrite.
     raise exception 'wallet_conflict' using errcode = 'P0001';
   end if;
   insert into public.user_wallets (user_id, wallet, control_key) values (_user, _wallet, _control)

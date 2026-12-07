@@ -4,7 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { getChainSigner } from "@/chain/registry";
 import type { TreasuryRef } from "@/chain/port";
 import { CHAIN_CONFIG } from "@/lib/chainConfig";
-import { useCavosWallet } from "@/chain/stellar/cavos/CavosWallet";
+import { useWallet } from "@/chain/stellar/pollar/PollarWallet";
 import WalletPreparing from "@/components/WalletPreparing";
 import { useToast } from "@/components/ui/Toaster";
 import { paymentReadiness } from "@/domain/readiness";
@@ -32,7 +32,7 @@ const STAGE_TEXT: Record<Stage, string> = {
 function Panel({ orgId, treasury }: { orgId: string; treasury: TreasuryRef }) {
   const toast = useToast();
   const t = useT();
-  const wallet = useCavosWallet().port; // the person's own Cavos wallet; null until it is ready
+  const wallet = useWallet().port; // the person's own wallet; null until it is ready
   const signer = useMemo(() => getChainSigner(treasury.chain, CONFIG), [treasury.chain]);
   const [state, setState] = useState<TeamState | null>(null);
   const [busy, setBusy] = useState("");

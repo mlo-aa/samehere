@@ -56,7 +56,7 @@ describe("fundWallet", () => {
     expect(out).toEqual({ ok: true, funded: false, exists: true });
   });
 
-  it("tops up an existing account with a low balance from the funder (Cavos accounts exist with 0 XLM)", async () => {
+  it("tops up an existing account with a low balance from the funder (Pollar accounts can exist with 0 XLM)", async () => {
     const pay = vi.fn(async () => "txhash");
     const { out } = await run({ linked: null, requested: G }, { horizon: bal("0.0000000") }, pay);
     expect(out).toEqual({ ok: true, funded: true, exists: true });

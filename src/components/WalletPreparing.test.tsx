@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/i18n/client";
 
 const w = vi.hoisted(() => ({ state: {} as Record<string, unknown> }));
-vi.mock("@/chain/stellar/cavos/CavosWallet", () => ({ useCavosWallet: () => w.state }));
+vi.mock("@/chain/stellar/pollar/PollarWallet", () => ({ useWallet: () => w.state }));
 const { default: WalletPreparing } = await import("./WalletPreparing");
 const mount = (state: Record<string, unknown>, locale: "en" | "es" = "en", props: { compact?: boolean } = {}) => {
   w.state = { address: null, port: null, step: null, error: null, retry: vi.fn(), ...state };
@@ -24,25 +24,32 @@ describe("WalletPreparing", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(retry).toHaveBeenCalledOnce();
   });
-  it("shows Cavos' error code in the banner only when the state carries one (the bridge sets it outside production)", () => {
+  it("shows The error code in the banner only when the state carries one (the bridge sets it outside production)", () => {
     mount({ phase: "failed", error: "We could not prepare your wallet. Try again.", errorCode: "IDENTITY_TOKEN_REJECTED" });
-    expect(screen.getByTestId("cavos-error-code").textContent).toBe("[IDENTITY_TOKEN_REJECTED]");
+    expect(screen.getByTestId("wallet-error-code").textContent).toBe("[IDENTITY_TOKEN_REJECTED]");
     cleanup();
     mount({ phase: "failed", error: "We could not prepare your wallet. Try again.", errorCode: null });
-    expect(screen.queryByTestId("cavos-error-code")).toBeNull();
+    expect(screen.queryByTestId("wallet-error-code")).toBeNull();
   });
-  it("shows Cavos' real \"code: message\" on screen when the state carries it (previews only: the bridge leaves it null in production)", () => {
+  it("shows The wallet's real \"code: message\" on screen when the state carries it (previews only: the bridge leaves it null in production)", () => {
     mount({ phase: "failed", error: "We could not prepare your wallet. Try again.", errorDetail: "unknown: kit/stellar: this wallet is protected by recovery." });
-    expect(screen.getByTestId("cavos-debug").textContent).toBe("unknown: kit/stellar: this wallet is protected by recovery.");
+    expect(screen.getByTestId("wallet-debug").textContent).toBe("unknown: kit/stellar: this wallet is protected by recovery.");
     cleanup();
     mount({ phase: "failed", error: "We could not prepare your wallet. Try again.", errorDetail: null });
-    expect(screen.queryByTestId("cavos-debug")).toBeNull();
+    expect(screen.queryByTestId("wallet-debug")).toBeNull();
   });
   it("shows nothing when ready or signed out, and stays quiet without settings in compact mode", () => {
     for (const phase of ["ready", "signed_out"]) { const { container } = mount({ phase }); expect(container.textContent).toBe(""); cleanup(); }
     expect(mount({ phase: "off" }, "en", { compact: true }).container.textContent).toBe("");
   });
-  it("says wallets are not set up when the app has no Cavos settings", () => {
+  it("asks to open the wallet when the wallet service has no session, with a button that opens it", () => {
+    const openLogin = vi.fn();
+    mount({ phase: "needs_login", openLogin }, "es");
+    expect(screen.getByTestId("wallet-needs-login").textContent).toContain("Abrir mi wallet");
+    fireEvent.click(screen.getByRole("button", { name: "Abrir mi wallet" }));
+    expect(openLogin).toHaveBeenCalledOnce();
+  });
+  it("says wallets are not set up when the app has no Pollar settings", () => {
     mount({ phase: "off" });
     expect(screen.getByRole("status").textContent).toMatch(/not set up/);
   });

@@ -1,0 +1,189 @@
+// @vitest-environment jsdom
+import { act, cleanup, render } from "@testing-library/react";
+import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
+import { Keypair } from "@stellar/stellar-sdk";
+import type { BridgeState } from "./PollarBridge";
+import { USDC_TRUSTLINE } from "./prepare";
+
+type W = { chain: string; address: string; provisioning?: string };
+const sdk = vi.hoisted(() => ({ p: {} as Record<string, unknown>, notReady: null as string | null }));
+vi.mock("@pollar/react", () => ({
+  PollarProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
+  usePollar: () => sdk.p,
+  walletNotReadyReason: () => sdk.notReady,
+}));
+vi.mock("@pollar/react/styles.css", () => ({}));
+// stellar-sdk's transaction builder does not run in the jsdom realm (Buffer/Uint8Array mismatch); trustline.test.ts covers it in node.
+const trust = vi.hoisted(() => ({ add: vi.fn(async (_a: string, sign: (x: string) => Promise<string>) => { await sign("TRUSTLINE_XDR"); }) }));
+vi.mock("./trustline", () => ({ addUsdcTrustline: trust.add }));
+
+const { default: PollarBridge } = await import("./PollarBridge");
+
+const G = Keypair.random().publicKey();
+const STELLAR: W = { chain: "STELLAR", address: G, provisioning: "READY" };
+let last: BridgeState;
+const onLinked = vi.fn();
+const mount = (email = "ana@example.com") => render(<PollarBridge email={email} onState={(s) => { last = s; }} onLinked={onLinked} />);
+const settle = async () => { for (let i = 0; i < 6; i++) await act(async () => { await new Promise((r) => setTimeout(r, 2)); }); };
+
+function setSession(o: { wallets?: W[]; authenticated?: boolean; mail?: string; createWallet?: () => Promise<unknown>; configStatus?: string }) {
+  let wallets = o.wallets ?? [];
+  sdk.p = {
+    isAuthenticated: o.authenticated ?? true, configStatus: o.configStatus ?? "ready",
+    get wallets() { return [...wallets]; },
+    openLoginModal: vi.fn(), logout: vi.fn(async () => undefined), retryConfig: vi.fn(),
+    createWallet: vi.fn(async () => { await o.createWallet?.(); wallets = [STELLAR]; return {}; }),
+    getClient: () => ({
+      getUserProfile: () => ({ mail: o.mail ?? "Ana@Example.com" }), getWallets: () => wallets,
+      signTx: vi.fn(async (xdr: string) => ({ status: "signed", signedXdr: `signed:${xdr}` })),
+      stellar: { sep53: { signMessage: vi.fn(async () => ({ signature: Buffer.from("sig").toString("base64") })) } },
+    }),
+  };
+}
+
+const horizon = (native = "100.0000000", withUsdc = true) => ({ ok: true, status: 200, json: async () => ({ sequence: "1", balances: [{ asset_type: "native", balance: native }, ...(withUsdc ? [{ asset_code: USDC_TRUSTLINE.code, asset_issuer: USDC_TRUSTLINE.issuer }] : [])] }) });
+let calls: string[];
+function stubFetch(over: { fund?: { ok: boolean; status: number; body: Record<string, string> }; linked?: string | null; native?: string } = {}) {
+  calls = [];
+  vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
+    calls.push(`${init?.method ?? "GET"} ${url}`);
+    if (url.includes("horizon-testnet")) return horizon(over.native);
+    if (url === "/api/wallet/fund") { const f = over.fund ?? { ok: true, status: 200, body: {} }; return { ok: f.ok, status: f.status, json: async () => f.body }; }
+    if (url === "/api/wallet/link" && (init?.method ?? "GET") === "GET") return { ok: true, status: 200, json: async () => ({ wallet: over.linked === undefined ? G : over.linked }) };
+    if (url === "/api/wallet/challenge") return { ok: true, status: 200, json: async () => ({ nonce: "n1", message: "prove it" }) };
+    if (url === "/api/wallet/link") return { ok: true, status: 200, json: async () => ({ wallet: G }) };
+    return { ok: false, status: 404, json: async () => ({}) };
+  }));
+}
+
+beforeEach(() => { trust.add.mockClear(); sdk.notReady = null; onLinked.mockClear(); localStorage.clear(); stubFetch(); });
+afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
+
+describe("signing in to the wallet", () => {
+  it("with no Pollar session the phase is needs_login, and openLogin opens Pollar's window", () => {
+    setSession({ authenticated: false });
+    mount();
+    expect(last.phase).toBe("needs_login");
+    last.openLogin();
+    expect(sdk.p.openLoginModal).toHaveBeenCalledOnce();
+  });
+  it("while Pollar's config loads the wallet is preparing, not asking for a login", () => {
+    setSession({ authenticated: false, configStatus: "loading" });
+    mount();
+    expect(last.phase).toBe("preparing");
+  });
+  it("a Pollar config error is a failure with a retry that retries the config", () => {
+    setSession({ authenticated: false, configStatus: "error" });
+    mount();
+    expect(last.phase).toBe("failed");
+    last.retry();
+    expect(sdk.p.retryConfig).toHaveBeenCalledOnce();
+  });
+});
+
+describe("another person's wallet session", () => {
+  it("a session with a different email is closed, forgotten and never shown as ready", async () => {
+    localStorage.setItem("pollar:pub_testnet_k:session", "{}");
+    localStorage.setItem("pollar:pub_testnet_k:dpopNonce", "n");
+    localStorage.setItem("keep", "1");
+    setSession({ wallets: [STELLAR], mail: "other@example.com" });
+    mount();
+    await settle();
+    expect(last.phase).toBe("needs_login");
+    expect(last.address).toBeNull();
+    expect(last.port).toBeNull();
+    expect(sdk.p.logout).toHaveBeenCalled();
+    expect(localStorage.getItem("pollar:pub_testnet_k:session")).toBeNull();
+    expect(localStorage.getItem("pollar:pub_testnet_k:dpopNonce")).toBeNull();
+    expect(localStorage.getItem("keep")).toBe("1");
+  });
+  it("the same email (any case) is accepted", async () => {
+    setSession({ wallets: [STELLAR], mail: "ANA@example.com" });
+    mount();
+    await settle();
+    expect(sdk.p.logout).not.toHaveBeenCalled();
+    expect(last.address).toBe(G);
+  });
+});
+
+describe("logout", () => {
+  it("closes the Pollar session and deletes its keys from this browser", async () => {
+    localStorage.setItem("pollar:pub_testnet_k:session", "{}");
+    setSession({ wallets: [STELLAR] });
+    mount();
+    await settle();
+    last.logout();
+    await settle();
+    expect(sdk.p.logout).toHaveBeenCalled();
+    expect(localStorage.getItem("pollar:pub_testnet_k:session")).toBeNull();
+  });
+});
+
+describe("preparing the wallet", () => {
+  it("a person without a Stellar wallet gets one created, once", async () => {
+    setSession({ wallets: [] });
+    mount();
+    await settle();
+    expect(sdk.p.createWallet).toHaveBeenCalledTimes(1);
+    await settle();
+    expect(sdk.p.createWallet).toHaveBeenCalledTimes(1);
+  });
+  it("a usable wallet that is already funded, with USDC and linked is ready with a port, and nothing is re-linked", async () => {
+    setSession({ wallets: [STELLAR] });
+    mount();
+    await settle();
+    expect(last.phase).toBe("ready");
+    expect(last.address).toBe(G);
+    expect(last.port?.address).toBe(G);
+    expect(calls).not.toContain("POST /api/wallet/fund");
+    expect(calls).not.toContain("POST /api/wallet/link");
+    expect(onLinked).not.toHaveBeenCalled();
+  });
+  it("a new wallet is funded, gets its USDC trustline signed by Pollar, and is linked with a SEP-53 signature (then the page refreshes)", async () => {
+    stubFetch({ native: "0.0000000", linked: null });
+    const inner = globalThis.fetch as unknown as (u: string, i?: RequestInit) => Promise<unknown>;
+    vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => (url.includes("horizon-testnet") ? (calls.push(`GET ${url}`), horizon("0.0000000", false)) : inner(url, init)))); // Horizon: no USDC trustline yet
+    setSession({ wallets: [STELLAR] });
+    mount();
+    await settle();
+    expect(calls).toContain("POST /api/wallet/fund");
+    expect(trust.add).toHaveBeenCalledWith(G, expect.any(Function));
+    expect(calls).toContain("POST /api/wallet/challenge");
+    expect(calls).toContain("POST /api/wallet/link");
+    expect(last.phase).toBe("ready");
+    expect(onLinked).toHaveBeenCalledOnce();
+  });
+  it("a failed funding shows the faucet sentence with a retry that runs it again", async () => {
+    stubFetch({ native: "0.0000000", fund: { ok: false, status: 502, body: { code: "faucet_failed" } } });
+    setSession({ wallets: [STELLAR] });
+    mount();
+    await settle();
+    expect(last.phase).toBe("failed");
+    expect(last.error).toBe("The test faucet did not answer. Try again in a moment.");
+    expect(last.port).toBeNull();
+    stubFetch({ native: "100.0000000" });
+    await act(async () => { last.retry(); });
+    await settle();
+    expect(last.phase).toBe("ready");
+  });
+  it("provisioning FAILED is a failure that retry turns into a new create attempt", async () => {
+    sdk.notReady = "Your Stellar account could not be created.";
+    setSession({ wallets: [{ ...STELLAR, provisioning: "FAILED" }] });
+    mount();
+    await settle();
+    expect(last.phase).toBe("failed");
+    expect(last.port).toBeNull();
+    await act(async () => { last.retry(); });
+    expect(sdk.p.createWallet).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the port", () => {
+  it("signs a transaction through Pollar and returns the signed XDR", async () => {
+    setSession({ wallets: [STELLAR] });
+    mount();
+    await settle();
+    expect(await last.port?.signTransaction("AAAA")).toBe("signed:AAAA");
+    expect(Buffer.from((await last.port?.signMessage(new TextEncoder().encode("hi"))) ?? []).toString()).toBe("sig");
+  });
+});

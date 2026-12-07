@@ -2,7 +2,7 @@
 
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
-import { useCavosWallet } from "@/chain/stellar/cavos/CavosWallet";
+import { useWallet } from "@/chain/stellar/pollar/PollarWallet";
 import WalletPreparing from "@/components/WalletPreparing";
 import { useToast } from "@/components/ui/Toaster";
 import { useT } from "@/i18n/client";
@@ -11,7 +11,7 @@ type Stage = "needs_wallet" | "waiting_for_admin" | "chain_unavailable" | "activ
 interface Status { orgId: string; chain?: "solana" | "stellar"; stage: Stage; wallet?: string }
 
 const TEXT: Record<Stage, string> = {
-  needs_wallet: "Your wallet is getting ready. It opens by itself; this page updates when it is.",
+  needs_wallet: "Your wallet is not open yet. Open it with the email code; this page updates when it is ready.",
   waiting_for_admin: "Your wallet is ready. An admin now has to add you to the shared account. This page updates by itself.",
   chain_unavailable: "We could not read the shared account right now. Try again in a moment.",
   active: "You are an admin now.",
@@ -21,7 +21,7 @@ function Flow({ email }: { email: string }) {
   const router = useRouter();
   const toast = useToast();
   const t = useT();
-  const wallet = useCavosWallet();
+  const wallet = useWallet();
   const [statuses, setStatuses] = useState<Status[] | null>(null);
   const [needsLink, setNeedsLink] = useState(false);
   const [error, setError] = useState("");
@@ -64,7 +64,7 @@ function Flow({ email }: { email: string }) {
   return (
     <div className="page page-narrow">
       <h1 className="page-title">{t("Set up your admin wallet")}</h1>
-      <p className="page-lead">{t("An admin invited {email} to join the shared account. Your wallet opens by itself with your samehere account, and they add it to the shared account.", { email })}</p>
+      <p className="page-lead">{t("An admin invited {email} to join the shared account. You open your wallet with an email code sent to that address, and they add it to the shared account.", { email })}</p>
       {wallet.phase === "failed" && <WalletPreparing />}
       {needsLink && <p role="alert" className="notice notice-warn">{t("Open the invitation link an admin shared with you (or type its code at /invite) to continue.")}</p>}
       <ol className="card card-pad flex flex-col gap-4 text-sm">

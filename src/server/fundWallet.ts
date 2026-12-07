@@ -5,7 +5,7 @@
 //  - the address may come from the browser, but only while the account does not exist on testnet yet (Horizon 404);
 //  - an account that already exists is never funded again ("exists": the step is skipped);
 //  - if this person already has a linked wallet, only that one can be funded.
-// Cavos creates accounts with sponsored reserves, so an account can exist with 0 XLM, and friendbot only funds accounts that do not exist.
+// Pollar creates accounts with sponsored reserves, so an account can exist with 0 XLM, and friendbot only funds accounts that do not exist.
 // Our transactions have the person's wallet as source (it pays the network fee), so when the balance is below LOW_XLM and a funder is
 // configured (TESTNET_FUNDER_SECRET), the funder sends it TOP_UP_XLM test XLM.
 // Every failure says its exact cause in the log (`reason`) and a stable `code` in the answer.

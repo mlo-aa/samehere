@@ -1,12 +1,12 @@
 "use client";
 
-import { paymentErrorText } from "@/chain/stellar/cavos/prepare";
+import { paymentErrorText } from "@/chain/stellar/pollar/prepare";
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
 import { getChainReader, getChainSigner } from "@/chain/registry";
 import type { TreasuryRef } from "@/chain/port";
 import { ApprovalStepper, Shape } from "@/components/BrandShapes";
-import { useCavosWallet } from "@/chain/stellar/cavos/CavosWallet";
+import { useWallet } from "@/chain/stellar/pollar/PollarWallet";
 import WalletPreparing from "@/components/WalletPreparing";
 import { CHAIN_CONFIG } from "@/lib/chainConfig";
 import type { ExpenseStatus } from "@/domain/expense";
@@ -30,8 +30,8 @@ const CONFIG = CHAIN_CONFIG;
 
 function Panel(p: Props) {
   const router = useRouter();
-  // The person's own Cavos wallet: it opens by itself after sign-in (see CavosWallet). Null until it is ready.
-  const wallet = useCavosWallet().port;
+  // The person's own wallet (Pollar): it opens after sign-in (see PollarWallet). Null until it is ready.
+  const wallet = useWallet().port;
   const explorer = useMemo(() => getChainReader(p.treasury.chain, CONFIG), [p.treasury.chain]);
   const signer = useMemo(() => getChainSigner(p.treasury.chain, CONFIG), [p.treasury.chain]);
   const [busy, setBusy] = useState("");

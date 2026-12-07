@@ -22,7 +22,7 @@ async function world(myWallet: string | null) {
 const user = { id: "u1", email: "Ana@x.co" };
 const link = { emailLinkSession: true };
 
-describe("resolveMyInvites (Cavos wallets)", () => {
+describe("resolveMyInvites (wallets)", () => {
   it("says the wallet is not ready while the person has not opened their wallet yet", async () => {
     const w = await world(null);
     expect(await resolveMyInvites({ reader: w.chain, store: w.store }, user, link)).toEqual([{ orgId: "org1", chain: "stellar", stage: "needs_wallet" }]);

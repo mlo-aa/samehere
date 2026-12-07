@@ -986,7 +986,7 @@ describe("public profile: fund photos and impact metrics (migration 0010)", () =
   });
 });
 
-describe("Cavos wallets: one verified wallet per person (migration 0011)", () => {
+describe("Wallets: one verified wallet per person (migration 0011)", () => {
   const G1 = "G" + "A".repeat(55);
   const G2 = "G" + "B".repeat(55);
   const CTRL = "G" + "C".repeat(55);

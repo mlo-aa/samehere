@@ -3,34 +3,34 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/i18n/client";
 
-const cavos = vi.hoisted(() => ({ state: {} as Record<string, unknown> }));
+const wal = vi.hoisted(() => ({ state: {} as Record<string, unknown> }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 const toastSuccess = vi.hoisted(() => vi.fn());
 vi.mock("@/components/ui/Toaster", () => ({ useToast: () => ({ success: toastSuccess, error: vi.fn() }) }));
-vi.mock("@/chain/stellar/cavos/CavosWallet", () => ({ useCavosWallet: () => cavos.state }));
+vi.mock("@/chain/stellar/pollar/PollarWallet", () => ({ useWallet: () => wal.state }));
 
-const wallet = (over: Record<string, unknown> = {}) => ({ phase: "ready", address: "G" + "A".repeat(55), port: {}, step: null, error: null, retry: vi.fn(), logout: vi.fn(), passkeyReady: false, ...over });
+const wallet = (over: Record<string, unknown> = {}) => ({ phase: "ready", address: "G" + "A".repeat(55), port: {}, step: null, error: null, retry: vi.fn(), logout: vi.fn(), ...over });
 const mount = async (statuses: unknown[] = [{ orgId: "o1", chain: "stellar", stage: "waiting_for_admin" }], status = 200) => {
   vi.stubGlobal("fetch", vi.fn(async () => ({ ok: status === 200, status, json: async () => ({ statuses }) })));
   const { default: Flow } = await import("./AdminInviteFlow");
   return render(<I18nProvider locale="en"><Flow email="ana@example.com" /></I18nProvider>);
 };
 
-beforeEach(() => { vi.resetModules(); cavos.state = wallet(); });
+beforeEach(() => { vi.resetModules(); wal.state = wallet(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
-describe("AdminInviteFlow (Cavos)", () => {
+describe("AdminInviteFlow (Pollar)", () => {
   it("shows the wallet address and that an admin has to add the person", async () => {
     await mount();
     expect(await screen.findByText(/An admin now has to add you/)).toBeTruthy();
     expect(screen.getByText("G" + "A".repeat(55))).toBeTruthy();
   });
   it("says the wallet is getting ready while it opens, with no sign-in step", async () => {
-    cavos.state = wallet({ phase: "preparing", address: null, step: "create" });
+    wal.state = wallet({ phase: "preparing", address: null, step: "create" });
     await mount([{ orgId: "o1", chain: "stellar", stage: "needs_wallet" }]);
     expect(await screen.findAllByText(/Creating your wallet/)).not.toHaveLength(0);
     expect(screen.queryByText(/Create my wallet/)).toBeNull();
-    expect(screen.queryByText(/Phantom|Pollar|Google/)).toBeNull();
+    expect(screen.queryByText(/Phantom|Google/)).toBeNull();
   });
   it("asks for the invitation link when this account never accepted one", async () => {
     await mount([], 403);
@@ -43,9 +43,9 @@ describe("AdminInviteFlow (Cavos)", () => {
   });
   it("a failed wallet shows the error with Retry and the debug line instead of 'getting ready' for ever", async () => {
     const retry = vi.fn();
-    cavos.state = wallet({ phase: "failed", address: null, port: null, error: "We could not prepare your wallet. Try again.", errorDetail: "unknown: aes/gcm: invalid ghash tag", retry });
+    wal.state = wallet({ phase: "failed", address: null, port: null, error: "We could not prepare your wallet. Try again.", errorDetail: "unknown: Horizon answered 503 | step=fund", retry });
     await mount([{ orgId: "o1", chain: "stellar", stage: "needs_wallet" }]);
-    expect((await screen.findAllByTestId("cavos-debug"))[0].textContent).toContain("invalid ghash tag");
+    expect((await screen.findAllByTestId("wallet-debug"))[0].textContent).toContain("Horizon answered 503");
     expect(screen.queryByText(/Your wallet is getting ready/)).toBeNull();
     fireEvent.click(screen.getAllByRole("button", { name: "Retry" })[0]);
     expect(retry).toHaveBeenCalled();

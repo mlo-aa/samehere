@@ -1,12 +1,12 @@
 # Architecture
 
-samehere is a Next.js app that coordinates three systems: **Supabase** (identity, data, receipts), **Cavos** (each person's wallet) and a **Soroban treasury contract** on Stellar testnet (the money and the approvals).
+samehere is a Next.js app that coordinates three systems: **Supabase** (identity, data, receipts), **Pollar** (each person's wallet) and a **Soroban treasury contract** on Stellar testnet (the money and the approvals).
 
 ```mermaid
 flowchart LR
   B["Browser"] -->|"screens, API calls"| N["Next.js on Vercel<br/>(App Router + route handlers)"]
   N -->|"Auth, Postgres + RLS, Storage"| S["Supabase"]
-  B -->|"identity token"| V["Cavos vault (iframe)<br/>holds the wallet keys"]
+  B -->|"email-code sign-in"| V["Pollar<br/>holds the wallet and signs"]
   V -->|"signed transactions"| B
   B -->|"signed tx"| R["Soroban RPC / Horizon<br/>(testnet)"]
   N -->|"reads + verifies"| R
@@ -22,24 +22,29 @@ flowchart LR
 - **Chain code stays behind a port** (`src/chain/port.ts`). Stellar SDK imports are allowed only in `src/chain/stellar` (enforced by ESLint).
 - Every UI string exists in English and Spanish (`src/i18n`); tests fail on a missing translation.
 
-## Identity and wallets (Cavos)
+## Identity and wallets (Pollar)
 
-Sign-in is Supabase (passkey via WebAuthn, or email + password). The Supabase user id and access token are handed to Cavos as an **external identity**; Cavos derives a wallet from `(user id, app salt)`, so the address is stable and the salt must never change.
+Sign-in to samehere is Supabase (passkey via WebAuthn, or email + password, or an emailed code). The wallet is a separate sign-in: **Pollar**, the only wallet provider, creates a Stellar (G…) wallet for the person's email and signs with it when they approve an action. The person opens it once per browser with an email code sent to the same address they use in samehere (`PollarBridge.tsx`, loaded on demand; the SDK is imported nowhere else).
 
-Config is `deviceApproval: "enclave"` with `socialRecovery` in the Cavos development environment (and `"passkey"` without recovery in production unless `NEXT_PUBLIC_CAVOS_RECOVERY=on`). The identity is the samehere user (`sub` = user id, external identity token), so the address never depends on the recovery method. The recovery credential is a separate proof: the bridge (`CavosBridge.tsx`) asks Cavos to mail a code to the account's email (`CavosAuth.sendOtp`), checks it (`verifyOtp`), and hands the enclave's token to the kit (`submitSocialRecoveryToken`), which reconnects the same identity. The step is a dialog (`WalletCodeDialog`) with three modes: `create` (first wallet), `device` (a device without the key) and `enroll` (an older wallet, from the wallet card). It is not asked at normal sign-ins. See `known-issues.md` for what is unverified.
+Two rules keep one person's wallet from showing up for another:
 
-On sign-in the app prepares the wallet (`src/chain/stellar/cavos/`):
+- A Pollar session whose email differs from the signed-in samehere user is closed and ignored (the app asks for the wallet login again).
+- Signing out of samehere also signs out of Pollar and deletes `pollar:<appId>:*` from `localStorage` (`SignOutButton`, `pollarSession.ts`).
+
+When Pollar has a usable Stellar wallet, the app prepares it (`src/chain/stellar/pollar/`):
 
 ```mermaid
 flowchart LR
-  A["connect<br/>(vault opens the wallet)"] --> B["create<br/>(sponsored; account starts with 0 XLM)"]
-  B --> C["fund<br/>(friendbot or the testnet funder)"]
-  C --> D["USDC trustline<br/>(sponsored, non-blocking)"]
-  D --> E["link<br/>(sign a message; server checks it on Horizon)"]
+  A["connect<br/>(Pollar session, same email)"] --> B["create<br/>(Pollar makes the Stellar wallet)"]
+  B --> C["fund<br/>(the testnet funder)"]
+  C --> D["USDC trustline<br/>(signed by Pollar, non-blocking)"]
+  D --> E["link<br/>(SEP-53 signature checked by the server)"]
   E --> F["user_wallets"]
 ```
 
-The link step is what lets the server trust a wallet: it verifies that the signing key is a signer of the account. Admin status is never taken from the browser.
+The link step is what lets the server trust a wallet: the wallet signs a one-time challenge (SEP-53) and the server checks that signature against the G address itself. Admin status is never taken from the browser. Transactions are built by samehere with the wallet as their source, signed by Pollar (`signTx`) and submitted to Soroban RPC.
+
+On Vercel **previews** a small diagnostics panel (`WalletDiagnostics`) shows the build, the wallet's phase and step and the last wallet lines; production never does.
 
 ## Treasury contract v2
 
