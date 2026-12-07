@@ -5,7 +5,7 @@ Ready to paste. No secrets: the app id, app salt and tokens are left out on purp
 ## Versions
 - `@cavos/kit` **0.7.0** (`@cavos/kit/react`), Stellar testnet
 - Next.js 16 (App Router, client component loaded with `dynamic(..., { ssr: false })`), React 19
-- Browser: <fill in browser and version>; Vercel *preview* deployment (HTTPS)
+- Browser: Chrome (desktop), version <add>; Vercel *preview* deployment (HTTPS)
 
 ## Config (what `<CavosProvider>` receives)
 ```ts
@@ -26,12 +26,19 @@ identityToken = () => <current Supabase access_token>
 ## Steps
 1. Sign up a brand-new user (new Supabase user id), sign in. The provider connects: the wallet is created (`wallet.create()`), funded, address shown.
 2. Call `useCavos().enrollPasskeyDefault()` from a button ("Add passkey").
-3. The promise rejects with **`aes/gcm: invalid ghash tag`** (<fill in: whether a passkey prompt appeared before it>).
+3. The promise rejects with **`aes/gcm: invalid ghash tag`** (no passkey prompt appeared: it fails before the browser is asked).
 
 Expected: the passkey prompt, then `walletStatus.hasPasskey === true`.
 
 ## What we checked
-From the code (`connect2` and `enrollPasskeyDefault` in `dist/react/index.js`) both calls take `userId`, `appSalt` and `environment` from the same provider state and config. The app also logs, at runtime, the two lines below so they can be compared (<paste the real lines here before sending>):
+From the code (`connect2` and `enrollPasskeyDefault` in `dist/react/index.js`) both calls take `userId`, `appSalt` and `environment` from the same provider state and config. The app also logs, at runtime, the two lines below so they can be compared (real run on a Vercel preview, brand-new user, wallet created and funded, then "Add passkey"):
+```
+[cavos] provider started        { starts: 1 }
+[cavos] wallet connected with   { environment: "development", appSaltFp: "37d6b569", deviceApproval: "passkey", chains: "stellar", appIdSet: true }
+[cavos] adding a passkey with   { same userId, environment and appSaltFp, providerStarts: 1 }
+[cavos] adding a passkey failed Error: aes/gcm: invalid ghash tag   (thrown from the vault message handler, e.settle / e.onmessage)
+```
+One provider only: our app did not restart it, so two overlapping connects from our side are not the cause in this run.:
 - `[cavos] wallet connected with { userId, environment, appSaltFp, … }` and `[cavos] adding a passkey with { … }` carry the same `userId` (= token `sub`), the same `environment` and the same app-salt fingerprint (first 4 bytes of SHA-256, not the salt).
 - `connect2` passes `environment`, `appSalt`, `appId`, `vault: true`; `enrollPasskeyDefault` passes `userId`, `appSalt`, `environment`, `authToken` to `VaultClient.enrollPasskey`.
 
@@ -42,7 +49,7 @@ wrap   = Fd(keyScope).get(userId)                                   // IndexedDB
 devKey = Nc.load({ keyId: `${appId}|${userId}:${appSalt}` })         // device key, a different IndexedDB record
 dek    = await Qy(devKey).unwrap(wrap)                               // ECDH + AES-GCM  -> "invalid ghash tag"
 ```
-The tag fails when the stored wrap was made for a different device public key than the one `Nc.load` returns now. The two records have **different keys** (`appId|userId` vs `appId|userId:appSalt`) and are written separately, so they can disagree, for example:
+The tag fails when the stored wrap was made for a different device public key than the one `Nc.load` returns now. The two records have **different keys** (`appId|userId` for the wrap, `appId|userId:appSalt` for the device key) and are written separately, so they can disagree, for example:
 - two concurrent first connects (`Nc.loadOrCreate` is `load() ?? create()`, not atomic) leave a wrap for key A and a device key B;
 - one of the two records is cleared or evicted (storage partitioning of the vault iframe, "clear site data") and the other is not.
 
