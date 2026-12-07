@@ -44,13 +44,13 @@ function setSession(o: { wallets?: W[]; authenticated?: boolean; mail?: string; 
 const horizon = (native = "100.0000000", withUsdc = true) => ({ ok: true, status: 200, json: async () => ({ sequence: "1", balances: [{ asset_type: "native", balance: native }, ...(withUsdc ? [{ asset_code: USDC_TRUSTLINE.code, asset_issuer: USDC_TRUSTLINE.issuer }] : [])] }) });
 let calls: string[];
 let posted: Record<string, unknown>[];
-function stubFetch(over: { linkReply?: { ok: boolean; status: number; body: Record<string, string> }; fund?: { ok: boolean; status: number; body: Record<string, string> }; linked?: string | null; native?: string } = {}) {
+function stubFetch(over: { linkReply?: { ok: boolean; status: number; body: Record<string, string> }; fund?: { ok: boolean; status: number; body: Record<string, string> }; linked?: string | null; linkedMethod?: string | null; native?: string } = {}) {
   calls = []; posted = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     calls.push(`${init?.method ?? "GET"} ${url}`);
     if (url.includes("horizon-testnet")) return horizon(over.native);
     if (url === "/api/wallet/fund") { const f = over.fund ?? { ok: true, status: 200, body: {} }; return { ok: f.ok, status: f.status, json: async () => f.body }; }
-    if (url === "/api/wallet/link" && (init?.method ?? "GET") === "GET") return { ok: true, status: 200, json: async () => ({ wallet: over.linked === undefined ? G : over.linked }) };
+    if (url === "/api/wallet/link" && (init?.method ?? "GET") === "GET") return { ok: true, status: 200, json: async () => ({ wallet: over.linked === undefined ? G : over.linked, method: over.linkedMethod ?? null }) };
     if (url === "/api/wallet/challenge") return { ok: true, status: 200, json: async () => ({ nonce: "n1", message: "prove it" }) };
     if (url === "/api/wallet/link") { posted.push(JSON.parse(String(init?.body))); const r = over.linkReply ?? { ok: true, status: 200, body: { wallet: G } }; return { ok: r.ok, status: r.status, json: async () => r.body }; }
     return { ok: false, status: 404, json: async () => ({}) };
@@ -197,9 +197,40 @@ describe("the account is linked to ANOTHER wallet than the one Pollar gives now"
     mount();
     await settle();
     expect(last.phase).toBe("failed");
-    expect(last.error).toMatch(/already part of a shared account/);
+    expect(last.error).toBe("You signed in with another method. Sign in with the same method as the first time.");
+    expect(last.wrongMethod).toBe(true);
     expect(last.error).not.toMatch(/faucet/);
     expect(calls).not.toContain("POST /api/wallet/fund");
+  });
+  it("when the server knows the method that linked the old wallet, it names it", async () => {
+    stubFetch({ linked: "GOLDWALLET", linkReply: { ok: false, status: 409, body: { error: "member", code: "wallet_is_member", linkedMethod: "google" } } });
+    setSession({ wallets: [{ ...STELLAR, custody: "internal", provider: "email" } as W] });
+    mount();
+    await settle();
+    expect(last.error).toBe("You signed in with another method. Sign in with Google, as the first time.");
+    expect(last.wrongMethod).toBe(true);
+    expect(posted[0]).toMatchObject({ replace: true, method: "email" }); // the rule is untouched: the server still decides whether the link may be replaced
+  });
+});
+
+describe("one sign-in method", () => {
+  it("a session with a method that is neither the configured one nor the one that linked the wallet stops before linking or funding", async () => {
+    stubFetch({ linked: "GOLDWALLET", linkedMethod: "google" });
+    setSession({ wallets: [{ ...STELLAR, custody: "internal", provider: "github" } as W] });
+    mount();
+    await settle();
+    expect(last.phase).toBe("failed");
+    expect(last.error).toBe("You signed in with another method. Sign in with Google, as the first time.");
+    expect(last.wrongMethod).toBe(true);
+    expect(calls.filter((c) => c.startsWith("POST"))).toEqual([]);
+  });
+  it("the method that linked the wallet keeps working even if it is not the configured one", async () => {
+    stubFetch({ linked: null, linkedMethod: null });
+    setSession({ wallets: [{ ...STELLAR, custody: "internal", provider: "email" } as W] });
+    mount();
+    await settle();
+    expect(posted.at(-1)).toMatchObject({ wallet: G, method: "email" }); // the first link records the method
+    expect(last.wrongMethod).toBeFalsy();
   });
 });
 

@@ -4,7 +4,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { declaredTeamOf, getAdminContext } from "@/server/context";
 import { errorResponse, readerFor } from "@/server/http";
 import { checkReplaceInvite, checkSeat, inviteStage } from "@/server/adminTeam";
-import { loadInvites, readChainTeam, treasuryVersion } from "@/server/adminTeamIo";
+import { loadInvites, readChainTeam, treasuryVersion, walletOfUser } from "@/server/adminTeamIo";
 import { appInviteLink, inviteExpiry, mintAppInvite, prettyCode } from "@/domain/appInvite";
 import { inviteLinkBase } from "@/lib/appUrl";
 
@@ -26,7 +26,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orgs/[id]/a
     if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
     const replaces = parsed.data.replaces;
     const invites = await loadInvites(admin, id);
-    if (replaces) checkReplaceInvite({ version: await treasuryVersion(reader, c.org.multisig_ref), declared: declaredTeamOf(c.org), chain, invites, replaces }); // a swap: no free seat needed
+    if (replaces) checkReplaceInvite({ version: await treasuryVersion(reader, c.org.multisig_ref), declared: declaredTeamOf(c.org), chain, invites, replaces, caller: await walletOfUser(admin, c.user.id) }); // a swap: no free seat needed
     else checkSeat({ declared: declaredTeamOf(c.org), chain, invites });
     const minted = mintAppInvite();
     const expiresAt = inviteExpiry();

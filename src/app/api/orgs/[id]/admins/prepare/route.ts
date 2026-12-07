@@ -4,7 +4,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { declaredTeamOf, getAdminContext } from "@/server/context";
 import { errorResponse, readerFor } from "@/server/http";
 import { TeamError, planFinishThreshold, planInvite } from "@/server/adminTeam";
-import { loadInvites, readChainTeam, treasuryVersion, walletForEmail } from "@/server/adminTeamIo";
+import { loadInvites, readChainTeam, treasuryVersion, walletForEmail, walletOfUser } from "@/server/adminTeamIo";
 
 const Body = z.union([z.object({ inviteId: z.uuid() }), z.object({ finish: z.literal(true) })]);
 
@@ -31,7 +31,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orgs/[id]/a
     if (inv.wallet !== wallet) await admin.from("admin_invites").update({ wallet, wallet_linked_at: new Date().toISOString() }).eq("id", inv.id);
     const chain = await readChainTeam(reader, c.org.multisig_ref);
     // `chain` is the contract's get_config right now. An incomplete team ADDS the person (add_member); only a complete one may swap an admin (propose_replace).
-    return NextResponse.json({ plan: planInvite({ version: await treasuryVersion(reader, c.org.multisig_ref), declared: declaredTeamOf(c.org), chain, invite: { ...inv, wallet } }) });
+    return NextResponse.json({ plan: planInvite({ version: await treasuryVersion(reader, c.org.multisig_ref), declared: declaredTeamOf(c.org), chain, invite: { ...inv, wallet }, caller: await walletOfUser(admin, c.user.id) }) });
   } catch (e) {
     return errorResponse(e);
   }

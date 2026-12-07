@@ -2,7 +2,7 @@ import { describe, expect, it } from "vitest";
 import { DEFAULT_TEAM, paymentReadiness } from "@/domain/readiness";
 import { FakeOnchainAdapter } from "@/chain/testing/fakeOnchain";
 import { FakeWallet } from "@/chain/testing/common";
-import { TeamError, checkInvite, checkReplaceInvite, checkSeat, inviteStage, planAddMember, planFinishThreshold, planInvite, planReplace, teamIsComplete, type InviteRow } from "./adminTeam";
+import { TeamError, checkReplaceVote, checkInvite, checkReplaceInvite, checkSeat, inviteStage, planAddMember, planFinishThreshold, planInvite, planReplace, teamIsComplete, type InviteRow } from "./adminTeam";
 
 const inv = (over: Partial<InviteRow> = {}): InviteRow => ({ id: "i1", email: "b@x.co", wallet: null, wallet_linked_at: null, added_on_chain_at: null, ...over });
 const code = (fn: () => unknown) => { try { fn(); return "ok"; } catch (e) { return e instanceof TeamError ? e.code : "other"; } };
@@ -158,5 +158,25 @@ describe("an incomplete team adds people; only a complete team replaces them", (
   it("an incomplete team whose threshold is already above 1 can neither add nor replace", () => {
     const stuck = { members: [W("A"), W("B")], threshold: 2 };
     expect(code(() => planInvite({ version: 2, declared: JAPAN, chain: stuck, invite: replacement() }))).toBe("not_bootstrap");
+  });
+});
+
+describe("a replacement already open while the team is incomplete (Japan 2027)", () => {
+  const W = (c: string) => "G" + c.repeat(55);
+  const JAPAN = { threshold: 3, members: 3 };
+  const incomplete = { members: [W("A"), W("B")], threshold: 1 };
+  const complete = { members: [W("A"), W("B"), W("C")], threshold: 3 };
+  const c = (fn: () => unknown) => { try { fn(); return "ok"; } catch (e) { return e instanceof TeamError ? e.code : "other"; } };
+
+  it("approving or applying it is refused with team_incomplete while seats are free, and allowed once the team is complete", () => {
+    expect(c(() => checkReplaceVote({ declared: JAPAN, chain: incomplete }))).toBe("team_incomplete");
+    expect(c(() => checkReplaceVote({ declared: JAPAN, chain: complete }))).toBe("ok");
+  });
+  it("an admin cannot propose replacing themselves (the invitation or the plan)", () => {
+    const invite: InviteRow = { id: "i1", email: "t@x.test", wallet: W("N"), wallet_linked_at: null, added_on_chain_at: null, replaces_wallet: W("B") };
+    expect(c(() => checkReplaceInvite({ version: 2, declared: JAPAN, chain: complete, invites: [], replaces: W("B"), caller: W("B") }))).toBe("self_replace");
+    expect(c(() => checkReplaceInvite({ version: 2, declared: JAPAN, chain: complete, invites: [], replaces: W("B"), caller: W("A") }))).toBe("ok");
+    expect(c(() => planInvite({ version: 2, declared: JAPAN, chain: complete, invite, caller: W("B") }))).toBe("self_replace");
+    expect(c(() => planInvite({ version: 2, declared: JAPAN, chain: complete, invite, caller: W("A") }))).toBe("ok");
   });
 });

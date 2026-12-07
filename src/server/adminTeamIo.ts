@@ -33,3 +33,9 @@ export async function walletForEmail(admin: SupabaseClient, email: string): Prom
 export async function treasuryVersion(reader: ChainReader, multisigRef: string): Promise<number> {
   try { return reader.getTeamControl ? (await reader.getTeamControl(multisigRef)).version : 1; } catch { return 1; }
 }
+
+/** The verified wallet linked to a samehere account, or null. Used to know which admin is asking. */
+export async function walletOfUser(admin: SupabaseClient, userId: string): Promise<string | null> {
+  const { data } = await admin.from("user_wallets").select("wallet").eq("user_id", userId).maybeSingle();
+  return (data?.wallet as string | undefined) ?? null;
+}

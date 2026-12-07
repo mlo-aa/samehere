@@ -24,6 +24,14 @@ describe("WalletPreparing", () => {
     fireEvent.click(screen.getByRole("button", { name: "Reintentar" }));
     expect(retry).toHaveBeenCalledOnce();
   });
+  it("another login method: says which one to use, and offers to sign out instead of Retry", () => {
+    const logout = vi.fn();
+    mount({ phase: "failed", error: "You signed in with another method. Sign in with Google, as the first time.", wrongMethod: true, logout }, "es");
+    expect(screen.getByRole("alert").textContent).toContain("Entraste con otro método. Entrá con Google, como la primera vez.");
+    expect(screen.queryByRole("button", { name: "Reintentar" })).toBeNull();
+    fireEvent.click(screen.getByRole("button", { name: "Usar el otro método" }));
+    expect(logout).toHaveBeenCalledOnce();
+  });
   it("shows The error code in the banner only when the state carries one (the bridge sets it outside production)", () => {
     mount({ phase: "failed", error: "We could not prepare your wallet. Try again.", errorCode: "IDENTITY_TOKEN_REJECTED" });
     expect(screen.getByTestId("wallet-error-code").textContent).toBe("[IDENTITY_TOKEN_REJECTED]");

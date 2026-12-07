@@ -13,18 +13,20 @@ const A = "G" + "A".repeat(55), B = "G" + "B".repeat(55), C = "G" + "C".repeat(5
 const p = (wallet: string, name: string) => ({ wallet, name });
 const treasury = { chain: "stellar", multisigRef: "C" + "X".repeat(55), treasuryAddress: "C" + "X".repeat(55), asset: { code: "USDC", id: "USDC-G", decimals: 7 }, threshold: 2, members: [A, B, C] } as TreasuryRef;
 let control: Record<string, unknown>;
+let refuse = false;
 const calls: { url: string; body?: unknown }[] = [];
 const mount = async () => {
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     calls.push({ url, body: init?.body ? JSON.parse(String(init.body)) : undefined });
     if (url.endsWith("/team/control")) return { ok: true, json: async () => control };
+    if (url.endsWith("/team/vote-check") && refuse) return { ok: false, json: async () => ({ error: "The team is not complete yet. Add the missing admins first; an admin can only be replaced once every seat is filled.", code: "team_incomplete" }) };
     return { ok: true, json: async () => ({ link: "https://x.test/invite/abc", code: "ABCD2345", org: "Org", expiresAt: "2030-01-01" }) };
   }));
   const { default: TeamRotation } = await import("./TeamRotation");
   return render(<I18nProvider locale="en"><TeamRotation orgId="o1" treasury={treasury} /></I18nProvider>);
 };
 beforeEach(() => {
-  vi.resetModules(); calls.length = 0; Object.values(h.signer).forEach((f) => f.mockClear());
+  vi.resetModules(); refuse = false; calls.length = 0; Object.values(h.signer).forEach((f) => f.mockClear());
   h.wallet.address = A;
   control = { version: 2, now: 1000, declared: { threshold: 2, members: 3 }, threshold: 2, owner: p(A, "Ana"), members: [p(A, "Ana"), p(B, "Beto"), p(C, "Carla")], proposals: [], recovery: null, candidates: [p(A, "Ana"), p(B, "Beto"), p(C, "Carla"), p(N, "Nico")] };
 });
@@ -93,5 +95,33 @@ describe("TeamRotation with an incomplete team", () => {
     await mount();
     expect(await screen.findByText(/The team is not complete yet/)).toBeTruthy();
     expect(screen.queryAllByRole("button", { name: "Replace" })).toHaveLength(0);
+  });
+});
+
+describe("TeamRotation: a replacement that was opened before the team was complete", () => {
+  const open = { id: "7", kind: "replace", status: "activa", approvals: [], rejections: [], old: p(B, "Beto"), to: p(N, "Nico"), stale: false, blocked: true };
+  it("is shown as not executable, offers no Approve or Apply, and can still be rejected (cancelled)", async () => {
+    control = { ...control, threshold: 1, members: [p(A, "Ana")], proposals: [open, { ...open, id: "8", status: "aprobada", approvals: [A] }] };
+    await mount();
+    expect((await screen.findAllByText("It cannot be executed until the team is complete")).length).toBe(2);
+    expect(screen.queryAllByRole("button", { name: "Approve" })).toHaveLength(0);
+    expect(screen.queryAllByRole("button", { name: "Apply the change" })).toHaveLength(0);
+    fireEvent.click(screen.getAllByRole("button", { name: "Reject" })[0]);
+    await waitFor(() => expect(h.signer.reject).toHaveBeenCalledWith(treasury, { chainRef: "7" }, h.wallet));
+  });
+  it("approving asks the server first; if it refuses (team_incomplete) nothing is signed", async () => {
+    control = { ...control, proposals: [{ ...open, blocked: false }] };
+    refuse = true;
+    await mount();
+    fireEvent.click(await screen.findByRole("button", { name: "Approve" }));
+    expect(await screen.findByText(/The team is not complete yet/)).toBeTruthy();
+    expect(calls.some((c) => c.url.endsWith("/team/vote-check") && JSON.stringify(c.body) === JSON.stringify({ proposalId: "7", action: "approve" }))).toBe(true);
+    expect(h.signer.approve).not.toHaveBeenCalled();
+  });
+  it("an admin cannot start the replacement of themselves", async () => {
+    await mount();
+    const buttons = await screen.findAllByRole("button", { name: "Replace" });
+    expect((buttons[0] as HTMLButtonElement).disabled).toBe(true); // Ana is the signed-in admin
+    expect((buttons[1] as HTMLButtonElement).disabled).toBe(false);
   });
 });
