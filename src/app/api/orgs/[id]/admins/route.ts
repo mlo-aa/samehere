@@ -26,7 +26,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orgs/[id]/a
     if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
     const replaces = parsed.data.replaces;
     const invites = await loadInvites(admin, id);
-    if (replaces) checkReplaceInvite({ version: await treasuryVersion(reader, c.org.multisig_ref), chain, invites, replaces }); // a swap: no free seat needed
+    if (replaces) checkReplaceInvite({ version: await treasuryVersion(reader, c.org.multisig_ref), declared: declaredTeamOf(c.org), chain, invites, replaces }); // a swap: no free seat needed
     else checkSeat({ declared: declaredTeamOf(c.org), chain, invites });
     const minted = mintAppInvite();
     const expiresAt = inviteExpiry();

@@ -3,7 +3,7 @@
 import { nextTeamStep, type DeclaredTeam } from "@/domain/readiness";
 
 export class TeamError extends Error {
-  constructor(message: string, readonly status: number, readonly code: "not_bootstrap" | "team_full" | "duplicate" | "no_wallet" | "already_member" | "invalid_email" | "not_v2" | "not_admin" | "pending_replace") {
+  constructor(message: string, readonly status: number, readonly code: "not_bootstrap" | "team_full" | "duplicate" | "no_wallet" | "already_member" | "invalid_email" | "not_v2" | "not_admin" | "pending_replace" | "team_incomplete") {
     super(message);
     this.name = "TeamError";
   }
@@ -60,20 +60,36 @@ export function planFinishThreshold(i: { declared: DeclaredTeam; chain: ChainTea
   return { newThreshold: step.newThreshold };
 }
 
-/** May an invitation be made for the person who will take over the seat of `replaces`? Needs a v2 treasury; the seat is not free, it is swapped. */
-export function checkReplaceInvite(i: { version: number; chain: ChainTeamState; invites: InviteRow[]; replaces: string }): void {
+/** A replacement (propose_replace) is for a COMPLETE team: as many admins on the chain as the team declared. Until then the seats are filled with add_member. */
+export const teamIsComplete = (declared: DeclaredTeam, chain: ChainTeamState): boolean => chain.members.length >= declared.members;
+const INCOMPLETE = "The team is not complete yet. Add the missing admins first; an admin can only be replaced once every seat is filled.";
+
+/** May an invitation be made for the person who will take over the seat of `replaces`? Needs a v2 treasury and a complete team; the seat is not free, it is swapped. */
+export function checkReplaceInvite(i: { version: number; declared: DeclaredTeam; chain: ChainTeamState; invites: InviteRow[]; replaces: string }): void {
   if (i.version < 2) throw new TeamError("This shared account was created with the first contract version and cannot change its admins. Create a new one.", 409, "not_v2");
+  if (!teamIsComplete(i.declared, i.chain)) throw new TeamError(INCOMPLETE, 409, "team_incomplete");
   if (!i.chain.members.includes(i.replaces)) throw new TeamError("That wallet is not an admin of the shared account.", 409, "not_admin");
   if (i.invites.some((x) => x.replaces_wallet === i.replaces && !i.chain.members.includes(x.wallet ?? ""))) throw new TeamError("There is already an invitation for the replacement of that admin.", 409, "pending_replace");
 }
 
 /** What the admin's wallet must sign to open the replacement proposal of an invited person. The proposal still needs the team's approvals. */
-export function planReplace(i: { version: number; chain: ChainTeamState; invite: InviteRow }): { replace: { old: string; next: string } } {
+export function planReplace(i: { version: number; declared: DeclaredTeam; chain: ChainTeamState; invite: InviteRow }): { replace: { old: string; next: string } } {
   if (i.version < 2) throw new TeamError("This shared account cannot change its admins.", 409, "not_v2");
+  if (!teamIsComplete(i.declared, i.chain)) throw new TeamError(INCOMPLETE, 409, "team_incomplete");
   const old = i.invite.replaces_wallet;
   if (!old) throw new TeamError("This invitation is not for a replacement.", 409, "not_admin");
   if (!i.invite.wallet) throw new TeamError("This person has not created their wallet yet.", 409, "no_wallet");
   if (!i.chain.members.includes(old)) throw new TeamError("That admin is no longer on the shared account.", 409, "not_admin");
   if (i.chain.members.includes(i.invite.wallet)) throw new TeamError("This wallet is already on the shared account.", 409, "already_member");
   return { replace: { old, next: i.invite.wallet } };
+}
+
+/**
+ * What the admin's wallet must sign for an invited person, decided by the CHAIN (get_config: who is on the account and the threshold), not by the
+ * invitation: while the team is incomplete the person is ADDED (add_member, one signature; the last seat also raises the threshold to the declared
+ * one), even if the invitation was made as a replacement. propose_replace is only for a complete team.
+ */
+export function planInvite(i: { version: number; declared: DeclaredTeam; chain: ChainTeamState; invite: InviteRow }): { member: string; newThreshold?: number } | { replace: { old: string; next: string } } {
+  if (i.invite.replaces_wallet && teamIsComplete(i.declared, i.chain)) return planReplace(i);
+  return planAddMember(i);
 }

@@ -119,7 +119,7 @@ sequenceDiagram
 
 **Deposits.** The server syncs USDC `transfer`/`mint` events whose recipient is the treasury and lists them as incomes to assign to funds.
 
-**Replace an admin (v2).** Any admin invites the replacement (link + code) from *Invitations → Change the team*. The newcomer opens their wallet; an admin signs `propose_replace`; other admins approve; any admin applies it. The seat is swapped on-chain and roles are synced.
+**Replace an admin (v2).** Only for a complete team (as many admins on the chain as the team declared, read from `get_config`): while seats are free, an invited person is added with `add_member` instead (one signature; the last seat also sets the declared threshold), and the app refuses to open a replacement. Contract v3 (`--features v3`, not deployed) enforces the same rule on chain: `propose_replace` fails with `TeamNotReady` while `admins.len() < declared_members`. Any admin invites the replacement (link + code) from *Invitations → Change the team*. The newcomer opens their wallet; an admin signs `propose_replace`; other admins approve; any admin applies it. The seat is swapped on-chain and roles are synced.
 
 **Emergency recovery.** The owner picks the declared number of people with verified wallets and starts the recovery; any admin may cancel for 7 days; afterwards the owner completes it.
 

@@ -2,7 +2,7 @@ import { NextResponse } from "next/server";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { declaredTeamOf, getAdminContext } from "@/server/context";
 import { errorResponse, readerFor } from "@/server/http";
-import { inviteStage } from "@/server/adminTeam";
+import { inviteStage, teamIsComplete } from "@/server/adminTeam";
 import { loadInvites, readChainTeam, walletForEmail } from "@/server/adminTeamIo";
 import { paymentReadiness } from "@/domain/readiness";
 
@@ -30,7 +30,7 @@ export async function POST(_req: Request, ctx: RouteContext<"/api/orgs/[id]/admi
     const declared = declaredTeamOf(c.org);
     return NextResponse.json({
       readiness: paymentReadiness(declared, { threshold: chain.threshold, members: chain.members.length }),
-      chain: { members: chain.members.length, threshold: chain.threshold }, declared,
+      chain: { members: chain.members.length, threshold: chain.threshold }, declared, replaceAllowed: teamIsComplete(declared, chain),
       invites: invites.map((x) => ({ id: x.id, email: x.email, accepted: !!x.accepted_at || !!x.email, stage: inviteStage(x, chain), replaces: x.replaces_wallet ?? null })),
     });
   } catch (e) {
