@@ -24,6 +24,16 @@ No se escribió adaptador, migración ni pantalla. El gasto, la aprobación 2 de
 - **Red:** la factory que publica esa rama (`CBMEZ3FEJISOCYOTRXJAPUZEPH4IL43P6VQ4FQOZSIQEFL5HJH3WDYHQ`) no está en el ledger de testnet (Stellar Expert: "Contract not found on the ledger").
 - **Qué sigue:** hace falta que el fondeo acepte a la tesorería como quien deposita, sin wallet clásica de por medio. Hasta entonces no hay pago a proveedores por este camino.
 
+## Tesorería v2 · `__check_auth` (revisión de Soroban pendiente)
+
+Sebastián aprobó que la tesorería v2 sea cuenta de contrato para autorizar `fund_escrow`. El código está en `contracts/treasury`. **No se desplegó y no se usó con plata.** Hace falta que alguien que sepa de Soroban lo revise antes de mover USDC de verdad.
+
+- **Diseño:** una propuesta de auth guarda las dos invocaciones que piden firma (contrato, función, monto, escrow y token) y un ledger de expiración. `__check_auth` acepta solo si cada context coincide, en ese orden, y después marca la propuesta como consumida. No hay owner ni llave de emergencia: la firma es el id de la propuesta, y hace falta el umbral (2 de 3 cuando el equipo está declarado). `execute` de un pago sigue siendo la transferencia SAC de siempre y no pasa por `__check_auth`, porque la tesorería es quien llama al token.
+- **v1 no se puede actualizar.** La instancia de referencia `CCVDMQDBCGDJNPLZKUSUC4TZ7BHAXGANWE7OOCER5ZT2VFNMTDR6UJ3F` (WASM `8e784c1fa9d47589ea8722089efd23b3079e010627cf18f4075e48453e94cb33`) no tiene `propose_upgrade` ni `__check_auth`. Hay que desplegar una tesorería nueva con este WASM. A partir de ahí, `propose_upgrade` (el mismo 2 de 3) cambia el WASM sin cambiar la dirección. No existe todavía una tesorería v2 en testnet.
+- **Tests:** `cargo +1.88.0 test -p samehere-treasury --locked` — 21 passed. El positivo arma el árbol real de `fund_escrow` + `transfer` y lo autoriza una vez. Fallan a propósito: otro monto, otro escrow, otro token, otra función, un context de más, un replay, una sola aprobación, una propuesta vencida, y el intento del admin que inicializó (no hay otra llave).
+- **Fondeo en testnet:** no se reintentó. Este entorno no tiene `x-api-key` de Trustless Work. Sin esa clave la API responde 401 `AUTH_CREDENTIAL_MISSING` y no evalúa el signer. No se inventó ni se buscó una clave.
+- **Flujo de proveedores:** no se escribió. El gasto, la aprobación 2 de 3 y el "Pagado" verificado siguen igual.
+
 ## Estado actual
 
 - **Producción:** <https://samehereapp.vercel.app> (dominio oficial). Repo: <https://github.com/mlo-aa/samehere>. Despliegue de Vercel desde `main`; cada rama tiene su preview.
