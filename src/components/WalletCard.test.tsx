@@ -72,4 +72,15 @@ describe("WalletCard", () => {
       expect(screen.getByTestId("wallet-error")).toBeTruthy();
     });
   });
+  it("offers to protect an unprotected wallet, and the button starts the emailed-code step", () => {
+    const startRecovery = vi.fn();
+    mount("1", "es", { recoveryOffer: true, startRecovery });
+    expect(screen.getByTestId("wallet-recovery-offer")).toBeTruthy();
+    fireEvent.click(screen.getByRole("button", { name: "Protegerla" }));
+    expect(startRecovery).toHaveBeenCalled();
+  });
+  it("shows no offer for a protected wallet", () => {
+    mount("1", "en", { recoveryOffer: false });
+    expect(screen.queryByTestId("wallet-recovery-offer")).toBeNull();
+  });
 });

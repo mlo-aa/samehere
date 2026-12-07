@@ -26,7 +26,7 @@ flowchart LR
 
 Sign-in is Supabase (passkey via WebAuthn, or email + password). The Supabase user id and access token are handed to Cavos as an **external identity**; Cavos derives a wallet from `(user id, app salt)`, so the address is stable and the salt must never change.
 
-Config is `deviceApproval: "passkey"` **without** social recovery. Why: social recovery needs a Cavos-issued or Google/Apple credential, which an external identity does not have; with it on, the first connect refuses to create the wallet. The cost is device-bound keys (see `known-issues.md`).
+Config is `deviceApproval: "enclave"` with `socialRecovery` in the Cavos development environment (and `"passkey"` without recovery in production unless `NEXT_PUBLIC_CAVOS_RECOVERY=on`). The identity is the samehere user (`sub` = user id, external identity token), so the address never depends on the recovery method. The recovery credential is a separate proof: the bridge (`CavosBridge.tsx`) asks Cavos to mail a code to the account's email (`CavosAuth.sendOtp`), checks it (`verifyOtp`), and hands the enclave's token to the kit (`submitSocialRecoveryToken`), which reconnects the same identity. The step is a dialog (`WalletCodeDialog`) with three modes: `create` (first wallet), `device` (a device without the key) and `enroll` (an older wallet, from the wallet card). It is not asked at normal sign-ins. See `known-issues.md` for what is unverified.
 
 On sign-in the app prepares the wallet (`src/chain/stellar/cavos/`):
 

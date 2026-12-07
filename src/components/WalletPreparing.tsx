@@ -13,6 +13,7 @@ export default function WalletPreparing({ compact = false }: { compact?: boolean
   const t = useT();
   if (w.phase === "ready" || w.phase === "signed_out") return null;
   if (w.phase === "off") return compact ? null : <p role="status" className="notice notice-warn">{t("Wallets are not set up on this server yet.")}</p>;
+  if (w.phase === "needs_code") return <p role="status" className="notice" data-testid="wallet-needs-code">{t("Waiting for the code we emailed you…")}</p>;
   if (w.phase === "failed") {
     return (
       <div role="alert" className="notice notice-danger flex flex-wrap items-center justify-between gap-2">

@@ -6,15 +6,25 @@
 // <CavosProvider> gets the person from samehere's own session ("Your own sign-in" in the Cavos dashboard, Supabase as the provider): `identity`
 // is the Supabase user (userId = the token's `sub`) and `identityToken` returns the CURRENT Supabase access token, which Cavos verifies against
 // Supabase's JWKS. Cavos skips its own login (no second sign-in, the modal never opens). The identity is not persisted. The wallet address comes from the user id + NEXT_PUBLIC_CAVOS_APP_SALT, so it is the same on every device and every return.
-import { useEffect, useRef, useState } from "react";
+import { useCallback, useEffect, useMemo, useRef, useState } from "react";
+import { CavosAuth } from "@cavos/kit";
 import { CavosProvider, useCavos } from "@cavos/kit/react";
 import type { WalletPort } from "../../port";
-import { CAVOS_MODAL, cavosConfig, cavosDebugEnabled } from "./config";
-import { MIN_BALANCE_STROOPS, USDC_TRUSTLINE, bytesToBase64, hasUsdcTrustline, walletErrorText, type PrepStep, type WalletPhase } from "./prepare";
+import { CAVOS_MODAL, CAVOS_APP_ID, cavosConfig, cavosDebugEnabled, cavosRecoveryEnabled } from "./config";
+import {
+  CODE_ERROR_TEXT, CODE_LENGTH, CODE_NOT_ACCEPTED, CODE_SEND_FAILED, MIN_BALANCE_STROOPS, RESEND_COOLDOWN_MS, USDC_TRUSTLINE, bytesToBase64, cleanCode, codeErrorKind, hasUsdcTrustline,
+  isRecoveryRequired, walletErrorText, type CodeMode, type CodeStage, type CodeState, type PrepStep, type WalletPhase,
+} from "./prepare";
 
 export interface BridgeState {
   phase: WalletPhase; address: string | null; port: WalletPort | null; step: PrepStep | null; error: string | null;
   retry: () => void; logout: () => void;
+  /** The emailed-code step (see "Recovery by email code" in prepare.ts). Null when nothing is being asked. */
+  code: CodeState | null;
+  /** The wallet is open but has no recovery copy yet (made before recovery existed): offer to add it. */
+  recoveryOffer: boolean;
+  /** Starts the code step for `recoveryOffer`. */
+  startRecovery: () => void;
   errorCode: string | null;
   /** "code: message" exactly as Cavos reported it. Only in non-production builds and on previews (cavosDebugEnabled); null otherwise. */
   errorDetail: string | null;
@@ -79,9 +89,19 @@ const post = (url: string, body?: unknown) => json<Record<string, string>>(url, 
 /** How many Cavos providers this page has started (restarts included). Two connects at once are the one way WE can make the vault's device key and its wrap disagree, so it goes in the logs. */
 let providerStarts = 0;
 
-function Inner({ onState, userId, onLinked }: { onState: (s: BridgeState) => void; userId: string; onLinked: () => void }) {
+/** The kit keeps the emailed-code login in sessionStorage; it is only the recovery proof for us (the identity stays the samehere user), so do not leave it behind. */
+function tidyKitStorage() {
+  try { for (const k of ["identity", "token", "login-nonce"]) window.sessionStorage.removeItem(`cavos-kit:${k}:${CAVOS_APP_ID}`); } catch { /* storage blocked: nothing to tidy */ }
+}
+const RECOVERY = cavosRecoveryEnabled();
+/** A reconnect that has not produced a new session after this long is treated as "the wallet did not accept the code". */
+const RECONNECT_TIMEOUT_MS = 60_000;
+
+function Inner({ onState, userId, email, onLinked }: { onState: (s: BridgeState) => void; userId: string; email: string; onLinked: () => void }) {
   const cavos = useCavos();
   const { wallet, isLoading, authError, logout, walletStatus } = cavos;
+  const cavosRef = useRef(cavos);
+  useEffect(() => { cavosRef.current = cavos; });
   const [attempt, setAttempt] = useState(0);
   const [step, setStepState] = useState<PrepStep | null>("connect");
   const stepRef = useRef<PrepStep | null>("connect");
@@ -103,8 +123,87 @@ function Inner({ onState, userId, onLinked }: { onState: (s: BridgeState) => voi
     if (address) void keyingFingerprint(userId).then((fp) => console.info("[cavos] wallet connected with", fp, { address }));
   }, [address, userId]);
 
+  // ---- recovery by email code ------------------------------------------------------------------------------------------------------------------
+  const [needsCodeFromPrep, setNeedsCodeFromPrep] = useState(false); // the kit asked for the proof while creating the wallet
+  const [hadWallet, setHadWallet] = useState<boolean | null>(null); // does this account already own a wallet (so this is a NEW device)?
+  const [codeStage, setCodeStage] = useState<CodeStage>("sending");
+  const [codeError, setCodeError] = useState<string | null>(null);
+  const [resendAt, setResendAt] = useState(0);
+  const [enrolling, setEnrolling] = useState(false); // the person asked to protect a wallet that was made before recovery existed
+  const [offerDismissed, setOfferDismissed] = useState(false);
+  const [reconnecting, setReconnecting] = useState(false); // the enclave's token was handed to the kit: waiting for the new connection
+  const mailer = useRef<CavosAuth | null>(null);
+  const codeModeRef = useRef<CodeMode | null>(null);
+  const modeAtSubmit = useRef<CodeMode | null>(null);
+  const addressRef = useRef<string | null>(null);
+  const addressAtSubmit = useRef<string | null>(null);
+  const [authFail, setAuthFail] = useState<{ code: string; message: string } | null>(null);
+  const sentRef = useRef(false);
+
+  const sendCode = useCallback(async () => {
+    setCodeError(null); setCodeStage("sending");
+    try {
+      mailer.current ??= new CavosAuth({ appId: CAVOS_APP_ID, persistSession: false });
+      await mailer.current.sendOtp(email);
+      setCodeStage("sent"); setResendAt(Date.now() + RESEND_COOLDOWN_MS);
+    } catch (e) {
+      console.error("[cavos] could not send the recovery code", describeError(e));
+      setCodeError(codeErrorKind(e) === "rate_limited" ? CODE_ERROR_TEXT.rate_limited : CODE_SEND_FAILED);
+      setCodeStage("sent"); setResendAt(Date.now() + 5_000);
+    }
+  }, [email]);
+
+  const verifyCode = useCallback(async (raw: string) => {
+    const code = cleanCode(raw);
+    if (code.length < CODE_LENGTH) { setCodeError(CODE_ERROR_TEXT.invalid); return; }
+    const auth = mailer.current;
+    if (!auth) { setCodeError(CODE_ERROR_TEXT.expired); return; }
+    setCodeError(null); setCodeStage("verifying");
+    let idToken: string;
+    try {
+      await auth.verifyOtp(email, code); // checked inside the Cavos enclave; the identity it returns is NOT used: the wallet stays the samehere user's
+      idToken = auth.consumeSocialRecoveryCredential().idToken;
+    } catch (e) {
+      const kind = codeErrorKind(e);
+      console.error("[cavos] recovery code rejected", { kind, ...describeError(e) });
+      setCodeError(CODE_ERROR_TEXT[kind]); setCodeStage("sent");
+      return;
+    }
+    tidyKitStorage();
+    mailer.current = null; sentRef.current = false;
+    setEnrolling(false); setNeedsCodeFromPrep(false); setAuthFail(null); setError(null); setErrorCode(null); setErrorMessage(null);
+    modeAtSubmit.current = codeModeRef.current;
+    addressAtSubmit.current = addressRef.current;
+    setReconnecting(true);
+    cavosRef.current.clearAuthError();
+    cavosRef.current.submitSocialRecoveryToken(idToken); // reconnects the SAME samehere identity, now with the recovery proof
+  }, [email]);
+
+  const sessionAtSubmit = useRef(cavos.session);
+  useEffect(() => { if (!reconnecting) sessionAtSubmit.current = cavos.session; }, [reconnecting, cavos.session]);
+  useEffect(() => { // new session after the token was handed over = the kit accepted it: prepare the wallet again
+    if (!reconnecting) return;
+    const now = cavos.session;
+    if (!now || now === sessionAtSubmit.current) return;
+    const timer = setTimeout(() => {
+      setReconnecting(false);
+      if (addressAtSubmit.current) { setStep("connect"); setLinked(null); setAttempt((n) => n + 1); } // the wallet was already there (a new device, or a failed create): run the preparation again. A wallet that only appears now starts it by itself.
+    }, 0);
+    return () => clearTimeout(timer);
+  }, [cavos.session, reconnecting]);
+  useEffect(() => { // the kit refused it, or never answered
+    if (!reconnecting) return;
+    const giveUp = () => { // back to the code step, with the reason (an `enroll` goes back to the offer's dialog; the other two are blocking)
+      setReconnecting(false); setCodeError(CODE_NOT_ACCEPTED); setCodeStage("sent");
+      if (modeAtSubmit.current === "enroll") setEnrolling(true); else setNeedsCodeFromPrep(true);
+    };
+    const timer = setTimeout(giveUp, authError ? 0 : RECONNECT_TIMEOUT_MS); // refused by the kit: now; never answered: after a minute
+    return () => clearTimeout(timer);
+  }, [reconnecting, authError]);
+
   useEffect(() => {
     if (!stellar || isLoading) return;
+    if (RECOVERY && walletStatus.needsDeviceApproval) return; // see above: wait for the emailed code
     const key = `${stellar.address}:${attempt}`;
     if (running.current === key) return; // StrictMode / re-render: never run the same attempt twice
     running.current = key;
@@ -136,14 +235,19 @@ function Inner({ onState, userId, onLinked }: { onState: (s: BridgeState) => voi
         if (!cancelled) { setLinked(stellar.address); setStep(null); if (firstLink) onLinkedRef.current(); } // the wallet card is rendered by the server: refresh it
       } catch (e) {
         const d = describeError(e);
+        if (RECOVERY && isRecoveryRequired(d.message)) { // the kit wants the recovery proof before it creates or restores this wallet: ask for the emailed code
+          console.info("[cavos] the wallet needs the emailed recovery code", { step: stepRef.current });
+          if (!cancelled) { setNeedsCodeFromPrep(true); setStep("connect"); }
+          return;
+        }
         console.error("[cavos] wallet preparation failed", { code: d.code, message: d.message, chain: errorChain(e), step: stepRef.current, walletStatus: JSON.stringify(statusRef.current), error: e });
         if (!cancelled) { setError(walletErrorText(e)); setErrorCode(d.code); setErrorMessage(`${errorChain(e)} | step=${stepRef.current ?? "?"} status=${JSON.stringify(statusRef.current)}`); setStep(null); }
       }
     })();
     return () => { cancelled = true; running.current = null; };
-    // `cavos` and `walletStatus` change on every status tick; one run per wallet + attempt is the point.
+    // `cavos` and `walletStatus` change on every status tick; one run per wallet + attempt (+ "this device got its key") is the point.
     // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [stellar?.address, isLoading, attempt]);
+  }, [stellar?.address, isLoading, attempt, walletStatus.needsDeviceApproval]);
 
   const ready = !!stellar && linked === stellar.address && !error;
   useEffect(() => {
@@ -153,13 +257,49 @@ function Inner({ onState, userId, onLinked }: { onState: (s: BridgeState) => voi
   }, [authError]);
   // The kit retries its own connect in the background, which flips `authError` off and `isLoading` on again: without remembering the failure the
   // screen went back to "getting ready" forever. Keep the first one until a wallet appears or the person retries.
-  const [authFail, setAuthFail] = useState<{ code: string; message: string } | null>(null);
-  if (authError && !authFail && !stellar) setAuthFail(describeError(authError)); // set during render, guarded: React re-renders at once
+  if (authError && !authFail && !stellar && !reconnecting) setAuthFail(describeError(authError)); // set during render, guarded: React re-renders at once
   const authDetail = authFail && !stellar ? authFail : null;
+
+  // Is the emailed code needed right now? Only to create the wallet or to open it on a device that has no key: a normal sign-in on a device that
+  // holds the key never gets here. `enroll` (a wallet made before recovery existed) is the one the person chooses.
+  const blocked = RECOVERY && !reconnecting && (needsCodeFromPrep || (!!authDetail && isRecoveryRequired(authDetail.message)) || (!!stellar && walletStatus.needsDeviceApproval));
+  const codeMode: CodeMode | null = blocked ? ((stellar && walletStatus.needsDeviceApproval) || hadWallet ? "device" : "create") : enrolling && !reconnecting ? "enroll" : null;
+  useEffect(() => { codeModeRef.current = codeMode; addressRef.current = address; });
+  useEffect(() => { // this account already has a wallet on the server? then this is a new device
+    if (!blocked || hadWallet !== null) return;
+    let cancelled = false;
+    void json<{ wallet?: string | null }>("/api/wallet/link").then((r) => { if (!cancelled) setHadWallet(!!r.body.wallet); }).catch(() => { if (!cancelled) setHadWallet(false); });
+    return () => { cancelled = true; };
+  }, [blocked, hadWallet]);
+  useEffect(() => { // send the code once when the step opens (Resend is the person's call)
+    if (!codeMode) { sentRef.current = false; return; }
+    if (sentRef.current) return;
+    if (blocked && hadWallet === null && !(stellar && walletStatus.needsDeviceApproval)) return; // wait to know which text to show
+    const timer = setTimeout(() => { if (sentRef.current) return; sentRef.current = true; void sendCode(); }, 0);
+    return () => clearTimeout(timer);
+  }, [codeMode, blocked, hadWallet, stellar, walletStatus.needsDeviceApproval, sendCode]);
+  const cancelEnroll = useCallback(() => { setEnrolling(false); setOfferDismissed(true); sentRef.current = false; mailer.current = null; setCodeError(null); }, []);
+  const code = useMemo<CodeState | null>(() => codeMode ? {
+    mode: codeMode, email, stage: codeStage, error: codeError, resendAt,
+    resend: () => { sentRef.current = true; void sendCode(); },
+    verify: (c: string) => { void verifyCode(c); },
+    cancel: codeMode === "enroll" ? cancelEnroll : null,
+  } : null, [codeMode, email, codeStage, codeError, resendAt, sendCode, verifyCode, cancelEnroll]);
+
+  // A wallet that was made before recovery existed, on the device that holds its key: offer to protect it (the kit says `protected: false` until its lookup answers, hence the wait).
+  const unprotected = RECOVERY && ready && walletStatus.recovery?.protected === false;
+  const [offerWaited, setOfferWaited] = useState(false);
+  useEffect(() => {
+    const timer = setTimeout(() => setOfferWaited(unprotected), unprotected ? 5_000 : 0);
+    return () => clearTimeout(timer);
+  }, [unprotected]);
+  const recoveryOffer = unprotected && offerWaited && !offerDismissed && !enrolling && !reconnecting;
+  const startRecovery = useCallback(() => { setCodeError(null); setEnrolling(true); }, []);
+
   const statusJson = JSON.stringify(walletStatus);
   const shownCode = errorCode ?? authDetail?.code ?? null;
   const detail = errorMessage !== null ? `${errorCode ?? "unknown"}: ${errorMessage}` : authDetail ? `${authDetail.code}: ${authDetail.message} | status=${statusJson}` : null;
-  const failed = !!error || !!authDetail;
+  const failed = !!error || (!!authDetail && !(RECOVERY && isRecoveryRequired(authDetail.message)));
   const retryable = !stellar && !!authDetail && /ghash/i.test(authDetail.message);
   useEffect(() => {
     if (failed) console.error("[cavos] wallet failed", { code: errorCode ?? authDetail?.code ?? "unknown", message: errorMessage ?? authDetail?.message ?? "", step, walletStatus: JSON.stringify(statusRef.current), authError, authChain: errorChain(authError) });
@@ -170,16 +310,17 @@ function Inner({ onState, userId, onLinked }: { onState: (s: BridgeState) => voi
       signTransaction: (xdr: unknown) => stellar.signXdr(String(xdr)),
       signMessage: async (m: Uint8Array) => (await stellar.signMessage(m)).signature,
     } : null;
+    const asking = !!code && code.mode !== "enroll";
     onState({
-      phase: ready ? "ready" : failed ? "failed" : "preparing", address, port, step: ready ? null : step,
-      error: error ?? (authDetail ? walletErrorText(authDetail.message) : null),
-      retry: () => { setError(null); setErrorCode(null); setErrorMessage(null); setAuthFail(null); setStep("connect"); setLinked(null); setAttempt((n) => n + 1); },
-      logout, errorCode: SHOW_CODE ? shownCode : null, errorDetail: SHOW_CODE ? detail : null, retryable,
+      phase: asking ? "needs_code" : ready ? "ready" : failed ? "failed" : "preparing", address, port, step: ready ? null : step,
+      error: asking ? null : error ?? (authDetail ? walletErrorText(authDetail.message) : null),
+      retry: () => { setError(null); setErrorCode(null); setErrorMessage(null); setAuthFail(null); setNeedsCodeFromPrep(false); setStep("connect"); setLinked(null); setAttempt((n) => n + 1); },
+      logout, code, recoveryOffer, startRecovery, errorCode: SHOW_CODE ? shownCode : null, errorDetail: SHOW_CODE ? detail : null, retryable,
     });
-  }, [ready, failed, retryable, address, step, error, shownCode, detail, statusJson, authDetail, authError, onState, logout, stellar]);
+  }, [ready, failed, retryable, address, step, error, shownCode, detail, statusJson, authDetail, authError, onState, logout, stellar, code, recoveryOffer, startRecovery]);
   return null;
 }
 
 export default function CavosBridge({ identity, getToken, onState, onLinked }: { identity: { userId: string; email?: string }; getToken: () => Promise<string>; onState: (s: BridgeState) => void; onLinked: () => void }) {
-  return <CavosProvider config={cavosConfig()} modal={CAVOS_MODAL} identity={identity} identityToken={getToken}><Inner onState={onState} userId={identity.userId} onLinked={onLinked} /></CavosProvider>;
+  return <CavosProvider config={cavosConfig()} modal={CAVOS_MODAL} identity={identity} identityToken={getToken}><Inner onState={onState} userId={identity.userId} email={identity.email ?? ""} onLinked={onLinked} /></CavosProvider>;
 }

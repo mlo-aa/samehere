@@ -8,7 +8,7 @@ import { createContext, useCallback, useContext, useEffect, useRef, useState, ty
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import type { WalletPort } from "../../port";
 import { cavosConfigured, cavosDebugEnabled } from "./config";
-import type { PrepStep, WalletPhase } from "./prepare";
+import type { CodeState, PrepStep, WalletPhase } from "./prepare";
 import type { BridgeState } from "./CavosBridge";
 
 export interface CavosWalletState {
@@ -26,10 +26,15 @@ export interface CavosWalletState {
   /** Cavos' "code: message" for the on-screen debug line. Previews and development only. */
   errorDetail: string | null;
   retryable: boolean;
+  /** The emailed-code step (to create the wallet, open it on a new device, or protect an older wallet). Null when nothing is being asked. */
+  code: CodeState | null;
+  /** The wallet is open but has no recovery copy yet: show "Protect it". */
+  recoveryOffer: boolean;
+  startRecovery: () => void;
 }
 
 const NOOP = () => undefined;
-const base = (phase: WalletPhase): CavosWalletState => ({ phase, address: null, port: null, step: null, error: null, retry: NOOP, logout: NOOP, errorCode: null, errorDetail: null, retryable: false });
+const base = (phase: WalletPhase): CavosWalletState => ({ phase, address: null, port: null, step: null, error: null, retry: NOOP, logout: NOOP, errorCode: null, errorDetail: null, retryable: false, code: null, recoveryOffer: false, startRecovery: NOOP });
 const Ctx = createContext<CavosWalletState>(base(cavosConfigured ? "signed_out" : "off"));
 export const useCavosWallet = (): CavosWalletState => useContext(Ctx);
 

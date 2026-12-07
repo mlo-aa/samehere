@@ -40,6 +40,12 @@ export default function WalletCard({ address: serverAddress, xlm, explorerUrl }:
           <a href={explorerUrl} target="_blank" rel="noopener noreferrer" className="link">{t("View on stellar.expert")}</a>
         </div>
       )}
+      {w.recoveryOffer && (
+        <div className="flex w-full flex-wrap items-center gap-3 border-t pt-3 text-sm" data-testid="wallet-recovery-offer">
+          <span className="hint">{t("Your wallet is not protected yet: if you lose this device, you lose the wallet.")}</span>
+          <button type="button" onClick={w.startRecovery} className="btn btn-outline btn-sm">{t("Protect it")}</button>
+        </div>
+      )}
       {status === "preparing" && <p role="status" aria-live="polite" className="hint w-full" data-testid="wallet-preparing">{t(stepText)}</p>}
       {status === "failed" && (
         <p role="alert" className="hint w-full text-[color:var(--color-danger)]" data-testid="wallet-error">
