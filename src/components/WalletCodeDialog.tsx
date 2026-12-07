@@ -1,9 +1,26 @@
 "use client";
 
-import { useEffect, useRef, useState } from "react";
+import { useEffect, useRef, useState, useSyncExternalStore } from "react";
 import { useCavosWallet } from "@/chain/stellar/cavos/CavosWallet";
 import { CODE_LENGTH, cleanCode, type CodeMode } from "@/chain/stellar/cavos/prepare";
+import { cavosEnvironment } from "@/chain/stellar/cavos/config";
+import { BUILD_SHA, getRecoveryLog, subscribeRecoveryLog } from "@/chain/stellar/cavos/recoveryLog";
 import { useT } from "@/i18n/client";
+
+const NO_LINES: string[] = [];
+/** Diagnostics for the Cavos DEVELOPMENT environment only (no DevTools on a phone): the build, and the last 20 `[cavos] recovery:` lines with the raw Cavos error. Never shown in production. */
+function RecoveryDiagnostics() {
+  const lines = useSyncExternalStore(subscribeRecoveryLog, getRecoveryLog, () => NO_LINES);
+  const [copied, setCopied] = useState(false);
+  const text = `build ${BUILD_SHA || "local"}\n${lines.join("\n")}`;
+  return (
+    <details open className="rounded border border-dashed p-2 text-xs" data-testid="wallet-code-diagnostics">
+      <summary className="cursor-pointer font-mono">diagnostics · build {BUILD_SHA || "local"}</summary>
+      <pre className="mt-1 max-h-48 overflow-auto whitespace-pre-wrap break-all font-mono">{lines.length ? lines.join("\n") : "(no recovery lines yet)"}</pre>
+      <button type="button" className="btn btn-outline mt-1" onClick={() => { void navigator.clipboard?.writeText(text).then(() => setCopied(true)).catch(() => undefined); }}>{copied ? "copied" : "copy"}</button>
+    </details>
+  );
+}
 
 const TITLE: Record<CodeMode, string> = {
   create: "Protect your wallet",
@@ -77,6 +94,7 @@ export default function WalletCodeDialog() {
           </button>
           {c.cancel && <button type="button" className="btn btn-outline" onClick={c.cancel} disabled={verifying}>{t("Not now")}</button>}
         </div>
+        {cavosEnvironment() === "development" && <RecoveryDiagnostics />}
       </form>
     </div>
   );

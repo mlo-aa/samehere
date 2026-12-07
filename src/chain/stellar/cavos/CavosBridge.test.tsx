@@ -33,12 +33,14 @@ vi.mock("@cavos/kit/react", () => ({
 vi.mock("./prepare", async (orig) => ({ ...(await orig<typeof import("./prepare")>()), hasUsdcTrustline: async () => true }));
 vi.mock("./config", async (orig) => ({ ...(await orig<typeof import("./config")>()), cavosConfig: () => ({ appId: "cav_test", appSalt: "salt", environment: "development", chains: ["stellar"], network: "testnet", deviceApproval: "enclave", socialRecovery: true }), cavosDebugEnabled: () => true, cavosRecoveryEnabled: () => true }));
 const { default: CavosBridge } = await import("./CavosBridge");
+const { clearMemo, clearRecoveryLog, getRecoveryLog } = await import("./recoveryLog");
 
 const wallet = (): Wallet => ({ chain: "stellar", address: ADDRESS, create: kit.create, balance: async () => 100_000_000n, addTrustline: async () => undefined, signMessage: async () => ({ publicKey: "GK", signature: new Uint8Array([1, 2]) }), signXdr: async () => "xdr" });
 const status = (over: Record<string, unknown> = {}) => ({ needsDeviceApproval: false, isUndeployed: false, isReady: true, hasPasskey: false, recovery: { protected: true, methods: ["social"] }, ...over });
 const calls: string[] = [];
 let linked: string | null = null;
 beforeEach(() => {
+  clearMemo(); clearRecoveryLog();
   kit.configs = []; for (const f of [kit.create, kit.authorizeDevice, kit.submit, kit.clearAuthError, kit.sendOtp, kit.verifyOtp, kit.consume]) f.mockClear();
   kit.verifyOtp.mockResolvedValue({}); kit.sendOtp.mockResolvedValue(undefined);
   kit.state = {}; kit.set({ wallet: null, session: null, authError: null, isLoading: false, walletStatus: status() });
@@ -149,6 +151,33 @@ describe("creating the wallet (first sign-in of an account)", () => {
     await wait(120);
     expect(kit.sendOtp).toHaveBeenCalledTimes(1);
     expect(last().code!.error).not.toBeNull();
+  });
+  it("a provider that is REMOUNTED after the code was sent never mails another one, and keeps showing the last error", async () => {
+    kit.set({ authError: PROTECTED_MSG });
+    const first = await open();
+    expect(kit.sendOtp).toHaveBeenCalledTimes(1);
+    await act(async () => { first.last().code!.verify("AB3D4EF5G"); });
+    for (let i = 0; i < 40 && !kit.submit.mock.calls.length; i++) await wait(10);
+    await act(async () => { kit.set({ authError: "kit/enclave: recovery rejected" }); });
+    for (let i = 0; i < 40 && !first.last().code?.error; i++) await wait(25);
+    cleanup(); // what the wallet watchdog does: a brand-new provider
+    kit.set({ authError: PROTECTED_MSG });
+    const second = await open();
+    await wait(80);
+    expect(kit.sendOtp).toHaveBeenCalledTimes(1);
+    expect(second.last().code!.error).toBe("The wallet did not accept the code. Ask for a new one and try again.");
+  });
+  it("keeps the last [cavos] recovery lines (with the raw error) for the on-screen diagnostics", async () => {
+    kit.set({ authError: PROTECTED_MSG });
+    const { last } = await open();
+    kit.verifyOtp.mockRejectedValueOnce(Object.assign(new Error("enclave: boom"), { code: "E_BOOM", status: 403 }));
+    await act(async () => { last().code!.verify("AB3D4EF5G"); });
+    await wait();
+    const text = getRecoveryLog().join("\n");
+    expect(text).toMatch(/asking Cavos to email a code/);
+    expect(text).toMatch(/the code was rejected/);
+    expect(text).toMatch(/E_BOOM/);
+    expect(text).toMatch(/403/);
   });
   it("a failure that is NOT about recovery is still a normal failure with Retry (no code step)", async () => {
     kit.set({ authError: "Connecting timed out. Check your connection and try again." });

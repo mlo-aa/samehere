@@ -3,7 +3,9 @@ import { cleanup, fireEvent, render, screen } from "@testing-library/react";
 import { afterEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/i18n/client";
 const w = vi.hoisted(() => ({ state: {} as Record<string, unknown> }));
+const env = vi.hoisted(() => ({ v: "development" as "development" | "production" }));
 vi.mock("@/chain/stellar/cavos/CavosWallet", () => ({ useCavosWallet: () => w.state }));
+vi.mock("@/chain/stellar/cavos/config", () => ({ cavosEnvironment: () => env.v }));
 const { default: WalletCodeDialog } = await import("./WalletCodeDialog");
 
 const code = (over: Record<string, unknown> = {}) => ({
@@ -13,7 +15,7 @@ const mount = (c: unknown, locale: "en" | "es" = "es") => {
   w.state = { code: c };
   return render(<I18nProvider locale={locale}><WalletCodeDialog /></I18nProvider>);
 };
-afterEach(cleanup);
+afterEach(() => { cleanup(); env.v = "development"; });
 
 describe("WalletCodeDialog", () => {
   it("renders nothing without a pending code", () => {
@@ -41,6 +43,15 @@ describe("WalletCodeDialog", () => {
   it("shows the real Cavos error under the message when there is one", () => {
     mount(code({ error: "The wallet did not accept the code. Ask for a new one and try again.", detail: "unknown: enclave: login key mismatch" }), "en");
     expect(screen.getByTestId("wallet-code-detail").textContent).toBe("unknown: enclave: login key mismatch");
+  });
+  it("shows the diagnostics panel (build + last recovery lines) in the development environment only", async () => {
+    const { recoveryLog, clearRecoveryLog } = await import("@/chain/stellar/cavos/recoveryLog");
+    clearRecoveryLog(); recoveryLog("the code was rejected", { status: 403 }, "error");
+    mount(code({ error: "x" }), "en");
+    expect(screen.getByTestId("wallet-code-diagnostics").textContent).toMatch(/the code was rejected.*403/);
+    cleanup(); env.v = "production";
+    mount(code({ error: "x" }), "en");
+    expect(screen.queryByTestId("wallet-code-diagnostics")).toBeNull();
   });
   it("only the enroll mode can be postponed", () => {
     const cancel = vi.fn();

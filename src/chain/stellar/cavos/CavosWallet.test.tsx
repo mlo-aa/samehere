@@ -63,6 +63,15 @@ describe("CavosWalletProvider", () => {
       expect(h.mounts).toBe(3);
     } finally { vi.useRealTimers(); }
   });
+  it("never restarts the provider while a code is being checked (a restart forgets it and mails another code)", async () => {
+    vi.useFakeTimers();
+    try {
+      h.next = [{ phase: "preparing", step: "connect", error: null, holdWatchdog: true }];
+      await act(async () => { render(<CavosWalletProvider><Probe /></CavosWalletProvider>); });
+      await act(async () => { await vi.advanceTimersByTimeAsync(CONNECT_WATCHDOG_MS * 4); });
+      expect(h.mounts).toBe(1);
+    } finally { vi.useRealTimers(); }
+  });
   it("an address that never becomes ready (stuck after the vault answered) is also started over", async () => {
     vi.useFakeTimers();
     try {

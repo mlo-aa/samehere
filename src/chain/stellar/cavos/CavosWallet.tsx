@@ -104,7 +104,7 @@ export function CavosWalletProvider({ children }: { children: ReactNode }) {
   const mineNow = live && live.userId === userId ? live.state : null;
   const noAddress = !mineNow?.address;
   // Also covers "address known but never ready" (e.g. waiting on the device authorization): the timer restarts whenever the step changes.
-  const waiting = cavosConfigured && !!identity && !timedOut && (!mineNow || mineNow.phase === "preparing");
+  const waiting = cavosConfigured && !!identity && !timedOut && (!mineNow || mineNow.phase === "preparing") && !mineNow?.holdWatchdog; // never restart while a code is being checked: the new provider would mail another one
   const progress = `${mineNow?.address ?? ""}:${mineNow?.step ?? ""}`;
   useEffect(() => {
     if (!waiting) return;
