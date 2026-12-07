@@ -6,7 +6,7 @@ import type { TreasuryRef } from "@/chain/port";
 
 const h = vi.hoisted(() => ({ signer: { approve: vi.fn(async () => undefined), reject: vi.fn(async () => undefined), execute: vi.fn(async () => ({ signature: "s" })), startRecovery: vi.fn(async () => undefined), cancelRecovery: vi.fn(async () => undefined), finishRecovery: vi.fn(async () => undefined) }, wallet: { address: "" } }));
 vi.mock("@/chain/registry", () => ({ getChainSigner: () => h.signer }));
-vi.mock("@/chain/stellar/cavos/CavosWallet", () => ({ useCavosWallet: () => ({ port: h.wallet, phase: "ready", passkeyReady: true }) }));
+vi.mock("@/chain/stellar/cavos/CavosWallet", () => ({ useCavosWallet: () => ({ port: h.wallet, phase: "ready" }) }));
 vi.mock("@/components/ui/Toaster", () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }) }));
 
 const A = "G" + "A".repeat(55), B = "G" + "B".repeat(55), C = "G" + "C".repeat(55), N = "G" + "N".repeat(55);

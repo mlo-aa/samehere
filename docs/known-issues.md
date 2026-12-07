@@ -1,20 +1,19 @@
 # Known issues
 
-## Device keys (Cavos, passkey mode)
+## Device keys (Cavos)
 
-- **A wallet's key lives in the browser profile where it was created** (Cavos vault storage). Closing an incognito window, clearing site data or changing browser deletes it. A new session then reaches the same wallet address but cannot sign: the wallet is `needs-device-approval`.
-- **Authorizing another device needs a passkey** on the wallet. Without one, the app shows "This device is not authorized yet" and nothing can be done from that device.
-- **Social recovery is off.** With an external (Supabase) identity the kit has no Google/Apple/Cavos credential to recover with, and turning it on blocks the first wallet creation. `NEXT_PUBLIC_CAVOS_RECOVERY=on` exists but is not usable today.
-- **Consequence for admins:** an admin who loses the device key without a passkey loses their seat. That is why a passkey is required for invited admins, and why the team can replace an admin by approvals. If more admins are lost than the threshold allows, only the owner's emergency recovery remains (7-day wait).
+- **The wallet's key lives in the browser profile where the wallet was created** (Cavos vault storage). Closing an incognito window, clearing site data or switching browser deletes it. Another browser or device reaches the same address but is "not authorized yet" and cannot sign.
+- **There is no wallet passkey and no recovery.** The wallet-passkey UI (offer, "Add passkey", the admin step) was removed: adding it fails in the vault with `aes/gcm: invalid ghash tag` even on a fresh wallet with a single provider start (see `docs/cavos-issue-vault-ghash.md`). The samehere sign-in passkey (WebAuthn, `/login`, `/app/settings`) is separate and unchanged.
+- **Why no enclave recovery (`deviceApproval: "enclave"`)**: in `@cavos/kit` 0.7.0 the enclave only takes a raw Google or Apple `id_token`, or a token minted by Cavos' own email-code, GitHub or Telegram login (`isSocialRecoveryIssuer`). Our Supabase token is only the *identity* (the vault and registry authenticate the user with it); it is not a recovery credential, and the kit refuses to create the wallet while recovery is on and no such credential exists. `NEXT_PUBLIC_CAVOS_RECOVERY=on` turns it on for experiments only.
+- **Consequence for admins:** an admin who loses the device key loses their seat. That is why the team can replace an admin by approvals, and why the owner has the 7-day emergency recovery.
 - Do not change `NEXT_PUBLIC_CAVOS_APP_SALT`: every wallet address would change.
 
 ## `aes/gcm: invalid ghash tag`
 
 - Cavos' vault sometimes fails the **first connect on a fresh browser** with this error. A reload connects fine.
 - The app starts the connect over once by itself when it sees it. A watchdog also starts the wallet over when it does not get ready: after 20 s while connecting (no address yet, or the connect step), and after 60 s on a later step (fund, trustline, link). It restarts up to twice, then shows a failure with **Retry**.
-- Adding a second passkey (`enrollPasskeyDefault`) can still hit it. Details and a ready-to-send report: `docs/cavos-issue-vault-ghash.md`.
-- **Adding the wallet's passkey can fail with the same error** on a wallet that was just created. The vault keeps two records in two IndexedDB stores of its own origin: the device key (`<userId>:<appSalt>`) and the wrap of the wallet key made for it (`<appId>|<userId>`). The error means the wrap was made for a different device key than the one stored now. Our code cannot read or repair either store (another origin). The screen explains it in plain words (the raw text stays only on previews, in brackets); the console logs `[cavos] provider started` with a counter and the same counter on the enroll line, to tell whether more than one provider ran in that tab.
-- **Is such a wallet recoverable?** Only while the vault still holds the key in this browser profile. Without a passkey or social recovery nothing else can restore it, and the address is fixed by the user id and the app salt (which must not change). For test accounts: use a new account. Funds on testnet are not real.
+- The vault keeps two records in two IndexedDB stores of its own origin: the device key and the wrap of the wallet key made for it. The error means the wrap was made for a different device key than the one stored now. Our code cannot read or repair either store (another origin). Console lines: `[cavos] provider started` (with a counter) and `wallet connected with`.
+- A wallet that hits it cannot be repaired from samehere and the address cannot change (it comes from the user id and the app salt). For test accounts: use a new account. Testnet funds are not real.
 - Previews show Cavos' real `code: message`, the wallet status and the error chain on screen; production never does.
 
 ## Wallets and USDC

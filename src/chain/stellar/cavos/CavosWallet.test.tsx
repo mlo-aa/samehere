@@ -18,7 +18,7 @@ vi.mock("next/dynamic", async () => {
       h.mounts += 1;
       const s = h.next.shift() ?? {};
       onState({ phase: "failed", address: null, port: null, step: null, error: "We could not prepare your wallet. Try again.", retry: () => undefined, logout: () => undefined,
-        passkeyReady: false, passkeySupported: false, enrollPasskey: async () => undefined, errorCode: null, errorDetail: null, retryable: false, ...s } as BridgeState);
+        errorCode: null, errorDetail: null, retryable: false, ...s } as BridgeState);
     }, [onState]);
     return null;
   } };

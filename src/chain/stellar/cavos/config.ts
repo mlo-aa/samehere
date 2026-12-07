@@ -20,15 +20,9 @@ const BASE = { appId: CAVOS_APP_ID, chains: ["stellar"] as ("stellar")[], networ
 /** NEXT_PUBLIC_CAVOS_RECOVERY=on (or 1/true) turns social recovery + the enclave on. Off by default: see above. */
 export const cavosRecoveryEnabled = (): boolean => /^(1|on|true)$/i.test(process.env.NEXT_PUBLIC_CAVOS_RECOVERY?.trim() ?? "");
 const CONFIG = Object.freeze(cavosRecoveryEnabled() ? { ...BASE, socialRecovery: true as const, deviceApproval: "enclave" as const } : { ...BASE, deviceApproval: "passkey" as const });
-/** ALWAYS the same object: connect and every later call (enroll a passkey, ...) must see exactly the same appId, appSalt and environment. */
+/** ALWAYS the same object: connect and every later call (connect, sign, ...) must see exactly the same appId, appSalt and environment. */
 export const cavosConfig = () => CONFIG;
 export const CAVOS_MODAL = { appName: "samehere" } as const;
-
-/**
- * The wallet-passkey UI ("Add passkey" button and the one-time offer) is off unless NEXT_PUBLIC_CAVOS_PASSKEY is "1" or "true".
- * Off by default while Cavos looks into the vault's "invalid ghash tag" error. A function (not a constant) so tests can flip it.
- */
-export const cavosPasskeyEnabled = (): boolean => /^(1|true)$/i.test(process.env.NEXT_PUBLIC_CAVOS_PASSKEY?.trim() ?? "");
 
 /** Show Cavos' real error code and message on screen: in every non-production build and on Vercel previews (phones have no console). Never in production. */
 export const cavosDebugEnabled = (): boolean => process.env.NODE_ENV !== "production" || process.env.NEXT_PUBLIC_DEPLOY_ENV === "preview";

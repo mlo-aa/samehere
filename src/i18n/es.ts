@@ -1069,7 +1069,7 @@ export const es: Record<string, string> = {
   "Preparing your wallet…": "Preparando tu wallet…",
   "Creating your wallet…": "Creando tu wallet…",
   "Adding test funds for network fees…": "Agregando fondos de prueba para las comisiones de la red…",
-  "This device is not authorized for your wallet yet. Open your account on the device where the wallet was created and add a passkey there, then sign in here again.": "Este dispositivo todavía no está autorizado para tu wallet. Abrí tu cuenta en el dispositivo donde se creó la wallet y agregá una passkey ahí; después ingresá de nuevo acá.",
+  "This device is not authorized for your wallet yet. Sign in on the device where you created it: a wallet cannot be opened on a second device yet.": "Este dispositivo todavía no está autorizado para tu wallet. Entrá desde el dispositivo donde la creaste: por ahora una wallet no se puede abrir en un segundo dispositivo.",
   "We could not reach your wallet in time. Try again.": "No pudimos conectar con tu wallet a tiempo. Probá de nuevo.",
   "This chain cannot do that.": "Esta red no puede hacer eso.",
   "Propose the replacement": "Proponer el reemplazo",

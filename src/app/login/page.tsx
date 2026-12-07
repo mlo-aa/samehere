@@ -6,7 +6,6 @@ import { Suspense, useState } from "react";
 import { useT } from "@/i18n/client";
 import { Shape } from "@/components/BrandShapes";
 import { PasskeyLoginButton } from "@/components/PasskeyButtons";
-import { markPasskeyOfferPending } from "@/components/PasskeyOffer";
 import { useSearchParams } from "next/navigation";
 import { BRAND } from "@/config/brand";
 import { authLinkError, emailSendError, friendlyAuthError, MIN_PASSWORD, resetRedirect, safeNext, validateCredentials } from "@/lib/authForm";
@@ -52,7 +51,6 @@ function LoginForm() {
         const { error: err } = await auth.signInWithPassword({ email: email.trim(), password });
         if (err) throw err;
       }
-      markPasskeyOfferPending(); // the first time in with a password, the dashboard offers a passkey once
       window.location.assign(nextPath()); // full load so the server sees the new session cookie
     } catch (err) {
       const a = err as { message?: string; code?: string };

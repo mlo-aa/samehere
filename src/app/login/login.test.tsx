@@ -41,12 +41,12 @@ describe("login: only two ways in", () => {
     expect(screen.queryByRole("button", { name: "Sign in with passkey" })).toBeNull();
     expect(screen.getByLabelText("Password")).toBeTruthy();
   });
-  it("signs in with the password, marks the one-time passkey offer and goes to the next page", async () => {
+  it("signs in with the password and goes to the next page (no passkey offer)", async () => {
     mount("?next=%2Forgs%2F1");
     typeEmail("ana@org.test"); typePassword("correct horse");
     await act(async () => { fireEvent.submit(screen.getByLabelText("Password").closest("form")!); });
     expect(auth.signInWithPassword).toHaveBeenCalledWith({ email: "ana@org.test", password: "correct horse" });
-    expect(window.sessionStorage.getItem("samehere:passkey-offer-pending")).toBe("1");
+    expect(window.sessionStorage.getItem("samehere:passkey-offer-pending")).toBeNull();
     expect(assign).toHaveBeenCalledWith("/orgs/1");
   });
   it("says it in plain Spanish when the password is wrong, never the raw error", async () => {

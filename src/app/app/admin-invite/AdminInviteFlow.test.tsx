@@ -57,25 +57,10 @@ describe("AdminInviteFlow (Cavos)", () => {
     expect(await screen.findAllByTestId("checked-at")).not.toHaveLength(0);
     expect(toastSuccess).toHaveBeenCalledWith("Checked. Nothing new yet.");
   });
-  it("with passkeys on, the invitation cannot be completed before a passkey is added", async () => {
-    vi.stubEnv("NEXT_PUBLIC_CAVOS_PASSKEY", "1");
-    const enroll = vi.fn(async () => undefined);
-    cavos.state = wallet({ passkeySupported: true, enrollPasskey: enroll });
+  it("never asks for a passkey: the invitation is checked as soon as the wallet is open", async () => {
     await mount([]);
-    expect(await screen.findByTestId("passkey-step")).toBeTruthy();
-    expect((screen.getByRole("button", { name: /Check my invitation/ }) as HTMLButtonElement).disabled).toBe(true);
-    expect(vi.mocked(fetch)).not.toHaveBeenCalled(); // nothing is checked before the passkey
-    fireEvent.click(screen.getByRole("button", { name: "Add passkey" }));
-    expect(await screen.findByText("Passkey active")).toBeTruthy();
-    expect(enroll).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId("passkey-step")).toBeNull();
+    expect(screen.queryByText(/passkey/i)).toBeNull();
     expect((screen.getByRole("button", { name: /Check my invitation/ }) as HTMLButtonElement).disabled).toBe(false);
-    vi.unstubAllEnvs();
-  });
-  it("a device that cannot make a passkey is told so, not left waiting", async () => {
-    vi.stubEnv("NEXT_PUBLIC_CAVOS_PASSKEY", "1");
-    cavos.state = wallet({ passkeySupported: false });
-    await mount([]);
-    expect(await screen.findByText(/cannot create a passkey/)).toBeTruthy();
-    vi.unstubAllEnvs();
   });
 });

@@ -1,6 +1,7 @@
 # Issue for Cavos: `enrollPasskeyDefault()` fails with "aes/gcm: invalid ghash tag" (vault on, own sign-in)
 
 Ready to paste. No secrets: the app id, app salt and tokens are left out on purpose.
+Note: the wallet-passkey UI that triggered this was removed from samehere afterwards (commit after 3c85cb0); the report describes the build where it existed.
 
 ## Versions
 - `@cavos/kit` **0.7.0** (`@cavos/kit/react`), Stellar testnet

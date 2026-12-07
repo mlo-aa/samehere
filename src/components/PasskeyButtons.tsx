@@ -5,7 +5,6 @@ import { useRouter } from "next/navigation";
 import { useEffect, useState, useSyncExternalStore } from "react";
 import { useToast } from "@/components/ui/Toaster";
 import { useT } from "@/i18n/client";
-import { cavosDebugEnabled } from "@/chain/stellar/cavos/config";
 import { safeNext } from "@/lib/authForm";
 
 const subscribe = () => () => undefined;
@@ -27,21 +26,6 @@ export async function registerPasskey(): Promise<void> {
   const options = await post<Parameters<typeof startRegistration>[0]["optionsJSON"]>("/api/passkeys/register/options");
   const response = await startRegistration({ optionsJSON: options });
   await post("/api/passkeys/register/verify", { response });
-}
-
-/**
- * What to show when adding the WALLET's passkey (Cavos enrollPasskeyDefault) fails. The vault's own text ("aes/gcm: invalid ghash tag") means the key
- * stored on this device no longer matches the record made when the wallet was created: say that in plain words. On previews the raw text follows in
- * brackets, so a bug report still carries it.
- */
-export function walletPasskeyErrorText(e: unknown, t: (k: string) => string, debug: boolean = cavosDebugEnabled()): string {
-  if (cancelled(e)) return t("Passkey cancelled. You can try again.");
-  const raw = e instanceof Error ? e.message : typeof e === "string" ? e : "";
-  const text = /ghash|aes\/gcm|invalid.*tag/i.test(raw)
-    ? t("We could not add your passkey: the wallet key saved on this device does not match its record. Reload the page and try once more. If it fails again, this wallet cannot get a passkey from this device (a known problem of the wallet provider).")
-    : /not logged in|appId/i.test(raw) ? t("Your wallet is not open yet. Wait a moment and try again.")
-    : t("We could not add your passkey. Try again.");
-  return debug && raw ? `${text} [${raw}]` : text;
 }
 
 /** A short sentence for the person: closing the prompt is not an error, and nothing technical ever reaches the screen. */

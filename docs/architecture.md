@@ -22,7 +22,7 @@ flowchart LR
 - **Chain code stays behind a port** (`src/chain/port.ts`). Stellar SDK imports are allowed only in `src/chain/stellar` (enforced by ESLint).
 - Every UI string exists in English and Spanish (`src/i18n`); tests fail on a missing translation.
 
-## Identity and wallets (Cavos, passkey mode)
+## Identity and wallets (Cavos)
 
 Sign-in is Supabase (passkey via WebAuthn, or email + password). The Supabase user id and access token are handed to Cavos as an **external identity**; Cavos derives a wallet from `(user id, app salt)`, so the address is stable and the salt must never change.
 
@@ -95,7 +95,7 @@ A replaced admin keeps read access as a reader. `sync_team_roles()` (server only
 
 **Invite people.** An admin creates an invitation: a link plus an 8-character code (alphabet without look-alike characters), valid 7 days, single use. Only SHA-256 hashes are stored. The invited person opens the link (or types the code at `/invite`), creates an account with email + password (no email confirmation needed), and the server accepts the invitation and puts them in the organization.
 
-**Build the admin team.** Invite an admin the same way; they set up a wallet (and a passkey, when enabled). An existing admin adds that wallet on-chain (`add_member`); the last seat raises the threshold to the declared one and payments turn on.
+**Build the admin team.** Invite an admin the same way; they open their wallet. An existing admin adds that wallet on-chain (`add_member`); the last seat raises the threshold to the declared one and payments turn on.
 
 ```mermaid
 sequenceDiagram

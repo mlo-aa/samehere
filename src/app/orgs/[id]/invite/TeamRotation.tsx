@@ -4,9 +4,7 @@ import { useCallback, useEffect, useMemo, useState } from "react";
 import { getChainSigner } from "@/chain/registry";
 import type { TreasuryRef } from "@/chain/port";
 import { CHAIN_CONFIG } from "@/lib/chainConfig";
-import Link from "next/link";
 import { useCavosWallet } from "@/chain/stellar/cavos/CavosWallet";
-import { cavosPasskeyEnabled } from "@/chain/stellar/cavos/config";
 import { useToast } from "@/components/ui/Toaster";
 import { useT } from "@/i18n/client";
 import InviteLinkCard, { type InviteLinkInfo } from "@/components/InviteLinkCard";
@@ -103,9 +101,6 @@ export default function TeamRotation({ orgId, treasury }: { orgId: string; treas
         <h2 className="mt-1 text-xl font-semibold tracking-tight">{t("Replace an admin")}</h2>
         <p className="hint mt-1">{t("If an admin lost their device or left, invite their replacement. The other admins approve the change with their wallets, like a payment.")}</p>
       </div>
-      {isMember && cavosPasskeyEnabled() && cw.phase === "ready" && !cw.passkeyReady && (
-        <p role="status" className="notice notice-warn">{t("Add a passkey to your wallet: without it, losing this device means losing your admin seat.")} <Link href="/app" className="link">{t("Add it from your wallet card")}</Link></p>
-      )}
       <ul className="flex flex-col gap-2">
         {members.map((m) => (
           <li key={m.wallet} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone bg-white px-3 py-2 text-sm">

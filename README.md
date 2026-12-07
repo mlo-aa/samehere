@@ -46,7 +46,6 @@ Names only; values live in `.env.local` (never committed) and in Vercel.
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | client | Supabase project |
 | `SUPABASE_SERVICE_ROLE_KEY` | server only | privileged database access (server routes, scripts) |
 | `NEXT_PUBLIC_CAVOS_APP_ID`, `NEXT_PUBLIC_CAVOS_APP_SALT` | client | Cavos app. The salt derives every wallet address: never change it after launch |
-| `NEXT_PUBLIC_CAVOS_PASSKEY` | client | `1` shows the wallet-passkey UI and makes a passkey required for invited admins |
 | `NEXT_PUBLIC_CAVOS_RECOVERY` | client | `on` enables Cavos social recovery. Leave empty (see `docs/known-issues.md`) |
 | `NEXT_PUBLIC_STELLAR_RPC_URL` | client | Soroban RPC (testnet). Default: the public testnet RPC |
 | `NEXT_PUBLIC_STELLAR_TREASURY_WASM_HASH` | client | hash of the uploaded treasury contract that new organizations deploy (see `contracts/README.md`). Inlined at build time: redeploy after changing it |

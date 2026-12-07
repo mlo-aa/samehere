@@ -1,8 +1,6 @@
 "use client";
 
 import { useState } from "react";
-import { walletPasskeyErrorText } from "@/components/PasskeyButtons";
-import { cavosPasskeyEnabled } from "@/chain/stellar/cavos/config";
 import { useCavosWallet } from "@/chain/stellar/cavos/CavosWallet";
 import { STEP_TEXT } from "@/chain/stellar/cavos/prepare";
 import { useT } from "@/i18n/client";
@@ -20,16 +18,6 @@ export default function WalletCard({ address: serverAddress, xlm, explorerUrl }:
   const [copied, setCopied] = useState(false);
   const w = useCavosWallet();
   const address = serverAddress ?? w.address; // a failed preparation never hides a wallet that is already open
-  const [busy, setBusy] = useState(false);
-  const [added, setAdded] = useState(false);
-  const [passkeyError, setPasskeyError] = useState("");
-  async function addPasskey() {
-    setBusy(true); setPasskeyError("");
-    try { await w.enrollPasskey(); setAdded(true); }
-    catch (e) { setPasskeyError(walletPasskeyErrorText(e, t)); }
-    finally { setBusy(false); }
-  }
-  const ready = w.phase === "ready";
   async function copy() {
     if (!address) return;
     try { await navigator.clipboard.writeText(address); setCopied(true); setTimeout(() => setCopied(false), 2000); } catch { /* clipboard blocked: the full address is in the title */ }
@@ -58,20 +46,6 @@ export default function WalletCard({ address: serverAddress, xlm, explorerUrl }:
           {t(w.error ?? "We could not prepare your wallet. Try again.")}{w.errorCode && <code className="ml-2 text-xs opacity-70" data-testid="cavos-error-code">[{w.errorCode}]</code>}{w.errorDetail && <code className="mt-1 block break-all text-xs opacity-80" data-testid="cavos-debug">{w.errorDetail}</code>}{" "}
           <button type="button" onClick={w.retry} className="link">{t("Retry")}</button>
         </p>
-      )}
-      {cavosPasskeyEnabled() && ready && w.passkeySupported && (
-        <div className="flex w-full flex-col gap-2 border-t pt-3 text-sm" data-testid="wallet-passkey">
-          {w.passkeyReady || added ? (
-            <p role="status">{t("Passkey active")}</p>
-          ) : (
-            <div className="flex flex-wrap items-center gap-3">
-              <button type="button" onClick={addPasskey} disabled={busy} aria-busy={busy} className="btn btn-outline btn-sm">{busy ? t("Working...") : t("Add passkey")}</button>
-              <span className="hint">{t("Protects your wallet and lets you restore it on another device.")}</span>
-            </div>
-          )}
-          {added && !w.passkeyReady && <p role="status" className="notice">{t("Passkey added to your wallet")}</p>}
-          {passkeyError && <p role="alert" className="notice notice-danger">{passkeyError}</p>}
-        </div>
       )}
     </section>
   );

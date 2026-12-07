@@ -23,7 +23,7 @@ export const STEP_TEXT: Record<PrepStep, string> = {
 export function walletErrorText(e: unknown): string {
   const msg = e instanceof Error ? e.message : typeof e === "string" ? e : "";
   if (/cancel|denied|declin|NotAllowed|abort/i.test(msg)) return "You cancelled the approval. Try again when you are ready.";
-  if (/not authorized yet/i.test(msg)) return "This device is not authorized for your wallet yet. Open your account on the device where the wallet was created and add a passkey there, then sign in here again.";
+  if (/not authorized yet/i.test(msg)) return "This device is not authorized for your wallet yet. Sign in on the device where you created it: a wallet cannot be opened on a second device yet.";
   if (/faucet/i.test(msg)) return "The test faucet did not answer. Try again in a moment.";
   if (/network|fetch|timeout|timed out|unavailable|Horizon|502|503/i.test(msg)) return "We could not reach the network. Check your connection and try again.";
   return "We could not prepare your wallet. Try again.";
