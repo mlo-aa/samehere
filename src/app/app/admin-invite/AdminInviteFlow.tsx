@@ -1,6 +1,5 @@
 "use client";
 
-import Link from "next/link";
 import { useCallback, useEffect, useState } from "react";
 import { useRouter } from "next/navigation";
 import PollarActivate from "@/components/PollarActivate";
@@ -111,7 +110,6 @@ function Flow({ email }: { email: string }) {
       {statuses?.length === 0 && <p className="notice">{t("There is no pending invitation for {email}. If an admin just sent it, check again in a moment.", { email })}</p>}
       {(statuses ?? []).map((s) => <p key={s.orgId} role="status" className="notice">{t(TEXT[s.stage])}</p>)}
       {error && <p role="alert" className="notice notice-danger break-words">{error}</p>}
-      <p className="hint">{t("Prefer Phantom? Ask an admin to add your Phantom address instead, then use")} <Link className="link" href="/orgs/join">{t("Join as admin")}</Link>.</p>
     </div>
   );
 }
@@ -121,7 +119,7 @@ function NotConfigured() {
   return (
     <div className="page page-narrow">
       <h1 className="page-title">{t("Set up your admin wallet")}</h1>
-      <p className="notice notice-warn">{t("Email wallets are not set up on this server yet. Use Phantom instead:")} <Link className="link" href="/orgs/join">{t("Join as admin")}</Link>.</p>
+      <p className="notice notice-warn">{t("Email wallets are not set up on this server yet. Try again later.")}</p>
     </div>
   );
 }

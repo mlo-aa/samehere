@@ -9,9 +9,11 @@
 // allowlisted in the Pollar dashboard (Wallets > Signing rules > Solana programs), so it sends instructions (`sendInstructions`)
 // instead of `signTransaction`. See docs/progress.md for the exact dashboard setup.
 import dynamic from "next/dynamic";
-import { createContext, useContext, useState, type ReactNode } from "react";
+import { createContext, useContext, useEffect, useMemo, useState, type ReactNode } from "react";
+import { createSupabaseBrowser } from "@/lib/supabase/client";
 import type { WalletPort } from "../port";
 import type { StellarStatus } from "./pollarStellar";
+import { forgetPollarSession, pollarEmailMismatch } from "./pollarSession";
 
 const KEY = process.env.NEXT_PUBLIC_POLLAR_PUBLISHABLE_KEY?.trim() ?? "";
 /** Devnet only (CLAUDE.md rule 4): a publishable key for Live (`pub_mainnet_`) is ignored. */
@@ -54,9 +56,38 @@ export const usePollarWallet = (): PollarWalletState => useContext(Ctx);
 // A separate chunk, requested only when this component renders, which happens only with a key.
 const Bridge = dynamic(() => import("./PollarBridge"), { ssr: false, loading: () => null });
 
-/** Without a key the children render as before and nothing is loaded. With one, the SDK loads in the background and the state turns live. */
+/** The samehere person's email (lower case): `undefined` while it is being read, `null` when nobody is signed in or Supabase is not configured. */
+function useAppEmail(): string | null | undefined {
+  const [email, setEmail] = useState<string | null | undefined>(undefined);
+  useEffect(() => {
+    let auth: ReturnType<typeof createSupabaseBrowser>["auth"];
+    try { auth = createSupabaseBrowser().auth; } catch { setTimeout(() => setEmail(null), 0); return; }
+    void auth.getSession().then(({ data }) => setEmail(data.session?.user.email?.trim().toLowerCase() ?? null));
+  }, []);
+  return email;
+}
+
+/** The state with the wallet service signed out: what the rest of the app sees for a session that is not this person's. */
+const signedOutOf = (s: PollarWalletState): PollarWalletState => ({ ...s, signedIn: false, address: null, email: null, port: null, stellarAddress: null, stellarPort: null, stellarStatus: "signed_out", stellarReason: null });
+
+/**
+ * Without a key the children render as before and nothing is loaded. With one, the SDK loads in the background and the state turns live.
+ * A Pollar session whose email is not the signed-in samehere person's (left behind in this browser by someone else) is ignored and closed:
+ * the app asks for the wallet login again instead of showing the previous person's wallet as ready.
+ */
 export function PollarWalletProvider({ children }: { children: ReactNode }) {
   const [live, setLive] = useState<PollarWalletState | null>(null);
+  const appEmail = useAppEmail();
+  const stranger = !!live?.signedIn && pollarEmailMismatch(live.email, appEmail);
+  // While the app's own email is still being read, a signed-in wallet session is not trusted yet.
+  const unverified = !!live?.signedIn && appEmail === undefined;
+  const logout = live?.logout;
+  useEffect(() => {
+    if (!stranger) return;
+    logout?.();
+    forgetPollarSession();
+  }, [stranger, logout]);
+  const value = useMemo(() => (!live ? LOADING : stranger || unverified ? signedOutOf(live) : live), [live, stranger, unverified]);
   if (!pollarConfigured) return <>{children}</>;
-  return <Ctx.Provider value={live ?? LOADING}><Bridge apiKey={KEY} onState={setLive} />{children}</Ctx.Provider>;
+  return <Ctx.Provider value={value}><Bridge apiKey={KEY} onState={setLive} />{children}</Ctx.Provider>;
 }

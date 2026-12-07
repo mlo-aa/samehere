@@ -7,7 +7,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 const pollar = vi.hoisted(() => ({ state: {} as Record<string, unknown>, openLogin: vi.fn(), create: vi.fn(), retryConfig: vi.fn() }));
 vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
 vi.mock("@/components/ui/Toaster", () => ({ useToast: () => ({ success: vi.fn(), error: vi.fn(), info: vi.fn() }) }));
-vi.mock("@/chain/registry", () => ({ getChainSigner: () => ({}) }));
+vi.mock("@/chain/registry", () => ({ getChainSigner: () => ({}), getChainReader: () => ({ explorerUrl: (_k: string, v: string) => `https://stellar.expert/explorer/testnet/contract/${v}` }) }));
 vi.mock("@/chain/solana/wallet", () => ({
   SolanaWalletProvider: ({ children }: { children: React.ReactNode }) => <>{children}</>,
   ConnectWalletButton: () => <button type="button">Select Wallet</button>,

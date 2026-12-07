@@ -2,7 +2,7 @@
 
 import { useEffect, useMemo, useState } from "react";
 import { useRouter } from "next/navigation";
-import { getChainSigner } from "@/chain/registry";
+import { getChainReader, getChainSigner } from "@/chain/registry";
 import type { TreasuryRef } from "@/chain/port";
 import { ApprovalStepper, Shape } from "@/components/BrandShapes";
 import { ConnectWalletButton, SolanaWalletProvider, useWalletPort } from "@/chain/solana/wallet";
@@ -155,7 +155,7 @@ function Panel(p: Props) {
         <div className="notice flex flex-col gap-1 !text-xs">
           <div><b>{t("On-chain proposal #{ref}", { ref: p.chainRef })}</b></div>
           <div className="break-all">{t("Multisig")} <span className="font-mono">{p.treasury.multisigRef}</span></div>
-          <a className="link" href={`https://explorer.solana.com/address/${p.treasury.multisigRef}?cluster=devnet`} target="_blank" rel="noreferrer">{t("View the multisig on the explorer")}</a>
+          <a className="link" href={getChainReader(p.treasury.chain, CONFIG).explorerUrl("address", p.treasury.multisigRef)} target="_blank" rel="noreferrer">{t("View the multisig on the explorer")}</a>
         </div>
       )}
 

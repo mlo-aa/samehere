@@ -1,5 +1,6 @@
 import { Suspense } from "react";
 import Link from "next/link";
+import SignOutButton from "@/components/SignOutButton";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import ConfirmEmailNotice from "./ConfirmEmailNotice";
 import PendingInviteNotice from "./PendingInviteNotice";
@@ -64,13 +65,13 @@ export function AccountControls({ email, t }: { email: string; t: (s: string) =>
           <span className="truncate text-ink-500">{email}</span>
           <Link href="/app" className="btn btn-outline btn-sm">{t("Dashboard")}</Link>
           <Link href="/app/settings" className="btn btn-outline btn-sm">{t("Account settings")}</Link>
-          <form action="/auth/signout" method="post"><button className="btn btn-outline btn-sm w-full">{t("Sign out")}</button></form>
+          <SignOutButton label={t("Sign out")} className="btn btn-outline btn-sm w-full" />
         </div>
       </details>
       <div className="hidden items-center gap-3 sm:flex">
         <Link href="/app" className="btn btn-outline btn-sm">{t("Dashboard")}</Link>
         <Link href="/app/settings" aria-label={t("Account settings")} className="flex items-center gap-2">{avatar}<span className="hidden max-w-48 truncate text-ink-500 lg:inline">{email}</span></Link>
-        <form action="/auth/signout" method="post"><button className="btn btn-outline btn-sm">{t("Sign out")}</button></form>
+        <SignOutButton label={t("Sign out")} className="btn btn-outline btn-sm" />
       </div>
     </>
   );

@@ -13,6 +13,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WalletPort } from "../port";
 import { STELLAR_CREATE_TIMEOUT_MS, classifyCreateError, stellarStatusOf, waitForStellarWallet } from "./pollarStellar";
 import type { PollarWalletState } from "./pollarWallet";
+import { forgetPollarSession } from "./pollarSession";
 
 export const POLLAR_NO_PROGRAM_CALLS =
   "This version of the wallet service cannot sign shared-account actions yet. Use Phantom, or ask the organization owner to update it.";
@@ -89,7 +90,7 @@ function Reporter({ onState }: { onState: (s: PollarWalletState) => void }) {
         return Uint8Array.from(Buffer.from((proof as unknown as { signature: string }).signature, "base64"));
       },
     } : null;
-    return { configured: true, ready: p.configStatus !== "loading", signedIn: p.isAuthenticated, address, email, openLogin: () => p.openLoginModal(), logout: () => p.logout(), port, stellarAddress, stellarPort, stellarStatus, createStellarWallet, stellarReason, configError: p.configStatus === "error", retryConfig: () => p.retryConfig() };
+    return { configured: true, ready: p.configStatus !== "loading", signedIn: p.isAuthenticated, address, email, openLogin: () => p.openLoginModal(), logout: () => { void Promise.resolve(p.logout()).catch(() => undefined).finally(() => { forgetPollarSession(); }); }, port, stellarAddress, stellarPort, stellarStatus, createStellarWallet, stellarReason, configError: p.configStatus === "error", retryConfig: () => p.retryConfig() };
   }, [p, address, email, stellarAddress, stellarStatus, createStellarWallet, stellarReason]);
   useEffect(() => { onState(value); }, [value, onState]);
   return null;
