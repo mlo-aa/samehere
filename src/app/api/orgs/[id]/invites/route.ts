@@ -1,7 +1,7 @@
 import { NextResponse } from "next/server";
 import { appInviteLink, inviteExpiry, mintAppInvite, prettyCode } from "@/domain/appInvite";
 import { appInviteSchema } from "@/domain/invites";
-import { appBaseUrl } from "@/lib/appUrl";
+import { inviteLinkBase } from "@/lib/appUrl";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { getAdminContext } from "@/server/context";
 import { errorResponse } from "@/server/http";
@@ -26,7 +26,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orgs/[id]/i
       org_id: id, role: parsed.data.role, email: parsed.data.email ?? null, code_hash: minted.codeHash, token_hash: minted.tokenHash, created_by: user.id, expires_at: expiresAt,
     });
     if (error) return NextResponse.json({ error: "Could not create the invitation." }, { status: 400 });
-    const link = appInviteLink(appBaseUrl(process.env, new URL(request.url).origin), minted.token);
+    const link = appInviteLink(inviteLinkBase(process.env, new URL(request.url).origin), minted.token);
     return NextResponse.json({ ok: true, link, code: prettyCode(minted.code), org: org.name, expiresAt, email: parsed.data.email ?? null });
   } catch (e) {
     return errorResponse(e);

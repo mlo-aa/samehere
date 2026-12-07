@@ -17,7 +17,7 @@ const TEXT: Record<Stage, string> = {
   active: "You are an admin now.",
 };
 
-function Flow({ email }: { email: string }) {
+function Flow({ email, orgId }: { email: string; orgId?: string }) {
   const router = useRouter();
   const toast = useToast();
   const t = useT();
@@ -31,7 +31,7 @@ function Flow({ email }: { email: string }) {
   const check = useCallback(async (manual = false) => {
     setBusy(true); setError("");
     try {
-      const res = await fetch("/api/admin-invites/mine", { method: "POST" });
+      const res = await fetch("/api/admin-invites/mine", { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ orgId }) });
       const body = (await res.json()) as { statuses?: Status[]; error?: string };
       if (res.status === 403) { setNeedsLink(true); return; }
       if (!res.ok) throw new Error(t(body.error ?? "Could not check your invitation"));
@@ -39,14 +39,14 @@ function Flow({ email }: { email: string }) {
       setStatuses(body.statuses ?? []);
       setCheckedAt(new Date().toLocaleTimeString());
       if (manual && !body.statuses?.some((s) => s.stage === "active")) toast.success(t("Checked. Nothing new yet."));
-      const done = body.statuses?.find((s) => s.stage === "active");
+      const done = body.statuses?.find((s) => s.stage === "active" && (!orgId || s.orgId === orgId)); // the organization of THIS invitation, never an older one
       if (done) { toast.success(t("You are an admin now")); router.refresh(); /* the "invited to be an admin" banner lives in the layout */ router.push(`/orgs/${done.orgId}`); }
     } catch (e) {
       setError((e as Error).message);
     } finally {
       setBusy(false);
     }
-  }, [router, toast, t]);
+  }, [router, toast, t, orgId]);
 
   // Look again when the wallet turns ready (that is what an invitation waits for), and every ~10 s while an admin has to add us.
   useEffect(() => {
@@ -92,6 +92,6 @@ function Flow({ email }: { email: string }) {
   );
 }
 
-export default function AdminInviteFlow({ email }: { email: string }) {
-  return <Flow email={email} />;
+export default function AdminInviteFlow({ email, orgId }: { email: string; orgId?: string }) {
+  return <Flow email={email} orgId={orgId} />;
 }

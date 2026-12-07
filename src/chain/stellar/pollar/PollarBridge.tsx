@@ -135,27 +135,37 @@ function Inner({ onState, email, onLinked }: { onState: (s: BridgeState) => void
     (async () => {
       try {
         setError(null);
+        // The account may be linked to ANOTHER wallet than the one Pollar gives now (a new Pollar account, a reset test account): sort that out first,
+        // because funding is only for the linked wallet. The server replaces the link only when the old wallet is a member of no shared account.
+        setStep("link");
+        const known = await json<{ wallet?: string | null }>("/api/wallet/link");
+        let linkedNow = known.body.wallet ?? null;
+        const linkAddress = async (replace: boolean) => {
+          const ch = await post("/api/wallet/challenge", { chain: "stellar", wallet: address, purpose: "link-wallet" });
+          if (!ch.ok || !ch.body.message) throw new Error("challenge");
+          const signature = await port.signMessage(new TextEncoder().encode(ch.body.message));
+          const done = await post("/api/wallet/link", { wallet: address, nonce: ch.body.nonce, signature: bytesToBase64(signature), ...(replace ? { replace: true } : {}) });
+          if (!done.ok) throw Object.assign(new Error(done.body.error ?? "link"), { code: done.body.code });
+        };
+        if (linkedNow && linkedNow !== address) {
+          walletLog("the account is linked to another wallet: asking to replace the link", { linked: linkedNow, current: address });
+          await linkAddress(true);
+          linkedNow = address;
+        }
         setStep("fund");
         if ((await nativeBalanceStroops(address)) < MIN_BALANCE_STROOPS) {
           walletLog("asking the testnet funder for XLM", { address });
           const r = await post("/api/wallet/fund", { wallet: address });
-          if (!r.ok) throw Object.assign(new Error(r.body.code === "network_unavailable" ? "network" : "faucet"), { code: r.body.code ?? `fund_${r.status}` });
+          if (!r.ok) throw Object.assign(new Error(r.body.code === "network_unavailable" ? "network" : r.body.code === "wallet_mismatch" ? "wallet_mismatch" : "faucet"), { code: r.body.code ?? `fund_${r.status}` });
         }
         setStep("trustline");
         try { // never blocks the wallet: without it the person can still use the app, they just cannot be paid in USDC yet
           if (!(await hasUsdcTrustline(address))) { walletLog("opening the USDC trustline", { asset: USDC_TRUSTLINE.code }); await addUsdcTrustline(address, (xdr) => port.signTransaction(xdr) as Promise<string>); }
         } catch (e) { walletLog("the USDC trustline failed (not blocking)", describeError(e), "error"); }
         setStep("link");
-        const mine = await json<{ wallet?: string | null }>("/api/wallet/link");
-        const firstLink = mine.body.wallet !== address;
-        if (firstLink) {
-          const ch = await post("/api/wallet/challenge", { chain: "stellar", wallet: address, purpose: "link-wallet" });
-          if (!ch.ok || !ch.body.message) throw new Error("challenge");
-          const signature = await port.signMessage(new TextEncoder().encode(ch.body.message));
-          const done = await post("/api/wallet/link", { wallet: address, nonce: ch.body.nonce, signature: bytesToBase64(signature) });
-          if (!done.ok) throw new Error(done.body.error ?? "link");
-        }
-        if (!cancelled) { walletLog("wallet ready", { address }); setLinked(address); setStep(null); if (firstLink) onLinkedRef.current(); }
+        if (linkedNow !== address) await linkAddress(false);
+        const changed = known.body.wallet !== address; // first link or a replaced link: the server-rendered wallet card must refresh
+        if (!cancelled) { walletLog("wallet ready", { address }); setLinked(address); setStep(null); if (changed) onLinkedRef.current(); }
       } catch (e) {
         const d = describeError(e);
         walletLog("the wallet preparation failed", { ...d, step }, "error");

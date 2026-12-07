@@ -43,15 +43,16 @@ function setSession(o: { wallets?: W[]; authenticated?: boolean; mail?: string; 
 
 const horizon = (native = "100.0000000", withUsdc = true) => ({ ok: true, status: 200, json: async () => ({ sequence: "1", balances: [{ asset_type: "native", balance: native }, ...(withUsdc ? [{ asset_code: USDC_TRUSTLINE.code, asset_issuer: USDC_TRUSTLINE.issuer }] : [])] }) });
 let calls: string[];
-function stubFetch(over: { fund?: { ok: boolean; status: number; body: Record<string, string> }; linked?: string | null; native?: string } = {}) {
-  calls = [];
+let posted: Record<string, unknown>[];
+function stubFetch(over: { linkReply?: { ok: boolean; status: number; body: Record<string, string> }; fund?: { ok: boolean; status: number; body: Record<string, string> }; linked?: string | null; native?: string } = {}) {
+  calls = []; posted = [];
   vi.stubGlobal("fetch", vi.fn(async (url: string, init?: RequestInit) => {
     calls.push(`${init?.method ?? "GET"} ${url}`);
     if (url.includes("horizon-testnet")) return horizon(over.native);
     if (url === "/api/wallet/fund") { const f = over.fund ?? { ok: true, status: 200, body: {} }; return { ok: f.ok, status: f.status, json: async () => f.body }; }
     if (url === "/api/wallet/link" && (init?.method ?? "GET") === "GET") return { ok: true, status: 200, json: async () => ({ wallet: over.linked === undefined ? G : over.linked }) };
     if (url === "/api/wallet/challenge") return { ok: true, status: 200, json: async () => ({ nonce: "n1", message: "prove it" }) };
-    if (url === "/api/wallet/link") return { ok: true, status: 200, json: async () => ({ wallet: G }) };
+    if (url === "/api/wallet/link") { posted.push(JSON.parse(String(init?.body))); const r = over.linkReply ?? { ok: true, status: 200, body: { wallet: G } }; return { ok: r.ok, status: r.status, json: async () => r.body }; }
     return { ok: false, status: 404, json: async () => ({}) };
   }));
 }
@@ -175,6 +176,30 @@ describe("preparing the wallet", () => {
     expect(last.port).toBeNull();
     await act(async () => { last.retry(); });
     expect(sdk.p.createWallet).toHaveBeenCalledTimes(1);
+  });
+});
+
+describe("the account is linked to ANOTHER wallet than the one Pollar gives now", () => {
+  it("asks the server to replace the link (new SEP-53 challenge, replace: true) BEFORE funding, then the wallet is ready and the page refreshes", async () => {
+    stubFetch({ linked: "GOLDWALLET" });
+    setSession({ wallets: [STELLAR] });
+    mount();
+    await settle();
+    expect(calls.indexOf("POST /api/wallet/challenge")).toBeGreaterThan(-1);
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toMatchObject({ wallet: G, nonce: "n1", replace: true });
+    expect(last.phase).toBe("ready");
+    expect(onLinked).toHaveBeenCalledOnce();
+  });
+  it("when the old wallet is a member of a shared account it says so (and never calls it a faucet problem)", async () => {
+    stubFetch({ linked: "GOLDWALLET", linkReply: { ok: false, status: 409, body: { error: "member", code: "wallet_is_member" } } });
+    setSession({ wallets: [STELLAR] });
+    mount();
+    await settle();
+    expect(last.phase).toBe("failed");
+    expect(last.error).toMatch(/already part of a shared account/);
+    expect(last.error).not.toMatch(/faucet/);
+    expect(calls).not.toContain("POST /api/wallet/fund");
   });
 });
 

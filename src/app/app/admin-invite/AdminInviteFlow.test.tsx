@@ -4,19 +4,20 @@ import { afterEach, beforeEach, describe, expect, it, vi } from "vitest";
 import { I18nProvider } from "@/i18n/client";
 
 const wal = vi.hoisted(() => ({ state: {} as Record<string, unknown> }));
-vi.mock("next/navigation", () => ({ useRouter: () => ({ push: vi.fn(), refresh: vi.fn() }) }));
+vi.mock("next/navigation", () => ({ useRouter: () => ({ push, refresh: vi.fn() }) }));
 const toastSuccess = vi.hoisted(() => vi.fn());
+const push = vi.hoisted(() => vi.fn());
 vi.mock("@/components/ui/Toaster", () => ({ useToast: () => ({ success: toastSuccess, error: vi.fn() }) }));
 vi.mock("@/chain/stellar/pollar/PollarWallet", () => ({ useWallet: () => wal.state }));
 
 const wallet = (over: Record<string, unknown> = {}) => ({ phase: "ready", address: "G" + "A".repeat(55), port: {}, step: null, error: null, retry: vi.fn(), logout: vi.fn(), ...over });
-const mount = async (statuses: unknown[] = [{ orgId: "o1", chain: "stellar", stage: "waiting_for_admin" }], status = 200) => {
+const mount = async (statuses: unknown[] = [{ orgId: "o1", chain: "stellar", stage: "waiting_for_admin" }], status = 200, orgId?: string) => {
   vi.stubGlobal("fetch", vi.fn(async () => ({ ok: status === 200, status, json: async () => ({ statuses }) })));
   const { default: Flow } = await import("./AdminInviteFlow");
-  return render(<I18nProvider locale="en"><Flow email="ana@example.com" /></I18nProvider>);
+  return render(<I18nProvider locale="en"><Flow email="ana@example.com" orgId={orgId} /></I18nProvider>);
 };
 
-beforeEach(() => { vi.resetModules(); wal.state = wallet(); });
+beforeEach(() => { push.mockClear(); vi.resetModules(); wal.state = wallet(); });
 afterEach(() => { cleanup(); vi.unstubAllGlobals(); });
 
 describe("AdminInviteFlow (Pollar)", () => {
@@ -62,5 +63,13 @@ describe("AdminInviteFlow (Pollar)", () => {
     expect(screen.queryByTestId("passkey-step")).toBeNull();
     expect(screen.queryByText(/passkey/i)).toBeNull();
     expect((screen.getByRole("button", { name: /Check my invitation/ }) as HTMLButtonElement).disabled).toBe(false);
+  });
+  it("goes to the organization of the invitation just accepted, never to an older organization that is also active", async () => {
+    await mount([{ orgId: "old-org", chain: "stellar", stage: "active" }, { orgId: "new-org", chain: "stellar", stage: "active" }], 200, "new-org");
+    await screen.findByText(/An admin invited/);
+    await vi.waitFor(() => expect(push).toHaveBeenCalledWith("/orgs/new-org"));
+    expect(push).not.toHaveBeenCalledWith("/orgs/old-org");
+    const body = JSON.parse(String((globalThis.fetch as unknown as { mock: { calls: [string, RequestInit][] } }).mock.calls[0][1].body));
+    expect(body).toEqual({ orgId: "new-org" });
   });
 });

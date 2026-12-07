@@ -1,3 +1,4 @@
+import { walletLabels } from "@/server/teamLabels";
 import { NextResponse } from "next/server";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { declaredTeamOf, getAdminContext } from "@/server/context";
@@ -22,8 +23,8 @@ export async function POST(_req: Request, ctx: RouteContext<"/api/orgs/[id]/team
     const { data: rows } = await admin.from("members").select("display_name, wallet, role, user_id").eq("org_id", id);
     const { data: wallets } = await admin.from("user_wallets").select("user_id, wallet").in("user_id", (rows ?? []).map((r) => r.user_id).filter(Boolean) as string[]);
     const walletOf = new Map((wallets ?? []).map((w) => [w.user_id as string, w.wallet as string]));
-    const names = new Map<string, string>();
-    for (const r of rows ?? []) { const w = (r.wallet as string | null) ?? (r.user_id ? walletOf.get(r.user_id as string) : undefined); if (w) names.set(w, String(r.display_name)); }
+    const { data: inv } = await admin.from("admin_invites").select("wallet, email").eq("org_id", id).not("wallet", "is", null);
+    const names = walletLabels({ members: (rows ?? []) as never, userWallets: [...walletOf].map(([user_id, wallet]) => ({ user_id, wallet })), invites: (inv ?? []) as never });
     const named = (w: string) => ({ wallet: w, name: names.get(w) ?? null });
     return NextResponse.json({
       version: control.version, now: Math.floor(Date.now() / 1000), declared: declaredTeamOf(c.org), threshold: control.threshold,

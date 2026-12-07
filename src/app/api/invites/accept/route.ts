@@ -57,5 +57,5 @@ export async function POST(request: Request) {
     ? await admin.rpc("accept_admin_invite", { _invite: invite.id, _user: user.id })
     : await admin.rpc("accept_app_invite", { _invite: invite.id, _user: user.id });
   if (error || typeof orgId !== "string") return NextResponse.json({ error: "This invitation is not valid anymore." }, { status: 410 });
-  return NextResponse.json({ ok: true, orgId, next: invite.kind === "admin" ? "/app/admin-invite" : `/orgs/${orgId}` });
+  return NextResponse.json({ ok: true, orgId, next: invite.kind === "admin" ? `/app/admin-invite?org=${orgId}` : `/orgs/${orgId}` });
 }

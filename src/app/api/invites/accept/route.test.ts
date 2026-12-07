@@ -61,7 +61,7 @@ describe("POST /api/invites/accept", () => {
   it("an ADMIN invitation binds the account (accept_admin_invite) and sends the person to the wallet steps, not into the org", async () => {
     find.mockResolvedValueOnce({ kind: "admin", id: "adm-1", orgId: "org-1", email: null });
     const res = await call({ input: "ABCD2345", mode: "signup", ...creds });
-    expect(await res.json()).toEqual({ ok: true, orgId: "org-1", next: "/app/admin-invite" });
+    expect(await res.json()).toEqual({ ok: true, orgId: "org-1", next: "/app/admin-invite?org=org-1" });
     expect(rpc).toHaveBeenCalledWith("accept_admin_invite", { _invite: "adm-1", _user: "u1" });
     expect(rpc).not.toHaveBeenCalledWith("accept_app_invite", expect.anything());
   });

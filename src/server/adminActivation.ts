@@ -23,11 +23,11 @@ export type MyInviteStatus =
 export async function resolveMyInvites(
   deps: { reader: ChainReader | ((chain: "solana" | "stellar") => ChainReader); store: ActivationStore },
   user: { id: string; email: string },
-  proof: { emailLinkSession: boolean },
+  proof: { emailLinkSession: boolean; /** The organization of the invitation the person just accepted: only that one is looked at (never an older one of the same account). */ orgId?: string },
 ): Promise<MyInviteStatus[]> {
   // An invitation accepted with its own link/code needs nothing more. A legacy one (made by email) still needs a session that came from an email
   // link: a password session claims nothing from those.
-  const mine = await deps.store.invitesForEmail(user.email.trim().toLowerCase());
+  const mine = (await deps.store.invitesForEmail(user.email.trim().toLowerCase())).filter((i) => !proof.orgId || i.orgId === proof.orgId);
   const usable = mine.filter((i) => proof.emailLinkSession || i.acceptedByUser);
   if (!proof.emailLinkSession && mine.length > 0 && usable.length === 0) throw new TeamError("Open your invitation link to continue.", 403, "invalid_email");
   const out: MyInviteStatus[] = [];

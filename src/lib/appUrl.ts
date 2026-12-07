@@ -23,5 +23,18 @@ export function appBaseUrl(env: Env = process.env, requestOrigin?: string): stri
   return requestOrigin ?? "http://localhost:3000";
 }
 
+/**
+ * Where an invitation LINK (shown to an admin to copy and share, not emailed through Supabase) must point: the host the admin is using right now.
+ * A preview's per-branch alias asks for a Vercel login, so on previews and locally the request's own origin wins. In production: the production
+ * domain (NEXT_PUBLIC_APP_URL first, as configured), falling back to the request's origin.
+ */
+export function inviteLinkBase(env: Env = process.env, requestOrigin?: string): string {
+  if (env.VERCEL_ENV === "production") {
+    const host = env.NEXT_PUBLIC_APP_URL || env.VERCEL_PROJECT_PRODUCTION_URL;
+    if (host) return https(host);
+  }
+  return requestOrigin ?? "http://localhost:3000";
+}
+
 /** In the browser: the value next.config.ts computed for this deployment, or this tab's own origin (local dev). */
 export const clientBaseUrl = (): string => process.env.NEXT_PUBLIC_APP_BASE_URL || window.location.origin;

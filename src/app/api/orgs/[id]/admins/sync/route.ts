@@ -22,6 +22,9 @@ export async function POST(_req: Request, ctx: RouteContext<"/api/orgs/[id]/admi
       const wallet = await walletForEmail(admin, inv.email as string);
       if (wallet) await admin.from("admin_invites").update({ wallet, wallet_linked_at: new Date().toISOString() }).eq("id", inv.id).is("wallet", null);
     }
+    // The chain is the authority: an invitation whose wallet is already a member of the shared account is "added", whether or not the person opened the app yet.
+    const seated = invites.filter((x) => x.wallet && !x.added_on_chain_at && chain.members.includes(x.wallet)).map((x) => x.id);
+    if (seated.length) await admin.from("admin_invites").update({ added_on_chain_at: new Date().toISOString() }).in("id", seated).is("added_on_chain_at", null);
     invites = await loadInvites(admin, id);
     await admin.rpc("sync_team_roles", { _org: id, _wallets: chain.members }); // roles follow the chain: a replaced admin becomes a reader, the newcomer an admin
     const declared = declaredTeamOf(c.org);

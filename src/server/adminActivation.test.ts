@@ -74,4 +74,15 @@ describe("resolveMyInvites (wallets)", () => {
     const mixed: ActivationStore = { ...w.store, invitesForEmail: async () => [{ id: "i1", ...base }, { id: "i2", ...base, acceptedByUser: true }] };
     expect(await resolveMyInvites({ reader: w.chain, store: mixed }, user, { emailLinkSession: false })).toHaveLength(1);
   });
+  it("looks only at the invitation of the organization just accepted: an older organization of the same account is never touched", async () => {
+    const w = await world("Admin1Wallet1");
+    const calls: string[] = [];
+    const old: MyInvite = { id: "i0", orgId: "old-org", chain: "stellar", multisigRef: w.t.multisigRef, wallet: "Admin1Wallet1", addedOnChain: true, acceptedByUser: true };
+    const fresh: MyInvite = { id: "i1", orgId: "new-org", chain: "stellar", multisigRef: w.t.multisigRef, wallet: null, addedOnChain: false, acceptedByUser: true };
+    await w.chain.addMember(w.t, { member: "Admin1Wallet1", declared: { threshold: 1, members: 2 } }, w.creator);
+    const store: ActivationStore = { invitesForEmail: async () => [old, fresh], walletOfUser: async () => "Admin1Wallet1", linkWallet: async (id) => { calls.push(`link:${id}`); }, activate: async (org) => { calls.push(`activate:${org}`); } };
+    const r = await resolveMyInvites({ reader: w.chain, store }, user, { emailLinkSession: false, orgId: "new-org" });
+    expect(r).toEqual([{ orgId: "new-org", chain: "stellar", stage: "active" }]);
+    expect(calls).toEqual(["link:i1", "activate:new-org"]);
+  });
 });

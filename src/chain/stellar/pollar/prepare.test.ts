@@ -1,5 +1,5 @@
 import { describe, expect, it } from "vitest";
-import { MIN_BALANCE_STROOPS, STEP_TEXT, USDC_TRUSTLINE, bytesToBase64, hasUsdcTrustline, nativeBalanceStroops, paymentErrorText, walletErrorText } from "./prepare";
+import { WALLET_IS_MEMBER_TEXT, WALLET_MISMATCH_TEXT, MIN_BALANCE_STROOPS, STEP_TEXT, USDC_TRUSTLINE, bytesToBase64, hasUsdcTrustline, nativeBalanceStroops, paymentErrorText, walletErrorText } from "./prepare";
 
 describe("walletErrorText", () => {
   it("never shows a technical message", () => {
@@ -11,6 +11,15 @@ describe("walletErrorText", () => {
     expect(walletErrorText(new Error("NotAllowedError: The operation was cancelled"))).toMatch(/cancelled/);
     expect(walletErrorText(new Error("faucet"))).toMatch(/faucet/);
     expect(walletErrorText(new Error("Failed to fetch"))).toMatch(/network/);
+  });
+});
+
+describe("walletErrorText: a linked-wallet problem is never reported as a faucet problem", () => {
+  it("has its own sentence for wallet_mismatch and for a wallet that is already on a shared account", () => {
+    expect(walletErrorText(new Error("wallet_mismatch"))).toBe(WALLET_MISMATCH_TEXT);
+    expect(walletErrorText(Object.assign(new Error("x"), { code: "wallet_mismatch" }))).toBe(WALLET_MISMATCH_TEXT);
+    expect(walletErrorText(Object.assign(new Error("anything"), { code: "wallet_is_member" }))).toBe(WALLET_IS_MEMBER_TEXT);
+    expect(walletErrorText(new Error("faucet"))).toMatch(/faucet/);
   });
 });
 

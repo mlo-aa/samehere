@@ -6,7 +6,7 @@ import { errorResponse, readerFor } from "@/server/http";
 import { checkReplaceInvite, checkSeat, inviteStage } from "@/server/adminTeam";
 import { loadInvites, readChainTeam, treasuryVersion } from "@/server/adminTeamIo";
 import { appInviteLink, inviteExpiry, mintAppInvite, prettyCode } from "@/domain/appInvite";
-import { appBaseUrl } from "@/lib/appUrl";
+import { inviteLinkBase } from "@/lib/appUrl";
 
 const Revoke = z.object({ inviteId: z.uuid() });
 const Create = z.object({ replaces: z.string().regex(/^G[A-Z2-7]{55}$/).optional() });
@@ -32,7 +32,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orgs/[id]/a
     const expiresAt = inviteExpiry();
     const { error } = await admin.from("admin_invites").insert({ org_id: id, invited_by: c.user.id, code_hash: minted.codeHash, token_hash: minted.tokenHash, expires_at: expiresAt, ...(replaces ? { replaces_wallet: replaces } : {}) });
     if (error) return NextResponse.json({ error: "Could not save the invitation" }, { status: 500 });
-    const link = appInviteLink(appBaseUrl(process.env, new URL(request.url).origin), minted.token);
+    const link = appInviteLink(inviteLinkBase(process.env, new URL(request.url).origin), minted.token);
     return NextResponse.json({ ok: true, link, code: prettyCode(minted.code), org: c.org.name, expiresAt }, { status: 201 });
   } catch (e) {
     return errorResponse(e);
@@ -77,7 +77,7 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/orgs/[id]/
     const expiresAt = inviteExpiry();
     const { error } = await admin.from("admin_invites").update({ code_hash: minted.codeHash, token_hash: minted.tokenHash, expires_at: expiresAt }).eq("id", inv.id).eq("org_id", id).is("accepted_at", null);
     if (error) return NextResponse.json({ error: "Could not create the link." }, { status: 400 });
-    const link = appInviteLink(appBaseUrl(process.env, new URL(request.url).origin), minted.token);
+    const link = appInviteLink(inviteLinkBase(process.env, new URL(request.url).origin), minted.token);
     return NextResponse.json({ ok: true, link, code: prettyCode(minted.code), org: c.org.name, expiresAt });
   } catch (e) {
     return errorResponse(e);

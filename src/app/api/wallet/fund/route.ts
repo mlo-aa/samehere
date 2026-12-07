@@ -12,7 +12,7 @@ const TEXT = {
   faucet_unavailable: "The test faucet did not answer. Try again in a moment.",
   network_unavailable: "We could not reach the network. Check your connection and try again.",
   bad_address: "Your wallet is not ready yet.",
-  wallet_mismatch: "Your wallet is not ready yet.",
+  wallet_mismatch: "Your account is linked to a different wallet. Reload the page and try again.",
 } as const;
 
 // Test XLM so the wallet can pay network fees. Stellar TESTNET only. It runs BEFORE the wallet is linked (linking needs the account on the

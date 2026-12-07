@@ -76,6 +76,18 @@ function Panel(p: Props) {
   const canExecute = !p.paymentsOff && isMember && p.chain?.status === "aprobada";
   const ref = p.chainRef ? { chainRef: p.chainRef } : null;
 
+  // Executes an approved payment and has the server verify it. Shared by the "Execute" button and by the approval that reaches the threshold.
+  const executeNow = async (): Promise<Outcome[]> => {
+    if (!wallet || !ref) return [];
+    setNote(t("Signing with your wallet: executing the payment..."));
+    const { signature } = await signer.execute(p.treasury, ref, wallet);
+    setNote(t("Executed. Verifying the payment on the chain..."));
+    const r = await refreshChain(signature);
+    if (r.paid && r.paid.paid === false) throw new Error(t("Executed on the chain, but it is NOT marked as paid: {reason}", { reason: t(r.paid.reason ?? "") }));
+    return executeOutcomes(r.paid); // executed for sure; "verified" only if the server said paid === true
+  };
+  // Whoever proposes also votes yes (the contract does not count the proposer by itself, so the app sends the approval right after the proposal is
+  // registered). When that vote already reaches the threshold (1 of 1), the payment is executed in the same action.
   const propose = () => run("propose", async () => {
     if (!wallet) return;
     const prep = await post("propose/prepare");
@@ -89,24 +101,22 @@ function Panel(p: Props) {
     setNote(t("Checking on the chain that the proposal pays exactly what was requested..."));
     const reg = await post("propose/register", { chainRef: created.chainRef });
     if (!reg.ok) throw new Error(`${t(reg.json.error ?? "Could not register the proposal")} (${t("it exists on the chain as #{ref}; do not approve it", { ref: created.chainRef })})`);
-    return { kind: "success", message: "Proposal created" };
+    setNote(t("Signing with your wallet: approving your own proposal..."));
+    try { await signer.approve(p.treasury, { chainRef: created.chainRef }, wallet); } catch { await refreshChain(); return { kind: "info", message: "Proposal created, but your approval was not sent. Approve it below." }; }
+    await refreshChain();
+    if (p.treasury.threshold <= 1) { const done = await signer.execute(p.treasury, { chainRef: created.chainRef }, wallet); setNote(t("Executed. Verifying the payment on the chain...")); const r = await refreshChain(done.signature); return executeOutcomes(r.paid); }
+    return { kind: "success", message: "Proposal created and approved" };
   });
   const vote = (kind: "approve" | "reject") => run(kind, async () => {
     if (!wallet || !ref) return;
+    const reaches = kind === "approve" && !!p.chain && p.chain.approvals.length + 1 >= p.chain.threshold; // this vote is the last one needed
     setNote(t("Signing with your wallet..."));
     await signer[kind](p.treasury, ref, wallet);
     await refreshChain();
+    if (reaches) return executeNow(); // the last approval pays in the same action
     return { kind: "success", message: kind === "approve" ? "Approval sent" : "Rejection sent" };
   });
-  const execute = () => run("execute", async () => {
-    if (!wallet || !ref) return;
-    setNote(t("Signing with your wallet: executing the payment..."));
-    const { signature } = await signer.execute(p.treasury, ref, wallet);
-    setNote(t("Executed. Verifying the payment on the chain..."));
-    const r = await refreshChain(signature);
-    if (r.paid && r.paid.paid === false) throw new Error(t("Executed on the chain, but it is NOT marked as paid: {reason}", { reason: t(r.paid.reason ?? "") }));
-    return executeOutcomes(r.paid); // executed for sure; "verified" only if the server said paid === true
-  });
+  const execute = () => run("execute", executeNow);
   const verify = () => run("verify", async () => {
     const r = await refreshChain();
     if (r.paid && r.paid.paid === false) throw new Error(t("Not marked as paid: {reason}", { reason: t(r.paid.reason ?? "") }));

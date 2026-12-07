@@ -20,9 +20,15 @@ export const STEP_TEXT: Record<PrepStep, string> = {
   link: "Linking your wallet to your account…",
 };
 
+export const WALLET_IS_MEMBER_TEXT = "Your account's wallet is already part of a shared account. Open your wallet with the original account you used first.";
+export const WALLET_MISMATCH_TEXT = "Your account is linked to a different wallet. Reload the page and try again.";
+
 /** One short sentence for the person. Anything technical becomes a generic one: the raw error goes to the console, not to the screen. */
 export function walletErrorText(e: unknown): string {
   const msg = e instanceof Error ? e.message : typeof e === "string" ? e : "";
+  const code = typeof e === "object" && e !== null && "code" in e ? String((e as { code: unknown }).code) : "";
+  if (code === "wallet_is_member") return WALLET_IS_MEMBER_TEXT;
+  if (code === "wallet_mismatch" || /wallet_mismatch/.test(msg)) return WALLET_MISMATCH_TEXT;
   if (/cancel|denied|declin|NotAllowed|abort/i.test(msg)) return "You cancelled the approval. Try again when you are ready.";
   if (/faucet|funder/i.test(msg)) return "The test faucet did not answer. Try again in a moment.";
   if (/network|fetch|timeout|timed out|unavailable|Horizon|502|503/i.test(msg)) return "We could not reach the network. Check your connection and try again.";
