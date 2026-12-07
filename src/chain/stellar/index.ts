@@ -6,6 +6,7 @@ import { StellarSigner } from "./signer";
 
 export type { StellarConfig } from "./common";
 export { USDC_TESTNET, usdcTestnetAsset, DEFAULT_SOROBAN_RPC } from "./common";
+export { inspectTreasury, type ContractFacts } from "./inspect";
 export { StellarReader, StellarSigner };
 export const createStellarReader = (cfg: StellarConfig): ChainReader => new StellarReader(cfg);
 export const createStellarSigner = (cfg: StellarConfig): ChainSigner => new StellarSigner(cfg);

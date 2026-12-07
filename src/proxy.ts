@@ -5,6 +5,7 @@ import { NextResponse, type NextRequest } from "next/server";
 import { LOCALE_COOKIE, resolveLocale } from "@/i18n";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 import { decide, hasAuthCookie, movedTo } from "@/lib/routing";
+import { isAdminPath, isMetricsUser, parseAllowedEmails } from "@/domain/metricsAccess";
 
 export async function proxy(request: NextRequest) {
   const env = getSupabaseEnv();
@@ -19,8 +20,12 @@ export async function proxy(request: NextRequest) {
   }
   const rewriteOnly = (to: string) => NextResponse.rewrite(new URL(to, request.url));
 
+  // The private metrics: anyone who is not on the allow-list gets a real 404 (not a login redirect, not a 403), decided before anything streams.
+  const adminPath = isAdminPath(path);
+
   // Visitors without a session cookie need no network round trip: the landing stays fast.
   if (!env || !hasAuthCookie(request.cookies.getAll().map((c) => c.name))) {
+    if (adminPath) return rewriteOnly("/__not_found");
     const d = decide({ pathname: path, signedIn: false, locale });
     if (d.kind === "rewrite") return rewriteOnly(d.to);
     if (d.kind === "login") {
@@ -44,6 +49,8 @@ export async function proxy(request: NextRequest) {
     },
   });
   const { data: { user } } = await supabase.auth.getUser();
+
+  if (adminPath && !isMetricsUser(user, parseAllowedEmails(process.env.METRICS_ALLOWED_EMAILS))) return rewriteOnly("/__not_found");
 
   const d = decide({ pathname: path, signedIn: !!user, locale });
   if (d.kind === "login") {
