@@ -64,7 +64,7 @@ beforeAll(async () => {
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
     alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
   `);
-  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql", "0006_passkeys.sql", "0007_passkey_sessions_rate_limits.sql", "0008_org_profile.sql", "0009_invite_links.sql", "0010_public_page_timeline.sql", "0011_user_wallets.sql", "0012_app_invites.sql", "0013_admin_app_invites.sql", "0014_pending_admin_invite_active.sql", "0015_team_rotation.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
+  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql", "0006_passkeys.sql", "0007_passkey_sessions_rate_limits.sql", "0008_org_profile.sql", "0009_invite_links.sql", "0010_public_page_timeline.sql", "0011_user_wallets.sql", "0012_app_invites.sql", "0013_admin_app_invites.sql", "0014_pending_admin_invite_active.sql", "0015_team_rotation.sql", "0017_admin_invite_accept_atomic.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
   await db.query(`select set_config('request.jwt.claim.role', 'service_role', false)`);
   await db.exec(`
     insert into auth.users (id, email) values
@@ -1149,5 +1149,87 @@ describe("sync_team_roles (migration 0015)", () => {
     expect(await role(Y)).toBe("admin");
     const ev = await db.query<{ type: string }>(`select type from events where org_id = $1 and type in ('admin.removed') `, [ORG_A]);
     expect(ev.rows.length).toBeGreaterThan(0);
+  });
+});
+
+describe("admin invitation accepted atomically (migration 0017)", () => {
+  const server = { role: "service_role" as const };
+  const ZEEK = "10000000-0000-4000-8000-0000000000e1", OTHER = "10000000-0000-4000-8000-0000000000e2";
+  const Z1 = "00000000-0000-4000-8000-0000007d0001", Z2 = "00000000-0000-4000-8000-0000007d0002";
+  const W1 = "G" + "T".repeat(55), W2 = "G" + "U".repeat(55);
+  const q = <T extends object>(sql: string, args: unknown[] = []) => as(server, () => db.query<T>(sql, args));
+  const pendingFor = async (uid: string, email: string) => {
+    await db.query(`select set_config('request.jwt.claim.email', $1, false)`, [email]);
+    try { return (await as(as_(uid), () => db.query<{ o: string }>(`select pending_admin_invite_orgs() as o`))).rows.map((r) => r.o); }
+    finally { await db.query(`select set_config('request.jwt.claim.email', '', false)`); }
+  };
+  const members = async (org: string, uid: string) => (await db.query<{ role: string; wallet: string }>(`select role, wallet from members where org_id = $1 and user_id = $2`, [org, uid])).rows;
+  const events = async (org: string) => (await db.query<{ n: number }>(`select count(*)::int as n from events where org_id = $1 and type = 'admin.activated'`, [org])).rows[0].n;
+  const invite = async (uid: string, org: string) => (await db.query<{ accepted_at: string | null; accepted_by: string | null }>(`select accepted_at, accepted_by from admin_invites where org_id = $1 and email = (select lower(email) from auth.users where id = $2)`, [org, uid])).rows[0];
+
+  beforeAll(async () => {
+    await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations/0017_admin_invite_accept_atomic.sql"), "utf8")); // earlier tests re-created the older functions
+    await db.exec(`insert into auth.users (id, email, email_confirmed_at) values ('${Z1}','zeek@x.test', now()), ('${Z2}','zeek2@x.test', now())`);
+    await db.exec(`insert into organizations (id, name, multisig_ref, treasury_address, asset, threshold, created_by) values
+      ('${ZEEK}','ZEEK','msZeek','tZeek','{"code":"USDC","id":"m","decimals":7}',2,'${U.alice}'),
+      ('${OTHER}','Other','msOther','tOther','{"code":"USDC","id":"m","decimals":7}',2,'${U.alice}')`);
+    await q(`insert into user_wallets (user_id, wallet, control_key) values ($1, $2, $2), ($3, $4, $4)`, [Z1, W1, Z2, W2]);
+    // The real case: the wallet is linked and was added on chain, but nobody accepted the invitation and there is no members row.
+    await q(`insert into admin_invites (org_id, invited_by, email, wallet, wallet_linked_at, added_on_chain_at) values ($1, $2, 'zeek@x.test', $3, now(), now())`, [ZEEK, U.alice, W1]);
+  });
+
+  it("the half-done invitation is pending, then reconcile completes it: accepted, member admin with the wallet, one event", async () => {
+    expect(await pendingFor(Z1, "zeek@x.test")).toEqual([ZEEK]);
+    expect((await q<{ n: number }>(`select reconcile_admin_invites($1) as n`, [Z1])).rows[0].n).toBe(1);
+    expect(await members(ZEEK, Z1)).toEqual([{ role: "admin", wallet: W1 }]);
+    const inv = await invite(Z1, ZEEK);
+    expect(inv.accepted_at).not.toBeNull();
+    expect(inv.accepted_by).toBe(Z1);
+    expect(await events(ZEEK)).toBe(1);
+    expect(await pendingFor(Z1, "zeek@x.test")).toEqual([]);
+  });
+  it("is idempotent: running it again changes nothing and logs nothing more", async () => {
+    expect((await q<{ n: number }>(`select reconcile_admin_invites($1) as n`, [Z1])).rows[0].n).toBe(0);
+    await q(`select activate_invited_admin($1, $2, $3, 'zeek')`, [Z1, ZEEK, W1]);
+    expect((await db.query<{ n: number }>(`select count(*)::int as n from members where org_id = $1 and user_id = $2`, [ZEEK, Z1])).rows[0].n).toBe(1);
+    expect(await events(ZEEK)).toBe(1);
+  });
+  it("seat_admin_invites marks the wallet as added AND completes the acceptance in the same call", async () => {
+    await q(`insert into admin_invites (org_id, invited_by, email, wallet, wallet_linked_at) values ($1, $2, 'zeek2@x.test', $3, now())`, [ZEEK, U.alice, W2]);
+    expect(await members(ZEEK, Z2)).toEqual([]);
+    expect((await q<{ n: number }>(`select seat_admin_invites($1, $2) as n`, [ZEEK, [W1, W2]])).rows[0].n).toBe(1);
+    expect(await members(ZEEK, Z2)).toEqual([{ role: "admin", wallet: W2 }]);
+    expect((await invite(Z2, ZEEK)).accepted_by).toBe(Z2);
+    expect((await q<{ n: number }>(`select seat_admin_invites($1, $2) as n`, [ZEEK, [W1, W2]])).rows[0].n).toBe(0);
+    expect(await events(ZEEK)).toBe(2);
+    expect((await q<{ n: number }>(`select seat_admin_invites($1, $2) as n`, [ZEEK, []])).rows[0].n).toBe(0); // never runs with an empty list
+  });
+  it("a replaced admin (now a reader) is not promoted again by a reconcile", async () => {
+    await q(`update members set role = 'lector' where org_id = $1 and user_id = $2`, [ZEEK, Z2]);
+    expect((await q<{ n: number }>(`select reconcile_admin_invites($1) as n`, [Z2])).rows[0].n).toBe(0);
+    expect((await members(ZEEK, Z2))[0].role).toBe("lector");
+  });
+  it("does not complete an invitation whose wallet is not the one the person proved, or that is not on chain yet", async () => {
+    await q(`insert into admin_invites (org_id, invited_by, email, wallet, wallet_linked_at, added_on_chain_at) values ($1, $2, 'zeek2@x.test', $3, now(), now())`, [OTHER, U.alice, "G" + "V".repeat(55)]);
+    expect((await q<{ n: number }>(`select reconcile_admin_invites($1) as n`, [Z2])).rows[0].n).toBe(0);
+    await q(`update admin_invites set wallet = $1, added_on_chain_at = null where org_id = $2 and email = 'zeek2@x.test'`, [W2, OTHER]);
+    expect((await q<{ n: number }>(`select reconcile_admin_invites($1) as n`, [Z2])).rows[0].n).toBe(0);
+    expect(await members(OTHER, Z2)).toEqual([]);
+  });
+  it("pending means: not accepted, not expired, the organization exists and no members row. With several, the newest comes first", async () => {
+    expect(await pendingFor(Z2, "zeek2@x.test")).toEqual([OTHER]); // ZEEK: already a member (a reader); OTHER: still open
+    await q(`update admin_invites set expires_at = now() - interval '1 day' where org_id = $1 and email = 'zeek2@x.test'`, [OTHER]);
+    expect(await pendingFor(Z2, "zeek2@x.test")).toEqual([]);
+    await q(`update admin_invites set expires_at = now() + interval '7 days', accepted_at = now() where org_id = $1 and email = 'zeek2@x.test'`, [OTHER]);
+    expect(await pendingFor(Z2, "zeek2@x.test")).toEqual([]);
+    await q(`update admin_invites set accepted_at = null where org_id = $1 and email = 'zeek2@x.test'`, [OTHER]);
+    await q(`insert into admin_invites (org_id, invited_by, email, created_at) values ($1, $2, 'zeek2@x.test', now() + interval '1 minute') on conflict do nothing`, [ORG_B, U.alice]);
+    expect(await pendingFor(Z2, "zeek2@x.test")).toEqual([ORG_B, OTHER]);
+    expect(await pendingFor(Z2, "someone-else@x.test")).toEqual([]);
+  });
+  it("only the server can reconcile or seat", async () => {
+    await as(as_(U.alice), () => expectDenied(db.query(`select reconcile_admin_invites('${Z1}')`)));
+    await as(as_(U.alice), () => expectDenied(db.query(`select seat_admin_invites('${ZEEK}', array['${W1}'])`)));
+    await as(as_(U.alice), () => expectDenied(db.query(`select reconcile_org_admin_invites('${ZEEK}')`)));
   });
 });
