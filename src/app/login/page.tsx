@@ -6,6 +6,7 @@ import { Suspense, useState } from "react";
 import { useT } from "@/i18n/client";
 import { Shape } from "@/components/BrandShapes";
 import { PasskeyLoginButton } from "@/components/PasskeyButtons";
+import PollarLogin from "./PollarLogin";
 import { useSearchParams } from "next/navigation";
 import { BRAND } from "@/config/brand";
 import { authLinkError, emailSendError, friendlyAuthError, MIN_PASSWORD, resetRedirect, safeNext, validateCredentials } from "@/lib/authForm";
@@ -86,6 +87,7 @@ function LoginForm() {
           </div>
           {!configured && <p className="notice notice-warn">{t("Supabase is not configured in this environment.")}</p>}
 
+          {mode !== "forgot" && <PollarLogin />}
           {mode !== "forgot" && <PasskeyLoginButton primary />}
           {mode !== "forgot" && <Link href="/invite" className="link self-start text-sm">{t("I have an invitation")}</Link>}
 

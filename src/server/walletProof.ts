@@ -3,7 +3,7 @@
 // Without a valid proof nobody becomes an administrator.
 import type { ChainReader } from "@/chain/port";
 
-export type ProofPurpose = "register-organization" | "claim-admin" | "link-wallet";
+export type ProofPurpose = "register-organization" | "claim-admin" | "link-wallet" | "sign-in";
 export const PROOF_TTL_SECONDS = 300;
 
 export class WalletProofError extends Error {
@@ -26,6 +26,7 @@ const PURPOSE_TEXT: Record<ProofPurpose, string> = {
   "register-organization": "register an organization and become its administrator",
   "claim-admin": "become an administrator of an organization",
   "link-wallet": "link this wallet to your samehere account",
+  "sign-in": "sign in to samehere with this wallet",
 };
 /** What proof of wallet control needs from a chain: the address check and the signature check. */
 export type ProofReader = Pick<ChainReader, "validateAddress" | "verifyMessageSignature">;
@@ -109,6 +110,31 @@ export function supabaseNonceStore(admin: { rpc: (fn: string, args: Record<strin
     },
     async consume({ userId, wallet, purpose, nonce }) {
       const { data, error } = await admin.rpc("consume_wallet_nonce", { _user: userId, _wallet: wallet, _nonce: nonce, _purpose: purpose });
+      if (error) throw new Error(error.message);
+      const r = first(data);
+      return r ? { nonce, issuedAt: new Date(r.issued_at), expiresAt: new Date(r.expires_at) } : null;
+    },
+  };
+}
+
+/**
+ * One-time challenges for signing in (migration 0019): there is no samehere session yet, so the nonce is tied to the wallet, not to a person.
+ * `userId` in the NonceStore calls is ignored. The proof still binds the domain, the wallet and the purpose, and is burned on first use.
+ */
+export function loginNonceStore(admin: { rpc: (fn: string, args: Record<string, unknown>) => PromiseLike<{ data: unknown; error: { message: string } | null }> }): NonceStore {
+  type Row = { nonce?: string; issued_at: string; expires_at: string };
+  const first = (data: unknown): Row | null => (Array.isArray(data) ? ((data[0] as Row) ?? null) : ((data as Row) ?? null));
+  return {
+    async issue({ wallet, purpose }) {
+      if (purpose !== "sign-in") throw new Error("login_nonce_purpose");
+      const { data, error } = await admin.rpc("issue_login_nonce", { _wallet: wallet, _ttl_seconds: PROOF_TTL_SECONDS });
+      const r = first(data);
+      if (error || !r?.nonce) throw new Error(error?.message ?? "Could not issue a challenge");
+      return { nonce: r.nonce, issuedAt: new Date(r.issued_at), expiresAt: new Date(r.expires_at) };
+    },
+    async consume({ wallet, purpose, nonce }) {
+      if (purpose !== "sign-in") return null;
+      const { data, error } = await admin.rpc("consume_login_nonce", { _wallet: wallet, _nonce: nonce });
       if (error) throw new Error(error.message);
       const r = first(data);
       return r ? { nonce, issuedAt: new Date(r.issued_at), expiresAt: new Date(r.expires_at) } : null;

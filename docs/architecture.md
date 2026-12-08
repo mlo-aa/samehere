@@ -24,7 +24,9 @@ flowchart LR
 
 ## Identity and wallets (Pollar)
 
-Sign-in to samehere is Supabase (passkey via WebAuthn, or email + password, or an emailed code). The wallet is a separate sign-in: **Pollar**, the only wallet provider, creates a Stellar (G…) wallet for the person's email and signs with it when they approve an action. The person opens it once per browser with an email code sent to the same address they use in samehere (`PollarBridge.tsx`, loaded on demand; the SDK is imported nowhere else).
+**One-step sign-in (`PollarLoginBridge.tsx`, `/api/auth/pollar`).** The "Enter with the email code" button opens Pollar's code window; Pollar opens the person's Stellar wallet, which signs a one-time challenge (SEP-53, `POST /api/auth/pollar/challenge`, table `login_nonces`, migration 0019). The server verifies the signature, then asks Pollar's server API (`GET /v3/users?q=`, `POLLAR_SECRET_KEY`, server only) whether that email owns that exact wallet and was verified by Pollar (the email code or Google; GitHub or wallet providers do not count). Only then does it mint a magic-link token and redeem it on the spot, which creates the samehere account the first time (or opens the existing one) and sets the session cookie, and it links the wallet. Nothing the browser says about the email is trusted without both proofs, and a Pollar session left in the browser never signs anyone in without a click. Password and passkey sign-in still work.
+
+Sign-in to samehere is Supabase (passkey via WebAuthn, or email + password, or an emailed code). Without the one-step button the wallet is a separate sign-in: **Pollar**, the only wallet provider, creates a Stellar (G…) wallet for the person's email and signs with it when they approve an action. The person opens it once per browser with an email code sent to the same address they use in samehere (`PollarBridge.tsx`, loaded on demand; the SDK is imported nowhere else).
 
 Two rules keep one person's wallet from showing up for another:
 
