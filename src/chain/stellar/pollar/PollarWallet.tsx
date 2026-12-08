@@ -26,6 +26,8 @@ export interface WalletState {
   openLogin: () => void;
   /** The wallet service's error code. Only outside production (for debugging); never shown to people in production. */
   errorCode: string | null;
+  /** Signed in with another method than the one that linked the wallet: Retry cannot fix it, the person signs out and uses the other method. */
+  wrongMethod?: boolean;
   /** The raw reason for the on-screen debug line. Previews and development only. */
   errorDetail: string | null;
 }

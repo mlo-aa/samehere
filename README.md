@@ -105,7 +105,7 @@ Requirements: Node 22+, pnpm 10, a Supabase project, a Pollar app (Test mode, St
 ```bash
 pnpm install
 cp .env.example .env.local     # fill in the variables below (no secrets are committed)
-# apply supabase/migrations/0001 … 0016 in order (Supabase SQL editor)
+# apply supabase/migrations/0001 … 0018 in order (Supabase SQL editor)
 pnpm dev                       # http://localhost:3000
 ```
 
@@ -126,6 +126,7 @@ Names only; values live in `.env.local` (never committed) and in Vercel.
 | `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | client | Supabase project |
 | `SUPABASE_SERVICE_ROLE_KEY` | server only | privileged database access (server routes, scripts) |
 | `NEXT_PUBLIC_POLLAR_PUBLISHABLE_KEY` | client | Pollar app, Test mode key (`pub_testnet_...`). Without it there are no wallets; a Live key is ignored |
+| `NEXT_PUBLIC_POLLAR_LOGIN_METHOD` | client | The one Pollar sign-in method the app expects: `email` (default), `google`, `github` or `oidc`. A person who comes back with another method is told which one to use. Turn the other methods off in the Pollar dashboard to hide them |
 | `NEXT_PUBLIC_STELLAR_RPC_URL` | client | Soroban RPC (testnet). Default: the public testnet RPC |
 | `NEXT_PUBLIC_STELLAR_TREASURY_WASM_HASH` | client | hash of the uploaded treasury contract that new organizations deploy (see `contracts/README.md`). Inlined at build time: redeploy after changing it |
 | `TESTNET_FUNDER_SECRET` | server only | optional: secret key of a throwaway **testnet** account that tops up wallets with test XLM |
@@ -175,7 +176,7 @@ src/chain/       chain port + adapters: stellar/ (active, with pollar/ wallet), 
 src/server/      server-only logic: verifier, team, invites, receipts
 src/i18n/        English keys + Spanish dictionary
 contracts/       Soroban treasury contract (Rust), tests and README
-supabase/        migrations (0001 … 0016) and dev-reset.sql
+supabase/        migrations (0001 … 0018) and dev-reset.sql
 docs/            architecture, known issues, screenshots
 scripts/         testnet seed and deploy, reset, checks
 ```

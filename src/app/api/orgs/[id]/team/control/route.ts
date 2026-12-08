@@ -4,6 +4,7 @@ import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { declaredTeamOf, getAdminContext } from "@/server/context";
 import { errorResponse, readerFor } from "@/server/http";
 import { ChainUnavailableError } from "@/server/auth";
+import { teamIsComplete } from "@/server/adminTeam";
 
 // What the "change the team" screen shows: who the admins are (from the chain), the open replacement proposals, a pending emergency
 // recovery, and who could be named in one. Treasuries made with the first contract come back as `version: 1`: they cannot rotate admins.
@@ -30,7 +31,8 @@ export async function POST(_req: Request, ctx: RouteContext<"/api/orgs/[id]/team
       version: control.version, now: Math.floor(Date.now() / 1000), declared: declaredTeamOf(c.org), threshold: control.threshold,
       owner: control.owner ? named(control.owner) : null,
       members: control.members.map(named),
-      proposals: control.proposals.map((p) => ({ ...p, old: p.old ? named(p.old) : undefined, to: p.to ? named(p.to) : undefined })),
+      // A replacement cannot be approved or applied while the team is incomplete (see /team/vote-check); `blocked` lets the screen say so.
+      proposals: control.proposals.map((p) => ({ ...p, old: p.old ? named(p.old) : undefined, to: p.to ? named(p.to) : undefined, blocked: p.kind === "replace" && !teamIsComplete(declaredTeamOf(c.org), { members: control.members, threshold: control.threshold }) })),
       recovery: control.recovery ? { ...control.recovery, admins: control.recovery.admins.map(named) } : null,
       // who the owner could name in an emergency recovery: people of this organization with a wallet we verified
       candidates: [...names.keys()].map(named),

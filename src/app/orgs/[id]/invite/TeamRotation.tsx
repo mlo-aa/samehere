@@ -11,7 +11,7 @@ import InviteLinkCard, { type InviteLinkInfo } from "@/components/InviteLinkCard
 import { TEAM_REFRESH } from "./teamEvents";
 
 interface Person { wallet: string; name: string | null }
-interface Proposal { id: string; kind: "replace" | "upgrade"; status: "activa" | "aprobada" | "ejecutada" | "rechazada" | "fallida"; approvals: string[]; rejections: string[]; old?: Person; to?: Person; wasmHash?: string; stale: boolean }
+interface Proposal { id: string; kind: "replace" | "upgrade"; status: "activa" | "aprobada" | "ejecutada" | "rechazada" | "fallida"; approvals: string[]; rejections: string[]; old?: Person; to?: Person; wasmHash?: string; stale: boolean; /** a replacement of an incomplete team: cannot be approved or applied */ blocked?: boolean }
 interface Control {
   version: number; now?: number; declared?: { threshold: number; members: number }; threshold?: number; owner?: Person | null; members?: Person[]; proposals?: Proposal[];
   recovery?: { admins: Person[]; threshold: number; readyAt: number } | null; candidates?: Person[];
@@ -77,10 +77,16 @@ export default function TeamRotation({ orgId, treasury }: { orgId: string; treas
     if (!res.ok) throw new Error(t(json.error ?? "Something went wrong."));
     if (json.link) setShown({ link: json.link, org: json.org ?? "", code: json.code, expiresAt: json.expiresAt });
   }, t("Invitation created"));
-  const vote = (p: Proposal, kind: "approve" | "reject") => act(`${kind}:${p.id}`, async () => { await signer[kind](treasury, { chainRef: p.id }, needWallet()); }, kind === "approve" ? t("Approval sent") : t("Rejection sent"));
-  const apply = (p: Proposal) => act(`apply:${p.id}`, async () => { await signer.execute(treasury, { chainRef: p.id }, needWallet()); }, t("The team was updated"));
+  // The server reads the chain again and refuses to approve or apply a replacement while the team is incomplete (contract v2 would let one signature do it).
+  const allowed = async (p: Proposal, action: "approve" | "apply") => {
+    const res = await fetch(`/api/orgs/${orgId}/team/vote-check`, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify({ proposalId: p.id, action }) });
+    if (!res.ok) { const json = (await res.json().catch(() => ({}))) as { error?: string }; throw new Error(t(json.error ?? "Something went wrong.")); }
+  };
+  const vote = (p: Proposal, kind: "approve" | "reject") => act(`${kind}:${p.id}`, async () => { if (kind === "approve") await allowed(p, "approve"); await signer[kind](treasury, { chainRef: p.id }, needWallet()); }, kind === "approve" ? t("Approval sent") : t("Rejection sent"));
+  const apply = (p: Proposal) => act(`apply:${p.id}`, async () => { await allowed(p, "apply"); await signer.execute(treasury, { chainRef: p.id }, needWallet()); }, t("The team was updated"));
 
   const statusText = (p: Proposal) => p.stale ? t("Outdated: the team was reset after it was opened")
+    : p.blocked && (p.status === "activa" || p.status === "aprobada") ? t("It cannot be executed until the team is complete")
     : p.status === "activa" ? t("Waiting for approvals ({have} of {need})", { have: p.approvals.length, need })
     : p.status === "aprobada" ? t("Approved. Apply it to make the change")
     : p.status === "ejecutada" ? t("Done") : t("Rejected");
@@ -109,7 +115,7 @@ export default function TeamRotation({ orgId, treasury }: { orgId: string; treas
         {members.map((m) => (
           <li key={m.wallet} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone bg-white px-3 py-2 text-sm">
             <span className="min-w-0"><span className="block break-all font-medium">{who(m)}</span><span className="hint font-mono">{short(m.wallet)}{m.wallet === me ? ` · ${t("You")}` : ""}</span></span>
-            <button onClick={() => replace(m.wallet)} disabled={!!busy || openFor(m.wallet)} className="btn btn-outline btn-sm" aria-busy={busy === `replace:${m.wallet}`}>{busy === `replace:${m.wallet}` ? t("Working...") : t("Replace")}</button>
+            <button onClick={() => replace(m.wallet)} disabled={!!busy || openFor(m.wallet) || m.wallet === me} title={m.wallet === me ? t("You cannot replace yourself. Another admin has to propose it.") : undefined} className="btn btn-outline btn-sm" aria-busy={busy === `replace:${m.wallet}`}>{busy === `replace:${m.wallet}` ? t("Working...") : t("Replace")}</button>
           </li>
         ))}
       </ul>
@@ -120,13 +126,14 @@ export default function TeamRotation({ orgId, treasury }: { orgId: string; treas
           {proposals.map((p) => {
             const voted = p.approvals.includes(me) || p.rejections.includes(me);
             const live = p.status === "activa" && !p.stale;
+            const blocked = !!p.blocked; // incomplete team: only rejecting (cancelling) is allowed
             return (
               <li key={p.id} className="flex flex-wrap items-center justify-between gap-2 rounded-2xl border border-stone bg-white px-3 py-2 text-sm">
                 <span className="min-w-0"><span className="block font-medium">{t("Replace {old} with {next}", { old: who(p.old), next: who(p.to) })}</span><span className="hint">{statusText(p)}</span></span>
                 <span className="flex gap-2">
-                  {live && isMember && !voted && <button onClick={() => vote(p, "approve")} disabled={!!busy || !wallet} className="btn btn-primary btn-sm" aria-busy={busy === `approve:${p.id}`}>{busy === `approve:${p.id}` ? t("Working...") : t("Approve")}</button>}
+                  {live && !blocked && isMember && !voted && <button onClick={() => vote(p, "approve")} disabled={!!busy || !wallet} className="btn btn-primary btn-sm" aria-busy={busy === `approve:${p.id}`}>{busy === `approve:${p.id}` ? t("Working...") : t("Approve")}</button>}
                   {live && isMember && !voted && <button onClick={() => vote(p, "reject")} disabled={!!busy || !wallet} className="btn btn-outline btn-sm">{t("Reject")}</button>}
-                  {p.status === "aprobada" && !p.stale && isMember && <button onClick={() => apply(p)} disabled={!!busy || !wallet} className="btn btn-primary btn-sm" aria-busy={busy === `apply:${p.id}`}>{busy === `apply:${p.id}` ? t("Working...") : t("Apply the change")}</button>}
+                  {p.status === "aprobada" && !p.stale && !blocked && isMember && <button onClick={() => apply(p)} disabled={!!busy || !wallet} className="btn btn-primary btn-sm" aria-busy={busy === `apply:${p.id}`}>{busy === `apply:${p.id}` ? t("Working...") : t("Apply the change")}</button>}
                 </span>
               </li>
             );

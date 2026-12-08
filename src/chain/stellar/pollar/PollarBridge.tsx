@@ -14,6 +14,7 @@ import { useCallback, useEffect, useMemo, useRef, useState } from "react";
 import type { WalletPort } from "../../port";
 import { POLLAR_KEY, pollarDebugEnabled } from "./config";
 import { STELLAR_CREATE_TIMEOUT_MS, classifyCreateError, stellarStatusOf, waitForStellarWallet } from "./pollarStellar";
+import { WRONG_METHOD_CODE, WRONG_METHOD_TEXT, isLoginMethod, loginMethodVerdict, sessionMethod, type LoginMethod } from "./loginMethod";
 import { forgetPollarSession, pollarEmailMismatch } from "./pollarSession";
 import { MIN_BALANCE_STROOPS, USDC_TRUSTLINE, bytesToBase64, hasUsdcTrustline, nativeBalanceStroops, walletErrorText, type PrepStep, type WalletPhase } from "./prepare";
 import { addUsdcTrustline } from "./trustline";
@@ -25,11 +26,21 @@ export interface BridgeState {
   /** Opens Pollar's own sign-in window (an email code, or Google). */
   openLogin: () => void;
   errorCode: string | null;
+  /** The person signed in with another Pollar method than the one that linked their wallet: Retry cannot fix it, they must sign out and use the other method. */
+  wrongMethod?: boolean;
   /** The raw reason, only in non-production builds and on previews (pollarDebugEnabled); null otherwise. */
   errorDetail: string | null;
 }
 
 const SHOW_DETAIL = pollarDebugEnabled();
+
+/** The sentence for a person who signed in with another method (our own check, or the server refusing to relink a wallet that is already a member). Null for any other error. */
+function wrongMethodText(e: unknown): string | null {
+  const o = (e && typeof e === "object" ? e : {}) as { code?: unknown; use?: unknown; linkedMethod?: unknown };
+  if (o.code === WRONG_METHOD_CODE) return WRONG_METHOD_TEXT[isLoginMethod(o.use) ? o.use : "unknown"];
+  if (o.code === "wallet_is_member") return WRONG_METHOD_TEXT[isLoginMethod(o.linkedMethod) ? o.linkedMethod : "unknown"];
+  return null;
+}
 
 function describeError(e: unknown): { code: string; message: string } {
   const o = (e && typeof e === "object" ? e : {}) as { code?: unknown; message?: unknown; name?: unknown };
@@ -52,6 +63,8 @@ function Inner({ onState, email, onLinked }: { onState: (s: BridgeState) => void
   const pollarEmail = p.isAuthenticated ? p.getClient().getUserProfile()?.mail?.trim().toLowerCase() || null : null;
   const stranger = p.isAuthenticated && pollarEmailMismatch(pollarEmail, email);
   const stellarWallet = useMemo(() => (stranger ? null : p.wallets.find((w) => w.chain === "STELLAR") ?? null), [p.wallets, stranger]);
+  // How this Pollar session signed in (Google, email code…): Pollar gives a different wallet per method.
+  const method = sessionMethod(stellarWallet && stellarWallet.custody === "internal" ? stellarWallet.provider : null);
   const stellarReason = stellarWallet ? walletNotReadyReason(stellarWallet, "STELLAR") : null;
 
   // A session left in this browser by another person: close it and forget it, then ask for the login again.
@@ -123,6 +136,7 @@ function Inner({ onState, email, onLinked }: { onState: (s: BridgeState) => void
   const [error, setError] = useState<string | null>(null);
   const [errorCode, setErrorCode] = useState<string | null>(null);
   const [errorMessage, setErrorMessage] = useState<string | null>(null);
+  const [wrongMethod, setWrongMethod] = useState(false);
   const [linked, setLinked] = useState<string | null>(null);
   const [prep, setPrep] = useState(0);
   const running = useRef<string | null>(null);
@@ -134,18 +148,22 @@ function Inner({ onState, email, onLinked }: { onState: (s: BridgeState) => void
     let cancelled = false;
     (async () => {
       try {
-        setError(null);
+        setError(null); setWrongMethod(false);
         // The account may be linked to ANOTHER wallet than the one Pollar gives now (a new Pollar account, a reset test account): sort that out first,
         // because funding is only for the linked wallet. The server replaces the link only when the old wallet is a member of no shared account.
         setStep("link");
-        const known = await json<{ wallet?: string | null }>("/api/wallet/link");
+        const known = await json<{ wallet?: string | null; method?: string | null }>("/api/wallet/link");
         let linkedNow = known.body.wallet ?? null;
+        const linkedMethod: LoginMethod | null = isLoginMethod(known.body.method) ? known.body.method : null;
+        // One method only: a session that is neither the configured one nor the one that linked the wallet stops here with a clear sentence.
+        const verdict = loginMethodVerdict(method, linkedMethod);
+        if (!verdict.ok) throw Object.assign(new Error("other login method"), { code: WRONG_METHOD_CODE, use: verdict.use });
         const linkAddress = async (replace: boolean) => {
           const ch = await post("/api/wallet/challenge", { chain: "stellar", wallet: address, purpose: "link-wallet" });
           if (!ch.ok || !ch.body.message) throw new Error("challenge");
           const signature = await port.signMessage(new TextEncoder().encode(ch.body.message));
-          const done = await post("/api/wallet/link", { wallet: address, nonce: ch.body.nonce, signature: bytesToBase64(signature), ...(replace ? { replace: true } : {}) });
-          if (!done.ok) throw Object.assign(new Error(done.body.error ?? "link"), { code: done.body.code });
+          const done = await post("/api/wallet/link", { wallet: address, nonce: ch.body.nonce, signature: bytesToBase64(signature), ...(replace ? { replace: true } : {}), ...(method ? { method } : {}) });
+          if (!done.ok) throw Object.assign(new Error(done.body.error ?? "link"), { code: done.body.code, linkedMethod: done.body.linkedMethod });
         };
         if (linkedNow && linkedNow !== address) {
           walletLog("the account is linked to another wallet: asking to replace the link", { linked: linkedNow, current: address });
@@ -169,7 +187,7 @@ function Inner({ onState, email, onLinked }: { onState: (s: BridgeState) => void
       } catch (e) {
         const d = describeError(e);
         walletLog("the wallet preparation failed", { ...d, step }, "error");
-        if (!cancelled) { setError(walletErrorText(e)); setErrorCode(d.code); setErrorMessage(`${d.message} | step=${step ?? "?"}`); setStep(null); }
+        if (!cancelled) { setError(wrongMethodText(e) ?? walletErrorText(e)); setWrongMethod(wrongMethodText(e) !== null); setErrorCode(d.code); setErrorMessage(`${d.message} | step=${step ?? "?"}`); setStep(null); }
       }
     })();
     return () => { cancelled = true; running.current = null; };
@@ -186,7 +204,7 @@ function Inner({ onState, email, onLinked }: { onState: (s: BridgeState) => void
   useEffect(() => {
     const retry = () => {
       walletLog("retry");
-      setError(null); setErrorCode(null); setErrorMessage(null); setLinked(null); setStep("connect");
+      setError(null); setWrongMethod(false); setErrorCode(null); setErrorMessage(null); setLinked(null); setStep("connect");
       if (configError) { retryConfig(); return; }
       if (stellarProblem) { autoCreated.current = true; createStellarWallet(); return; }
       setPrep((n) => n + 1);
@@ -197,11 +215,11 @@ function Inner({ onState, email, onLinked }: { onState: (s: BridgeState) => void
     const phase: WalletPhase = ready ? "ready" : failedText ? "failed" : p.configStatus === "loading" ? "preparing" : !signedIn ? "needs_login" : "preparing";
     onState({
       phase, address, port: ready ? port : null, step: ready ? null : phase === "preparing" ? (stellarStatus === "ready" ? step : stellarStatus === "creating" ? "create" : "connect") : step,
-      error: failedText, retry, logout, openLogin: () => openLoginModal(),
+      error: failedText, wrongMethod: wrongMethod && !!error, retry, logout, openLogin: () => openLoginModal(),
       errorCode: SHOW_DETAIL ? errorCode ?? (stellarProblem ? stellarStatus : configError ? "config" : null) : null,
       errorDetail: SHOW_DETAIL ? errorMessage ?? reason : null,
     });
-  }, [ready, error, errorCode, errorMessage, configError, stellarProblem, stellarStatus, stellarReason, signedIn, address, port, step, p.configStatus, createStellarWallet, pollarLogout, openLoginModal, retryConfig, onState]);
+  }, [ready, error, wrongMethod, errorCode, errorMessage, configError, stellarProblem, stellarStatus, stellarReason, signedIn, address, port, step, p.configStatus, createStellarWallet, pollarLogout, openLoginModal, retryConfig, onState]);
   return null;
 }
 

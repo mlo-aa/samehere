@@ -64,7 +64,7 @@ beforeAll(async () => {
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
     alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
   `);
-  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql", "0006_passkeys.sql", "0007_passkey_sessions_rate_limits.sql", "0008_org_profile.sql", "0009_invite_links.sql", "0010_public_page_timeline.sql", "0011_user_wallets.sql", "0012_app_invites.sql", "0013_admin_app_invites.sql", "0014_pending_admin_invite_active.sql", "0015_team_rotation.sql", "0017_admin_invite_accept_atomic.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
+  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql", "0006_passkeys.sql", "0007_passkey_sessions_rate_limits.sql", "0008_org_profile.sql", "0009_invite_links.sql", "0010_public_page_timeline.sql", "0011_user_wallets.sql", "0012_app_invites.sql", "0013_admin_app_invites.sql", "0014_pending_admin_invite_active.sql", "0015_team_rotation.sql", "0017_admin_invite_accept_atomic.sql", "0018_wallet_login_method.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
   await db.query(`select set_config('request.jwt.claim.role', 'service_role', false)`);
   await db.exec(`
     insert into auth.users (id, email) values
@@ -1012,6 +1012,20 @@ describe("Wallets: one verified wallet per person (migration 0011)", () => {
     expect((await asServer(() => db.query<{ wallet_for_email: string | null }>(`select wallet_for_email('BOB@a.test')`))).rows[0].wallet_for_email).toBe(G1);
     expect((await asServer(() => db.query<{ wallet_for_email: string | null }>(`select wallet_for_email('nobody@a.test')`))).rows[0].wallet_for_email).toBeNull();
     await as(as_(U.bob), async () => expectDenied(db.query(`select wallet_for_email('bob@a.test')`)));
+  });
+  it("remembers the login method that linked the wallet (0018): the first one stays, only a replaced link overwrites it", async () => {
+    const q = async () => (await db.query<{ login_method: string | null }>(`select login_method from user_wallets where user_id = '${U.bob}'`)).rows[0].login_method;
+    const set = (m: string, force = false) => asServer(() => db.query(`select set_wallet_login_method('${U.bob}', '${m}', ${force})`));
+    expect(await q()).toBeNull();               // an existing row: method unknown
+    await set("google"); expect(await q()).toBe("google");
+    await set("email"); expect(await q()).toBe("google"); // the first one stays
+    await set("email", true); expect(await q()).toBe("email"); // a replaced link takes the new one
+    await set("bogus"); expect(await q()).toBe("email");   // unknown values are ignored
+    await as(as_(U.bob), async () => expectDenied(db.query(`select set_wallet_login_method('${U.bob}', 'google', true)`)));
+  });
+  it("0018 can be applied twice (idempotent)", async () => {
+    const sql = fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations/0018_wallet_login_method.sql"), "utf8");
+    await db.exec(sql); await db.exec(sql);
   });
   it("0011 can be applied twice (idempotent)", async () => {
     const sql = fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations/0011_user_wallets.sql"), "utf8");
