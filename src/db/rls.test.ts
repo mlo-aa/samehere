@@ -64,7 +64,7 @@ beforeAll(async () => {
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
     alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
   `);
-  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql", "0006_passkeys.sql", "0007_passkey_sessions_rate_limits.sql", "0008_org_profile.sql", "0009_invite_links.sql", "0010_public_page_timeline.sql", "0011_user_wallets.sql", "0012_app_invites.sql", "0013_admin_app_invites.sql", "0014_pending_admin_invite_active.sql", "0015_team_rotation.sql", "0017_admin_invite_accept_atomic.sql", "0018_wallet_login_method.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
+  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql", "0006_passkeys.sql", "0007_passkey_sessions_rate_limits.sql", "0008_org_profile.sql", "0009_invite_links.sql", "0010_public_page_timeline.sql", "0011_user_wallets.sql", "0012_app_invites.sql", "0013_admin_app_invites.sql", "0014_pending_admin_invite_active.sql", "0015_team_rotation.sql", "0017_admin_invite_accept_atomic.sql", "0018_wallet_login_method.sql", "0019_login_nonces.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
   await db.query(`select set_config('request.jwt.claim.role', 'service_role', false)`);
   await db.exec(`
     insert into auth.users (id, email) values
@@ -1022,6 +1022,18 @@ describe("Wallets: one verified wallet per person (migration 0011)", () => {
     await set("email", true); expect(await q()).toBe("email"); // a replaced link takes the new one
     await set("bogus"); expect(await q()).toBe("email");   // unknown values are ignored
     await as(as_(U.bob), async () => expectDenied(db.query(`select set_wallet_login_method('${U.bob}', 'google', true)`)));
+  });
+  it("sign-in challenges (0019): one use only, only for their wallet, never readable from the client, and expiring", async () => {
+    const issue = async (w: string) => (await asServer(() => db.query<{ nonce: string }>(`select * from issue_login_nonce('${w}', 300)`))).rows[0].nonce;
+    const use = async (w: string, n: string) => (await asServer(() => db.query(`select * from consume_login_nonce('${w}', '${n}')`))).rows.length;
+    const n = await issue(G1);
+    expect(await use(G2, n)).toBe(0);   // another wallet cannot use it
+    expect(await use(G1, n)).toBe(1);   // the right wallet, once
+    expect(await use(G1, n)).toBe(0);   // never twice
+    const expired = (await asServer(() => db.query<{ nonce: string }>(`select * from issue_login_nonce('${G1}', -1)`))).rows[0].nonce;
+    expect(await use(G1, expired)).toBe(0);
+    await as(as_(U.bob), async () => expectDenied(db.query(`select * from login_nonces`)));
+    await as({ role: "anon" }, async () => expectDenied(db.query(`select issue_login_nonce('${G1}', 300)`)));
   });
   it("0018 can be applied twice (idempotent)", async () => {
     const sql = fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations/0018_wallet_login_method.sql"), "utf8");

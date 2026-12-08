@@ -2,6 +2,7 @@ import { NextResponse } from "next/server";
 import { getChainReader } from "@/chain/registry";
 import type { ChainName } from "@/chain/port";
 import { CHAIN_CONFIG } from "@/lib/chainConfig";
+import { PollarSignInError } from "./pollarSignIn";
 import { TeamError } from "./adminTeam";
 import { ChainUnavailableError, ForbiddenError } from "./auth";
 import { OrgVerificationError } from "./orgs";
@@ -30,6 +31,7 @@ export function errorResponse(e: unknown): NextResponse {
   if (e instanceof TeamError) return NextResponse.json({ error: e.message, code: e.code }, { status: e.status });
   if (e instanceof HttpError) return NextResponse.json({ error: e.message }, { status: e.status });
   if (e instanceof SyncTooLargeError) return NextResponse.json({ error: e.message, code: "sync_too_large" }, { status: 413 });
+  if (e instanceof PollarSignInError) return NextResponse.json({ error: e.message, code: e.code }, { status: e.status });
   if (e instanceof WalletProofError) return NextResponse.json({ error: e.message, code: e.code }, { status: e.code === "invalid_input" ? 422 : 401 });
   if (e instanceof OrgVerificationError) {
     const status = e.code === "not_a_member" ? 403 : e.code === "not_found" ? 404 : 422;
