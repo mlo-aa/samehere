@@ -125,6 +125,11 @@ cd contracts && cargo test     # only if the contract changed
 - Emilio Alfaro
 - Sebastián Ceciliano
 
+## SoW
+
+https://docs.google.com/document/d/1GhOBhcCkD_o78675cdV0dVg_uGnXl4V7OaIwTHoObRM/edit?usp=sharing
+
+
 Based in Costa Rica, building on Stellar.
 
 ## Links
