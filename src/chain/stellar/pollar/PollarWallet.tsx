@@ -22,6 +22,7 @@ export interface WalletState {
   error: string | null;
   retry: () => void;
   logout: () => void;
+  switchMethod?: () => void;
   /** Opens Pollar's sign-in window (an email code). The person uses the same email as their samehere account. */
   openLogin: () => void;
   /** The wallet service's error code. Only outside production (for debugging); never shown to people in production. */
@@ -33,7 +34,7 @@ export interface WalletState {
 }
 
 const NOOP = () => undefined;
-const base = (phase: WalletPhase): WalletState => ({ phase, address: null, port: null, step: null, error: null, retry: NOOP, logout: NOOP, openLogin: NOOP, errorCode: null, errorDetail: null });
+const base = (phase: WalletPhase): WalletState => ({ phase, address: null, port: null, step: null, error: null, retry: NOOP, logout: NOOP, switchMethod: NOOP, openLogin: NOOP, errorCode: null, errorDetail: null });
 const Ctx = createContext<WalletState>(base(pollarConfigured ? "signed_out" : "off"));
 export const useWallet = (): WalletState => useContext(Ctx);
 

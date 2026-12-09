@@ -23,6 +23,8 @@ import { walletLog } from "./walletLog";
 export interface BridgeState {
   phase: WalletPhase; address: string | null; port: WalletPort | null; step: PrepStep | null; error: string | null;
   retry: () => void; logout: () => void;
+  /** Real Pollar sign-out, then reopens the sign-in window so the person can choose the method again. */
+  switchMethod?: () => void;
   /** Opens Pollar's own sign-in window (an email code, or Google). */
   openLogin: () => void;
   errorCode: string | null;
@@ -155,8 +157,8 @@ function Inner({ onState, email, onLinked }: { onState: (s: BridgeState) => void
         const known = await json<{ wallet?: string | null; method?: string | null }>("/api/wallet/link");
         let linkedNow = known.body.wallet ?? null;
         const linkedMethod: LoginMethod | null = isLoginMethod(known.body.method) ? known.body.method : null;
-        // One method only: a session that is neither the configured one nor the one that linked the wallet stops here with a clear sentence.
-        const verdict = loginMethodVerdict(method, linkedMethod);
+        // The method matters only when the wallet cannot settle it (see loginMethodVerdict): old rows with no method accept any method.
+        const verdict = loginMethodVerdict({ current: method, linkedWallet: linkedNow, linkedMethod, address });
         if (!verdict.ok) throw Object.assign(new Error("other login method"), { code: WRONG_METHOD_CODE, use: verdict.use });
         const linkAddress = async (replace: boolean) => {
           const ch = await post("/api/wallet/challenge", { chain: "stellar", wallet: address, purpose: "link-wallet" });
@@ -169,6 +171,10 @@ function Inner({ onState, email, onLinked }: { onState: (s: BridgeState) => void
           walletLog("the account is linked to another wallet: asking to replace the link", { linked: linkedNow, current: address });
           await linkAddress(true);
           linkedNow = address;
+        }
+        // Old rows have no method: the wallet matches, so record the method that opened it (a signed link, idempotent for the same wallet).
+        if (verdict.backfill && method && linkedNow === address) {
+          try { await linkAddress(false); } catch (e) { walletLog("could not record the sign-in method (not blocking)", describeError(e), "error"); }
         }
         setStep("fund");
         if ((await nativeBalanceStroops(address)) < MIN_BALANCE_STROOPS) {
@@ -202,20 +208,33 @@ function Inner({ onState, email, onLinked }: { onState: (s: BridgeState) => void
 
   const { openLoginModal, retryConfig } = p;
   useEffect(() => {
+    const clearError = () => { setError(null); setWrongMethod(false); setErrorCode(null); setErrorMessage(null); setLinked(null); setStep("connect"); };
+    const logout = () => {
+      void Promise.resolve(pollarLogout()).catch(() => undefined);
+      forgetPollarSession();
+      clearError();
+    };
+    // Real logout of Pollar's session, then reopen the modal so the person can pick the method again.
+    const switchMethod = () => {
+      walletLog("switch method");
+      running.current = null;
+      logout();
+      setTimeout(() => { try { openLoginModal(); } catch { /* the modal opens on the next render otherwise */ } }, 250);
+    };
     const retry = () => {
       walletLog("retry");
-      setError(null); setWrongMethod(false); setErrorCode(null); setErrorMessage(null); setLinked(null); setStep("connect");
+      if (wrongMethod) { switchMethod(); return; }
+      clearError();
       if (configError) { retryConfig(); return; }
       if (stellarProblem) { autoCreated.current = true; createStellarWallet(); return; }
       setPrep((n) => n + 1);
     };
-    const logout = () => { void Promise.resolve(pollarLogout()).catch(() => undefined); forgetPollarSession(); };
     const reason = stellarReason && SHOW_DETAIL ? stellarReason : null;
     const failedText = error ?? (configError ? "We could not load the sign-in service. Try again." : stellarStatus === "unavailable" ? "Stellar accounts are not available in this app yet." : stellarStatus === "failed" ? "We could not set up your Stellar account. Try again." : stellarStatus === "timeout" ? "Your account is taking longer than expected. Try again." : null);
     const phase: WalletPhase = ready ? "ready" : failedText ? "failed" : p.configStatus === "loading" ? "preparing" : !signedIn ? "needs_login" : "preparing";
     onState({
       phase, address, port: ready ? port : null, step: ready ? null : phase === "preparing" ? (stellarStatus === "ready" ? step : stellarStatus === "creating" ? "create" : "connect") : step,
-      error: failedText, wrongMethod: wrongMethod && !!error, retry, logout, openLogin: () => openLoginModal(),
+      error: failedText, wrongMethod: wrongMethod && !!error, retry, logout, switchMethod, openLogin: () => openLoginModal(),
       errorCode: SHOW_DETAIL ? errorCode ?? (stellarProblem ? stellarStatus : configError ? "config" : null) : null,
       errorDetail: SHOW_DETAIL ? errorMessage ?? reason : null,
     });

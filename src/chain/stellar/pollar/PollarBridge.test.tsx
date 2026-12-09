@@ -234,6 +234,89 @@ describe("one sign-in method", () => {
   });
 });
 
+describe("old rows with no login method (NULL)", () => {
+  const google = () => setSession({ wallets: [{ ...STELLAR, custody: "internal", provider: "google" } as W] });
+  it("same wallet, Google (not the default method): accepted and the method is backfilled", async () => {
+    stubFetch({ linked: G, linkedMethod: null });
+    google();
+    mount();
+    await settle();
+    expect(last.phase).toBe("ready");
+    expect(last.wrongMethod).toBeFalsy();
+    expect(posted).toHaveLength(1);
+    expect(posted[0]).toMatchObject({ wallet: G, method: "google" });
+    expect(posted[0]).not.toHaveProperty("replace");
+  });
+  it("same wallet, the default email method: accepted and backfilled too", async () => {
+    stubFetch({ linked: G, linkedMethod: null });
+    setSession({ wallets: [{ ...STELLAR, custody: "internal", provider: "email" } as W] });
+    mount();
+    await settle();
+    expect(last.phase).toBe("ready");
+    expect(posted[0]).toMatchObject({ wallet: G, method: "email" });
+  });
+  it("a failed backfill never blocks the wallet", async () => {
+    stubFetch({ linked: G, linkedMethod: null, linkReply: { ok: false, status: 500, body: { error: "boom" } } });
+    google();
+    mount();
+    await settle();
+    expect(last.phase).toBe("ready");
+  });
+  it("a recorded method is not rewritten when the wallet already matches", async () => {
+    stubFetch({ linked: G, linkedMethod: "google" });
+    google();
+    mount();
+    await settle();
+    expect(last.phase).toBe("ready");
+    expect(posted).toEqual([]);
+  });
+  it("another wallet that is a member: 'sign in with the same method as the first time', no default-method text", async () => {
+    stubFetch({ linked: "GOLDWALLET", linkedMethod: null, linkReply: { ok: false, status: 409, body: { error: "member", code: "wallet_is_member" } } });
+    setSession({ wallets: [{ ...STELLAR, custody: "internal", provider: "email" } as W] });
+    mount();
+    await settle();
+    expect(last.wrongMethod).toBe(true);
+    expect(last.error).toBe("You signed in with another method. Sign in with the same method as the first time.");
+  });
+  it("no linked wallet: the default method still applies to new users", async () => {
+    stubFetch({ linked: null, linkedMethod: null });
+    google();
+    mount();
+    await settle();
+    expect(last.wrongMethod).toBe(true);
+    expect(last.error).toBe("You signed in with another method. Sign in with the email code, as the first time.");
+    expect(posted).toEqual([]);
+  });
+});
+
+describe("switching method", () => {
+  it("switchMethod really signs out of Pollar, forgets its keys, clears the error and reopens the modal", async () => {
+    vi.useFakeTimers({ shouldAdvanceTime: true });
+    try {
+      localStorage.setItem("pollar:pub_testnet_k:session", "{}");
+      stubFetch({ linked: "GOLDWALLET", linkReply: { ok: false, status: 409, body: { error: "member", code: "wallet_is_member" } } });
+      setSession({ wallets: [STELLAR] });
+      mount();
+      await settle();
+      expect(last.wrongMethod).toBe(true);
+      await act(async () => { last.switchMethod?.(); });
+      expect(sdk.p.logout).toHaveBeenCalled();
+      expect(localStorage.getItem("pollar:pub_testnet_k:session")).toBeNull();
+      expect(last.wrongMethod).toBeFalsy();
+      await act(async () => { await vi.advanceTimersByTimeAsync(400); });
+      expect(sdk.p.openLoginModal).toHaveBeenCalledOnce();
+    } finally { vi.useRealTimers(); }
+  });
+  it("Retry on a wrong-method error does the same thing instead of re-running the check", async () => {
+    stubFetch({ linked: "GOLDWALLET", linkReply: { ok: false, status: 409, body: { error: "member", code: "wallet_is_member" } } });
+    setSession({ wallets: [STELLAR] });
+    mount();
+    await settle();
+    await act(async () => { last.retry(); });
+    expect(sdk.p.logout).toHaveBeenCalled();
+  });
+});
+
 describe("the port", () => {
   it("signs a transaction through Pollar and returns the signed XDR", async () => {
     setSession({ wallets: [STELLAR] });
