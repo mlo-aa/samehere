@@ -26,7 +26,7 @@ export default function WalletPreparing({ compact = false }: { compact?: boolean
       <div role="alert" className="notice notice-danger flex flex-wrap items-center justify-between gap-2">
         <span>{t(w.error ?? "We could not prepare your wallet. Try again.")}{w.errorCode && <code className="ml-2 text-xs opacity-70" data-testid="wallet-error-code">[{w.errorCode}]</code>}{w.errorDetail && <code className="mt-1 block break-all text-xs opacity-80" data-testid="wallet-debug">{w.errorDetail}</code>}</span>
         {w.wrongMethod
-          ? <button type="button" onClick={w.logout} className="btn btn-outline btn-sm" data-testid="wallet-other-method">{t("Use the other method")}</button>
+          ? <button type="button" onClick={w.switchMethod ?? w.logout} className="btn btn-outline btn-sm" data-testid="wallet-other-method">{t("Use the other method")}</button>
           : <button type="button" onClick={w.retry} className="btn btn-outline btn-sm">{t("Retry")}</button>}
       </div>
     );

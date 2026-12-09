@@ -28,13 +28,22 @@ export function sessionMethod(provider: unknown): LoginMethod | null {
 }
 
 /**
- * Is this session allowed to continue? Yes when it uses the configured method, or the very method that linked the wallet (people who linked with
- * another method before this rule keep working). Otherwise returns the method they must use: the one that linked the wallet, else the configured one.
+ * Is this session allowed to continue? The method only matters when the wallet cannot settle it:
+ *  - no wallet linked yet: the configured method applies (the default is only for people without a wallet);
+ *  - the session's wallet IS the linked wallet: always fine, whatever the method. `backfill` says the row has no method yet, so the caller records
+ *    the current one (old rows have `login_method` null);
+ *  - a wallet is linked but the method was never recorded (null): any method is accepted here and only the wallet is compared; if it differs the
+ *    server decides whether the link may be replaced (never for a wallet that is a member of a shared account), and says so;
+ *  - a wallet and its method are known: the configured method or that method pass, anything else is asked to use the method that linked the wallet.
  */
-export function loginMethodVerdict(current: LoginMethod | null, linked: LoginMethod | null, configured: LoginMethod = configuredLoginMethod()): { ok: true } | { ok: false; use: LoginMethod } {
-  if (!current) return { ok: true };
-  if (current === configured || current === linked) return { ok: true };
-  return { ok: false, use: linked ?? configured };
+export function loginMethodVerdict(i: { current: LoginMethod | null; linkedWallet: string | null; linkedMethod: LoginMethod | null; address: string; configured?: LoginMethod }): { ok: true; backfill: boolean } | { ok: false; use: LoginMethod } {
+  const configured = i.configured ?? configuredLoginMethod();
+  if (!i.current) return { ok: true, backfill: false };
+  if (!i.linkedWallet) return i.current === configured ? { ok: true, backfill: false } : { ok: false, use: configured };
+  if (i.linkedWallet === i.address) return { ok: true, backfill: i.linkedMethod === null };
+  if (i.linkedMethod === null) return { ok: true, backfill: false };
+  if (i.current === configured || i.current === i.linkedMethod) return { ok: true, backfill: false };
+  return { ok: false, use: i.linkedMethod };
 }
 
 export const WRONG_METHOD_CODE = "other_login_method";

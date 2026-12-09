@@ -1115,7 +1115,7 @@ export const es: Record<string, string> = {
   "You signed in with another method. Sign in with Google, as the first time.": "Entraste con otro método. Entrá con Google, como la primera vez.",
   "You signed in with another method. Sign in with GitHub, as the first time.": "Entraste con otro método. Entrá con GitHub, como la primera vez.",
   "You signed in with another method. Sign in with your company account, as the first time.": "Entraste con otro método. Entrá con tu cuenta de empresa, como la primera vez.",
-  "You signed in with another method. Sign in with the same method as the first time.": "Entraste con otro método. Entrá con el mismo método que usaste la primera vez.",
+  "You signed in with another method. Sign in with the same method as the first time.": "Entraste con otro método. Entrá con el mismo que usaste la primera vez.",
   "Use the other method": "Usar el otro método",
   "It cannot be executed until the team is complete": "No se puede ejecutar hasta completar el equipo",
   "You cannot replace yourself. Another admin has to propose it.": "No podés reemplazarte a vos mismo. Tiene que proponerlo otro admin.",
