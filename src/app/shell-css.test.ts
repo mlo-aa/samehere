@@ -3,7 +3,7 @@ import path from "node:path";
 import { describe, expect, it } from "vitest";
 
 // The dashboard layout lives in unlayered rules at the end of globals.css. A stale build cache once shipped a CSS that stopped
-// right before them, so the layout fell apart; this guards the SOURCE (the deploy check is "grep the built CSS", see docs/progress.md).
+// right before them, so the layout fell apart; this guards the SOURCE (the deploy check is "grep the built CSS").
 const css = fs.readFileSync(path.resolve(process.cwd(), "src/app/globals.css"), "utf8");
 
 describe("dashboard shell CSS", () => {

@@ -1,6 +1,6 @@
 import type { ExpenseStatus } from "@/domain/expense";
 
-// "Paid" is shown ONLY for an expense the server verifier marked as paid after checking the chain (CLAUDE.md rule 7).
+// "Paid" is shown ONLY for an expense the server verifier marked as paid after checking the chain.
 export const STATUS_LABEL: Record<ExpenseStatus, string> = {
   solicitado: "Requested",
   propuesto: "Awaiting approvals",
@@ -17,7 +17,7 @@ export const STATUS_STYLE: Record<ExpenseStatus, string> = {
 };
 
 // What to tell the person after "Verify" or "Execute". "Verified" wording only when the server answered paid === true
-// (CLAUDE.md rule 7: nothing says paid or verified before the server verified it on the chain).
+// (nothing says paid or verified before the server verified it on the chain).
 export type Outcome = { kind: "success" | "info"; message: string };
 export const VERIFYING: Outcome = { kind: "info", message: "Still checking the payment on-chain" };
 export const verifyOutcome = (paid?: { paid: boolean }): Outcome => (paid?.paid === true ? { kind: "success", message: "Payment verified" } : VERIFYING);

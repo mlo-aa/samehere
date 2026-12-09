@@ -17,7 +17,7 @@ export class HttpError extends Error {
 }
 
 export const solanaReader = () => getChainReader("solana", CHAIN_CONFIG);
-/** The reader of the organization's chain (solana or stellar). */
+/** The reader of the organization's chain. */
 export const readerFor = (chain: ChainName) => getChainReader(chain, CHAIN_CONFIG);
 
 /** The domain the wallet is asked to sign for: the host this server is actually serving. */

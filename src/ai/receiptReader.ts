@@ -1,5 +1,5 @@
 // Receipt reading behind an interface, so the provider can change. AI only SUGGESTS: nothing in src/ai may
-// create proposals, approve, sign or move money (CLAUDE.md rule 6); an ESLint rule blocks imports of chain/server code here.
+// create proposals, approve, sign or move money; an ESLint rule blocks imports of chain/server code here.
 // Everything the model returns is untrusted text: it is parsed, validated with zod and converted to minimum units with BigInt here.
 import Anthropic from "@anthropic-ai/sdk";
 import type { ContentBlockParam, Message, MessageCreateParamsNonStreaming } from "@anthropic-ai/sdk/resources/messages";

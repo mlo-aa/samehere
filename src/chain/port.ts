@@ -1,24 +1,23 @@
-// Chain port: the only contract the rest of the app knows about. See CLAUDE.md section 5.
-// Changes from the original CLAUDE.md draft are documented in docs/progress.md (C1).
+// Chain port: the only contract the rest of the app knows about.
 
 export type Units = string; // decimal integer as text, minimum units ("1000000000" = 1000 with 6 decimals)
 export interface AssetRef { code: string; id: string; decimals: number }
 export type ChainName = "solana" | "stellar";
 export interface TreasuryRef {
   chain: ChainName;
-  multisigRef: string;        // Solana: multisig address
-  treasuryAddress: string;    // Solana: vault (vault index 0)
+  multisigRef: string;        // multisig contract address
+  treasuryAddress: string;    // treasury account that holds the funds
   asset: AssetRef;
   threshold: number;
   members: string[];
 }
 export interface IncomingTransfer { signature: string; amountUnits: Units; fromAddress: string | null; blockTime: number | null }
 export interface PaymentRequest {
-  to: string;                 // recipient wallet address (Solana: owner wallet, the adapter derives its token account)
+  to: string;                 // recipient wallet address
   amountUnits: Units;
   memo?: string;              // SHA-256 hex of the receipt; sent in the vault transaction and checked by verifyPayment
 }
-export interface ProposalRef { chainRef: string; payload?: unknown } // Solana: transaction index
+export interface ProposalRef { chainRef: string; payload?: unknown } // adapter-specific reference
 export type ProposalStatus = "activa" | "aprobada" | "ejecutada" | "rechazada" | "fallida";
 /** `approvals`/`rejections` are sets of member addresses: their order is NOT the vote order. */
 export interface ProposalState { status: ProposalStatus; approvals: string[]; rejections: string[]; threshold: number; executeSignature?: string }
@@ -79,16 +78,16 @@ export interface WalletPort {
   /** Signs arbitrary bytes (used to prove control of the wallet). Throws if the wallet cannot sign messages. */
   signMessage(message: Uint8Array): Promise<Uint8Array>;
   /**
-   * Optional. A wallet that never hands out a raw signature but sends a program call through its own service. When present, the Solana
-   * adapter uses it instead of signTransaction and gets the transaction signature back once submitted. `instructions` are web3.js
-   * TransactionInstruction objects. The Stellar wallet (Pollar) does not use it: it signs the transaction XDR.
+   * Optional. A wallet that never hands out a raw signature but sends a program call through its own service. When present, an
+   * adapter may use it instead of signTransaction and get the transaction signature back once submitted. The Stellar wallet (Pollar)
+   * does not use it: it signs the transaction XDR.
    */
   sendInstructions?(instructions: unknown[]): Promise<string>;
 }
 export interface ChainSigner {
   readonly chain: ChainName;
   /**
-   * `declared` is the team the organization promises (default 2 of 3). Solana ignores it (the app enforces readiness itself); the
+   * `declared` is the team the organization promises (default 2 of 3). The
    * Stellar contract stores it and refuses payments until the chain matches it.
    */
   createTreasury(input: { members: string[]; threshold: number; asset: AssetRef; declared?: { threshold: number; members: number } }, wallet: WalletPort): Promise<TreasuryRef>;

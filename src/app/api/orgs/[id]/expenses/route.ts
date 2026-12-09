@@ -37,7 +37,7 @@ export async function POST(request: Request, ctx: RouteContext<"/api/orgs/[id]/e
     if (!isDateNotFuture(b.receipt.fields.date)) return NextResponse.json({ error: "The receipt date is in the future" }, { status: 422 });
 
     const { supabase, member, org } = await getOrgContext(id);
-    // Valid FOR THIS ORGANIZATION'S NETWORK: a Stellar G... address is not a Solana one and the other way round.
+    // Valid FOR THIS ORGANIZATION'S NETWORK: a Stellar G... address is checked against the organization's network.
     if (!(await isValidPayoutAddress(org.chain, b.payoutAddress))) return NextResponse.json({ error: "The payout wallet address is not valid" }, { status: 422 });
     if (member.role === "lector") return NextResponse.json({ error: "Your role cannot request spending" }, { status: 403 });
 

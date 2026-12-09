@@ -2,112 +2,114 @@
 
 # samehere
 
-**Shared money, shared decisions.** samehere is a treasury for communities and small teams. The funds sit in a shared account (a Soroban smart contract on **Stellar testnet**) where admins approve every payment: no single person can move the money, and every payment is checked on the chain before the app calls it paid. Test keys and test USDC only; not custody, not mainnet.
+**Shared money, shared decisions.** A shared treasury for teams and communities, held in a Soroban contract on Stellar, where every expense needs M-of-N admin approval and is paid in USDC.
 
-## The problem
+- Pitch deck: <https://docs.google.com/presentation/d/1aiW8xaRMGRYxZ3SeL_IVqx315JBJJlEEZ3ANbCjZe2U/edit?usp=sharing>
+- App: <https://samehereapp.vercel.app> (Stellar testnet, test USDC)
 
-Communities, DAOs, collectives and small teams handle shared money with one person's wallet or a spreadsheet. Whoever holds the key can spend alone, nobody can prove what a payment was for, and when that person disappears the funds go with them. samehere puts the money in a shared account with an approval rule (2 of 3 by default), ties each payment to a receipt, and lets the team replace an admin who lost access.
+## Problem
 
-## Live demo
+In most teams and communities, one or two people control the shared money. Everyone else has to trust them, and anyone who funds the group gets reports they cannot verify. When that person loses a key or disappears, the funds go with them. A plain multisig protects the keys, but it does not tell members what each payment was for.
 
-- App: <https://samehereapp.vercel.app> (testnet; sign up, open a wallet with an email code, create an organization)
-- Guide: <https://samehereapp.vercel.app/docs> · Video: <https://youtu.be/K04pfDCQuAI>
+## Solution
 
-| | |
-| --- | --- |
-| ![Landing](docs/screenshots/landing-hero.jpg) | ![How it works](docs/screenshots/landing-how-it-works.jpg) |
-| ![Features](docs/screenshots/landing-bento.jpg) | ![Mobile](docs/screenshots/landing-mobile.jpg) |
+samehere puts the team's money in a shared account (a Soroban smart contract) with an approval rule, 2 of 3 by default. Every expense carries a receipt, needs the required approvals, and is paid in USDC straight from the contract. The app shows **Paid** only after its server has read the transaction on Stellar and checked the recipient, the amount and the receipt fingerprint. If an admin loses access, the team replaces them by approval.
 
 ## How it works
 
-1. A person signs up (passkey or email + password) and opens a **Pollar** wallet with an email code: no extension, no seed phrase.
-2. Admin 1 creates an organization. Its shared account is a treasury contract deployed for that organization (default 2 of 3). Payments stay off until the team is complete.
-3. Admins and members join with an app-generated link and code.
-4. USDC deposits arrive on-chain and are assigned to funds. Members file spending requests with a receipt; an AI model only suggests the fields, a person confirms.
-5. An admin proposes the payment (that counts as their approval); other admins approve; the approval that reaches the threshold also executes it.
-6. The server marks the request **paid** only after it reads the transaction on the chain and checks recipient, amount and receipt fingerprint.
-7. If an admin loses their wallet, the team replaces them by approvals (`propose_replace`). The owner also has an emergency recovery with a 7-day delay that any admin can cancel.
+1. **Create an organization.** A person signs up and opens a Pollar wallet with an email code (no extension, no seed phrase). Admin 1 creates the organization, which deploys a treasury contract for it with a declared team (2 of 3 by default).
+2. **Multisig treasury on Soroban.** Admins join by an app-generated link and code. Payments stay off until the team on-chain matches the declared team.
+3. **M-of-N approvals.** Members file a spending request with a receipt. An admin proposes the payment (this counts as their approval) and the other admins approve until the threshold is reached.
+4. **Payment execution.** The approval that reaches the threshold executes the payment: the contract transfers USDC through the asset contract, once.
+5. **On-chain verification.** The server reads the transaction, checks it against the request and only then marks it paid. Every payment links to its transaction on [Stellar Expert](https://stellar.expert/explorer/testnet).
+6. **Admin replacement.** `propose_replace` swaps an admin by approval. The owner also has an emergency recovery with a 7-day delay that any admin can cancel.
 
 ## Architecture
 
 ```mermaid
 flowchart LR
-  B["Browser"] --> N["Next.js 16 on Vercel"]
+  B["Browser"] --> N["Next.js on Vercel"]
   N --> S["Supabase<br/>Auth, Postgres + RLS, Storage"]
-  B --> P["Pollar<br/>wallet + signing"]
-  B -->|"signed tx"| R["Soroban RPC (testnet)"]
-  N -->|"reads + verifies"| R
-  R --- C["Treasury contract v2<br/>+ USDC"]
+  B --> P["Pollar<br/>email wallets, signing"]
+  B -->|"signed transaction"| R["Soroban RPC<br/>(Stellar testnet)"]
+  N -->|"reads and verifies"| R
+  R --- C["Treasury contract<br/>+ USDC"]
 ```
+
+- **Next.js on Vercel**: screens and route handlers (App Router).
+- **Supabase**: identity, organizations, requests, receipts and reports, with row-level security.
+- **Pollar email wallets**: each person's Stellar wallet is opened with an email code and signs transactions. A SEP-53 signature links the wallet to the account.
+- **Soroban treasury contract**: the money and the approvals.
+- **USDC on Stellar testnet**: Circle's test USDC, 7 decimals.
+
+More detail: [`docs/architecture.md`](docs/architecture.md). Known limits: [`docs/known-issues.md`](docs/known-issues.md).
+
+## Infrastructure and tech stack
 
 | Layer | Technology |
 | --- | --- |
-| App | Next.js 16 (App Router), React 19, TypeScript strict, Tailwind v4, English and Spanish UI |
+| App | Next.js 16 (App Router), React 19, TypeScript, Tailwind CSS 4, English and Spanish UI |
 | Data | Supabase: Auth, Postgres with row-level security, private Storage for receipts |
-| Chain | Soroban smart contract in Rust (`soroban-sdk` 23) on Stellar testnet, Circle test USDC |
-| Wallets | Pollar embedded wallets (`@pollar/react`), SEP-53 signature to link a wallet to an account |
-| AI | Anthropic SDK, only to pre-fill receipt fields |
+| Chain | Stellar testnet, Soroban smart contract in Rust (`soroban-sdk`), `@stellar/stellar-sdk` |
+| Wallets | Pollar embedded wallets (`@pollar/react`), passkeys (`@simplewebauthn`) as an alternative sign-in |
+| Asset | Circle USDC on Stellar testnet |
+| AI | Anthropic SDK, only to pre-fill receipt fields; a person confirms every field |
+| Hosting | Vercel (preview per branch, `main` is production) |
+| Tests | Vitest (including RLS tests on in-memory Postgres), `cargo test` for the contract |
 
-Details: [`docs/architecture.md`](docs/architecture.md) · Known limits: [`docs/known-issues.md`](docs/known-issues.md) · Contract: [`contracts/README.md`](contracts/README.md)
+## Smart contract
 
-## On-chain verification
+Source: [`contracts/treasury`](contracts/treasury/src/lib.rs), with tests. Interface and errors: [`contracts/README.md`](contracts/README.md).
 
-The treasury contract source is in [`contracts/treasury`](contracts/treasury/src/lib.rs) with its tests. Anyone can check that what runs on testnet is this code.
+| Function | Who | What |
+| --- | --- | --- |
+| `initialize(admins, threshold, asset, declared_threshold, declared_members)` | first admin | Runs once. Sets the admins, the threshold, the USDC asset and the team the organization declares (for example 2 of 3). |
+| `add_member(caller, member, new_threshold)` | an admin | Builds the team while the threshold is 1. The last seat comes together with the declared threshold. |
+| `propose(creator, to, amount, memo)` | an admin | Creates a payment proposal. `memo` is the SHA-256 of the receipt. Refused until the declared team is in place. |
+| `approve(caller, id)` | an admin | One vote per admin. The proposal is approved when the threshold is reached. |
+| `execute(caller, id)` | an admin | Pays `to` through the asset contract, once, only if approved and the team is ready. Emits an `executed` event. |
+| `propose_replace(creator, old, new)` | an admin | Proposes swapping an admin. It is approved and executed like a payment. |
 
-| | |
-| --- | --- |
-| Contract version | v2 (`version()` returns 2) |
-| WASM hash | `b067acd12c11961b2849742b067b3fd837e294237eea4bc0d3beff1226c910fe` |
-| Network | Stellar testnet |
-| Example transaction | [`edf83d79…8d36` on stellar.expert](https://stellar.expert/explorer/testnet/tx/edf83d791d189d02bae0886910ce52df6c32a36eda1c3b614172bc0df8bc8d36) |
+The contract also has `set_threshold`, `reject`, `propose_upgrade`, an owner emergency recovery (`start_recovery`, `cancel_recovery`, `finish_recovery`) and read functions (`get_config`, `get_proposal`, `proposal_count`, `version`).
 
-**Verify it yourself**
+The contract is unaudited and runs on testnet only.
 
-1. Build the contract and hash it. The result must equal the WASM hash above:
+**Verify it yourself.** Build the contract and compare its hash with the one in `contracts/README.md`:
 
-   ```bash
-   cd contracts
-   rustup target add wasm32v1-none
-   cargo build --release --target wasm32v1-none -p samehere-treasury
-   sha256sum target/wasm32v1-none/release/samehere_treasury.wasm
-   ```
-
-2. Open the example transaction on [stellar.expert (testnet)](https://stellar.expert/explorer/testnet/tx/edf83d791d189d02bae0886910ce52df6c32a36eda1c3b614172bc0df8bc8d36): the invoked contract, the function called, the signers and the asset transfer are all public.
-3. On stellar.expert (testnet) open the contract address shown in that transaction and check its code hash against the WASM hash above.
-4. Every payment in the app links to its transaction ("Multisig on the explorer"); the app shows **Paid** only after its server verified that transaction.
-
-## What is our own code and what is a library
-
-**Written for samehere (this repository)**
-
-- The **treasury contract** (`contracts/treasury`): multisig with team building, `propose` / `approve` / `reject` / `execute`, **admin rotation** by threshold (`propose_replace`), contract upgrade proposals, and owner emergency recovery. 22 unit tests (`cd contracts && cargo test`).
-- The **approvals flow** (`src/chain/stellar`, `src/server`): proposal, proposer's approval, last approval executes, server-side verification of the transaction before a request is marked paid, deposit sync from chain events.
-- Roles kept in step with the chain (`sync_team_roles`), invitations, wallet linking with SEP-53, receipts and reports, row-level security policies and their tests (`supabase/migrations`, Vitest on in-memory Postgres).
-
-**Libraries we use (not ours)**: Next.js, React, Tailwind, Supabase, `@stellar/stellar-sdk`, `soroban-sdk`, Pollar (`@pollar/react`) for the wallet, `@simplewebauthn` for passkeys, the Anthropic SDK, Circle's USDC.
-
-## Traction / building in public
-
-> Placeholders for the team to fill in with real data. Nothing here is measured yet.
-
-- Users / sign-ups: TODO
-- Organizations created: TODO
-- Payments proposed / executed on testnet: TODO
-- Communities or teams piloting samehere: TODO
-- Public updates (X posts, threads, demo videos, talks): TODO (X: <https://x.com/trysamehere>)
-- Feedback received and what changed because of it: TODO
-- Commit history: <https://github.com/mlo-aa/samehere/commits/main>
+```bash
+cd contracts
+rustup target add wasm32v1-none
+cargo build --release --target wasm32v1-none -p samehere-treasury
+sha256sum target/wasm32v1-none/release/samehere_treasury.wasm
+```
 
 ## Run locally
 
-Requirements: Node 22+, pnpm 10, a Supabase project, a Pollar app (Test mode, Stellar enabled). Rust and `wasm32v1-none` only if you touch the contract.
+Requirements: Node 22+, pnpm 10, a Supabase project, a Pollar app in Test mode with Stellar enabled. Rust and the `wasm32v1-none` target are only needed if you change the contract.
 
 ```bash
 pnpm install
-cp .env.example .env.local     # fill in the variables below (no secrets are committed)
-# apply supabase/migrations/0001 … 0018 in order (Supabase SQL editor)
+cp .env.example .env.local     # fill in the variables below
+# apply supabase/migrations in order (Supabase SQL editor)
 pnpm dev                       # http://localhost:3000
 ```
+
+Environment variables (names only; values go in `.env.local` and in Vercel, never in git):
+
+| Name | Scope | Purpose |
+| --- | --- | --- |
+| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | client | Supabase project |
+| `SUPABASE_SERVICE_ROLE_KEY` | server only | privileged database access |
+| `NEXT_PUBLIC_POLLAR_PUBLISHABLE_KEY` | client | Pollar app key, Test mode |
+| `NEXT_PUBLIC_POLLAR_LOGIN_METHOD` | client | the Pollar sign-in method the app expects (`email` by default) |
+| `NEXT_PUBLIC_STELLAR_RPC_URL` | client | Soroban RPC (testnet) |
+| `NEXT_PUBLIC_STELLAR_TREASURY_WASM_HASH` | client | hash of the uploaded treasury contract that new organizations deploy |
+| `TESTNET_FUNDER_SECRET` | server only | optional: throwaway testnet account that tops up wallets with test XLM |
+| `ANTHROPIC_API_KEY`, `AI_MODEL` | server only | optional: receipt reading |
+| `PASSKEY_RP_ID`, `PASSKEY_ALLOWED_HOSTS` | server only | optional: passkey settings |
+| `RESEND_API_KEY`, `INVITE_EMAIL_FROM` | server only | optional: invitation emails |
+| `METRICS_ALLOWED_EMAILS` | server only | emails allowed to open the private metrics dashboard |
+| `DEMO_ADMIN_EMAIL`, `NEXT_PUBLIC_APP_URL` | scripts | only for `pnpm seed:demo` |
 
 Quality gate:
 
@@ -117,69 +119,18 @@ pnpm build && pnpm check:prerender
 cd contracts && cargo test     # only if the contract changed
 ```
 
-## Environment variables
+## Team
 
-Names only; values live in `.env.local` (never committed) and in Vercel.
+- Tamara Ortega
+- Emilio Alfaro
+- Sebastián Ceciliano
 
-| Name | Scope | Purpose |
-| --- | --- | --- |
-| `NEXT_PUBLIC_SUPABASE_URL`, `NEXT_PUBLIC_SUPABASE_ANON_KEY` | client | Supabase project |
-| `SUPABASE_SERVICE_ROLE_KEY` | server only | privileged database access (server routes, scripts) |
-| `NEXT_PUBLIC_POLLAR_PUBLISHABLE_KEY` | client | Pollar app, Test mode key (`pub_testnet_...`). Without it there are no wallets; a Live key is ignored |
-| `NEXT_PUBLIC_POLLAR_LOGIN_METHOD` | client | The one Pollar sign-in method the app expects: `email` (default), `google`, `github` or `oidc`. A person who comes back with another method is told which one to use. Turn the other methods off in the Pollar dashboard to hide them |
-| `NEXT_PUBLIC_STELLAR_RPC_URL` | client | Soroban RPC (testnet). Default: the public testnet RPC |
-| `NEXT_PUBLIC_STELLAR_TREASURY_WASM_HASH` | client | hash of the uploaded treasury contract that new organizations deploy (see `contracts/README.md`). Inlined at build time: redeploy after changing it |
-| `TESTNET_FUNDER_SECRET` | server only | optional: secret key of a throwaway **testnet** account that tops up wallets with test XLM |
-| `ANTHROPIC_API_KEY`, `AI_MODEL` | server only | receipt reading (optional; without a key the form is filled by hand) |
-| `PASSKEY_RP_ID`, `PASSKEY_ALLOWED_HOSTS` | server only | optional: widen the WebAuthn RP ID / allowed hosts |
-| `RESEND_API_KEY`, `INVITE_EMAIL_FROM` | server only | optional, legacy email notice for invitations |
-| `METRICS_ALLOWED_EMAILS` | server only | comma-separated emails allowed to open the private `/admin/metrics` dashboard (404 for everyone else). Empty = nobody |
-| `DEMO_ADMIN_EMAIL`, `NEXT_PUBLIC_APP_URL` | scripts | only for `seed:demo` |
-| `NEXT_PUBLIC_SOLANA_RPC_URL` | client | Solana adapter (not part of the Stellar setup; leave empty) |
-| `RUN_STELLAR_INTEGRATION`, `STELLAR_WASM_HASH` | tests | opt-in real-testnet tests (below) |
+Based in Costa Rica, building on Stellar.
 
-Set by the platform, not by you: `VERCEL_ENV`, `VERCEL_URL`, `VERCEL_BRANCH_URL`, `VERCEL_PROJECT_PRODUCTION_URL`. `next.config.ts` turns them into `NEXT_PUBLIC_APP_BASE_URL`, and `NEXT_PUBLIC_DEPLOY_ENV` (previews show the wallet diagnostics panel; invitation links are built from the current deployment host).
+## Links
 
-## Scripts
-
-Run with `pnpm <name>` or `pnpm tsx scripts/<file>`. Keys live in `.keys/` (git-ignored).
-
-| Command | What it does |
-| --- | --- |
-| `pnpm dev` / `build` / `start` | Next.js |
-| `pnpm lint` / `typecheck` / `test` | ESLint / `next typegen` + `tsc` / Vitest (includes RLS tests on in-memory Postgres) |
-| `pnpm check:prerender` | builds, serves session pages against a fake Supabase, fails on prerender time/random errors |
-| `pnpm seed:demo` / `reset:demo` | creates / removes the demo organization (3 admins, fund, request) on testnet |
-| `scripts/stellar-upload-wasm.ts` | uploads the built contract WASM to testnet and prints its hash |
-| `scripts/stellar-deploy.ts` | uploads the WASM and creates one reference treasury |
-| `scripts/reset.sh` / `reset.sql` | **destructive**: empties the database after a `pg_dump` backup and a typed confirmation |
-| `scripts/check-storage-rls.ts` | tests the storage bucket policies against a real Supabase |
-
-Real-testnet tests (opt-in, about a minute, test funds only):
-
-```bash
-RUN_STELLAR_INTEGRATION=1 STELLAR_WASM_HASH=<hash> pnpm vitest run src/chain/stellar
-```
-
-Build the contract: `cd contracts && rustup target add wasm32v1-none && cargo build --release --target wasm32v1-none -p samehere-treasury`.
-
-## Deploy
-
-The project deploys from GitHub to Vercel: every branch gets a preview, `main` is production. `NEXT_PUBLIC_*` values are baked in at build, so redeploy after changing one. Migrations are applied by hand in Supabase. After a contract change: build the WASM, run `pnpm tsx scripts/stellar-upload-wasm.ts`, set `NEXT_PUBLIC_STELLAR_TREASURY_WASM_HASH` to the printed hash and redeploy; existing treasuries keep the code they were created with.
-
-## Repository layout
-
-```
-src/app/         screens and API route handlers (App Router)
-src/domain/      pure TypeScript: money (bigint), readiness, invites, validation
-src/chain/       chain port + adapters: stellar/ (active, with pollar/ wallet), solana/ (legacy adapter, not used by the Stellar setup), testing/
-src/server/      server-only logic: verifier, team, invites, receipts
-src/i18n/        English keys + Spanish dictionary
-contracts/       Soroban treasury contract (Rust), tests and README
-supabase/        migrations (0001 … 0018) and dev-reset.sql
-docs/            architecture, known issues, screenshots
-scripts/         testnet seed and deploy, reset, checks
-```
+- Pitch deck: <https://docs.google.com/presentation/d/1aiW8xaRMGRYxZ3SeL_IVqx315JBJJlEEZ3ANbCjZe2U/edit?usp=sharing>
+- App: <https://samehereapp.vercel.app>
 
 ## License
 

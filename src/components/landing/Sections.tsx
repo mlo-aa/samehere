@@ -269,7 +269,7 @@ export function Stack({ t }: { t: T }) {
   return (
     <section aria-label={t("Under the hood")} className="mx-auto w-full max-w-5xl px-6 pt-20">
       <p className="label">{t("Under the hood")}</p>
-      <p className="mt-3 font-mono text-sm text-ink-500">Solana <span aria-hidden="true">/</span> Squads v4 multisig <span aria-hidden="true">/</span> USDC <span aria-hidden="true">/</span> Supabase <span aria-hidden="true">/</span> Next.js</p>
+      <p className="mt-3 font-mono text-sm text-ink-500">Stellar <span aria-hidden="true">/</span> Soroban multisig <span aria-hidden="true">/</span> USDC <span aria-hidden="true">/</span> Supabase <span aria-hidden="true">/</span> Next.js</p>
     </section>
   );
 }
@@ -303,7 +303,7 @@ export function SiteFooter({ t }: { t: T }) {
             <LangToggle landing />
           </nav>
         </div>
-        <p className="max-w-2xl text-sm text-ink-500">{t(BRAND.tagline)} {t("Built for the dev3pack hackathon. Test mode: not custody, not tax or accounting advice.")}</p>
+        <p className="max-w-2xl text-sm text-ink-500">{t(BRAND.tagline)}</p>
         <p className="max-w-3xl text-xs text-ink-500">
           {t("Sky photos:")} <a className="underline" href="https://www.pexels.com/photo/serene-blue-sky-with-soft-white-clouds-39037835/" target="_blank" rel="noreferrer">Kaiya Inouye</a> ({t("Pexels License")}),{" "}
           <a className="underline" href="https://unsplash.com/photos/a-blue-sky-with-white-clouds-X7vdFoPvtj0" target="_blank" rel="noreferrer">CHUTTERSNAP</a> ({t("Unsplash License")}) {t("and")}{" "}

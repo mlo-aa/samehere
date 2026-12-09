@@ -3,7 +3,7 @@
 
 /**
  * - signed_out: no Pollar session.
- * - missing: signed in, but the session has no STELLAR wallet (for example an account that only has a Solana wallet).
+ * - missing: signed in, but the session has no STELLAR wallet.
  * - creating: the wallet is being created or its on-chain account is still being set up.
  * - ready: usable.
  * - timeout: it has been "creating" for longer than STELLAR_CREATE_TIMEOUT_MS: stop spinning and offer a retry.

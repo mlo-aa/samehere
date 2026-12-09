@@ -50,7 +50,7 @@ export default function NewExpenseForm({ orgId, funds, decimals, assetCode, chai
   const touch = (k: string) => setTouched((p) => (p[k] ? p : { ...p, [k]: true }));
   const errors = validateExpenseForm({ concept, amount, rAmount, provider, currency, date, fundId, category }, decimals);
   const shown = (k: keyof typeof errors): FieldError | null => (touched[k] ? errors[k] ?? null : null);
-  const networkName = chain === "stellar" ? "Stellar" : "Solana";
+  const networkName = "Stellar";
   const payoutError = touched.payout && payout.trim() && payoutOk === false;
   const sameAsset = isAssetCurrency(currency, assetCode);
   const converted = !sameAsset && recUnits !== null ? convertUnits(recUnits, rate) : null;
@@ -180,7 +180,7 @@ export default function NewExpenseForm({ orgId, funds, decimals, assetCode, chai
       <div className="flex flex-col gap-1.5">
         <input className={`${field} font-mono !text-xs`} placeholder={chain === "stellar" ? "G…" : t("Wallet address to pay")} value={payout} onChange={(e) => { setPayout(e.target.value); touch("payout"); }} onBlur={() => touch("payout")} aria-label={t("Wallet address to pay")} aria-invalid={!!payoutError} spellCheck={false} autoCapitalize="off" autoCorrect="off" />
         {touched.payout && !payout.trim() && <p role="alert" className="hint !text-danger">{t("Enter the wallet address to pay")}</p>}
-        {payoutError && <p role="alert" className="hint !text-danger">{chain === "stellar" ? t("That is not a valid Stellar address. It starts with G (or C for a contract).") : t("That is not a valid Solana address (base58, 32 to 44 characters).")}</p>}
+        {payoutError && <p role="alert" className="hint !text-danger">{chain === "stellar" ? t("That is not a valid Stellar address. It starts with G (or C for a contract).") : t("That is not a valid address for this network.")}</p>}
         {payoutOk === true && payoutStatus === "no_account" && <p role="status" className="notice notice-warn">{t("This {network} account does not exist on the network yet. It has to be created before it can receive {asset}. You can still send the request.", { network: networkName, asset: assetCode })}</p>}
         {payoutOk === true && payoutStatus === "no_trustline" && <p role="status" className="notice notice-warn">{t("This account has no {asset} trustline yet, so the payment would fail until its owner adds one. You can still send the request.", { asset: assetCode })}</p>}
       </div>

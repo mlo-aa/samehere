@@ -4,7 +4,7 @@ import nextTs from "eslint-config-next/typescript";
 
 const CHAIN_PKGS = ["@solana/*", "@sqds/*", "@stellar/*"];
 const chainMessage = (allowed) =>
-  `Chain SDKs are only allowed inside src/chain/${allowed}/. Go through the port in src/chain/port.ts (CLAUDE.md section 4).`;
+  `Chain SDKs are only allowed inside src/chain/${allowed}/. Go through the port in src/chain/port.ts.`;
 // Dynamic import() and require() are not covered by no-restricted-imports, so they are blocked by syntax.
 const chainSyntax = (re) => [
   { selector: `ImportExpression[source.value=/${re}/]`, message: "Chain SDKs cannot be imported dynamically outside their adapter folder." },
@@ -16,7 +16,7 @@ const ALL = "^@(solana|sqds|stellar)\\u002f";
 const eslintConfig = defineConfig([
   ...nextVitals,
   ...nextTs,
-  // Hard rule (CLAUDE.md section 4): only src/chain/<name>/** may import its chain SDK.
+  // Hard rule: only src/chain/<name>/** may import its chain SDK.
   {
     files: ["**/*.{ts,tsx,js,jsx,mjs,cjs}"],
     rules: {
@@ -38,7 +38,7 @@ const eslintConfig = defineConfig([
       "no-restricted-syntax": ["error", ...chainSyntax("^@(solana|sqds)\\u002f")],
     },
   },
-  // AI suggests, never acts (CLAUDE.md rule 6): src/ai cannot import chain, server or database code.
+  // AI suggests, never acts: src/ai cannot import chain, server or database code.
   {
     files: ["src/ai/**"],
     rules: {

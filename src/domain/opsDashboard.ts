@@ -1,4 +1,4 @@
-// Numbers for the Ops & Finance dashboard. Pure TS, BigInt only (CLAUDE.md rule 5), no chain or database imports.
+// Numbers for the Ops & Finance dashboard. Pure TS, BigInt only, no chain or database imports.
 // Months are UTC calendar months ("2026-12"), so the same data gives the same answer on the server and in a test.
 
 export interface Dated { amountUnits: string; at: Date }

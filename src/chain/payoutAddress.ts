@@ -1,4 +1,4 @@
-// Is this a wallet address of the organization's network? Stellar: G... (account) or C... (contract). Solana: base58 public key.
+// Is this a wallet address of the organization's network? Stellar: G... (account) or C... (contract).
 // The chain SDKs load on demand (inside their adapter folders), so the form does not pay for them until someone types an address.
 export type PayoutChain = "solana" | "stellar";
 

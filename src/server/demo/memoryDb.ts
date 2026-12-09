@@ -2,7 +2,7 @@ import type { TreasuryRef } from "@/chain/port";
 import { DEMO_MARKER } from "./story";
 import type { DemoDb } from "./plan";
 
-/** In-memory DemoDb: lets tests and the devnet rehearsal run the seed without a database. */
+/** In-memory DemoDb: lets tests and the rehearsal run the seed without a database. */
 export function createMemoryDemoDb() {
   const orgs = new Map<string, { name: string; treasury: TreasuryRef; members: { id: string; name: string; role: string; wallet: string | null }[]; funds: { id: string; name: string }[]; expenses: Record<string, unknown>[] }>();
   const files = new Map<string, Uint8Array>();
