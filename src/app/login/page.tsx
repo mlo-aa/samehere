@@ -1,19 +1,21 @@
 "use client";
 
+import Link from "next/link";
 import Image from "next/image";
 import { Suspense, useState } from "react";
-import { useToast } from "@/components/ui/Toaster";
 import { useT } from "@/i18n/client";
 import { Shape } from "@/components/BrandShapes";
 import { PasskeyLoginButton } from "@/components/PasskeyButtons";
 import { useSearchParams } from "next/navigation";
 import { BRAND } from "@/config/brand";
-import OtpCodeForm, { type AuthFailure } from "@/components/OtpCodeForm";
-import { authLinkError, claimUrl, friendlyAuthError, MIN_PASSWORD, otpSendError, safeNext, validateCredentials } from "@/lib/authForm";
+import { authLinkError, emailSendError, friendlyAuthError, MIN_PASSWORD, resetRedirect, safeNext, validateCredentials } from "@/lib/authForm";
+import { clientBaseUrl } from "@/lib/appUrl";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { getSupabaseEnv } from "@/lib/supabase/env";
 
-type Mode = "signin" | "signup";
+// Two ways in, and nothing else: a passkey (the main one, hidden when the browser cannot do passkeys) and email + password (the backup,
+// with "I forgot my password").
+type Mode = "signin" | "signup" | "forgot";
 
 export default function LoginPage() {
   return <Suspense fallback={null}><LoginForm /></Suspense>;
@@ -26,10 +28,8 @@ function LoginForm() {
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState("");
   const [notice, setNotice] = useState("");
-  const [link, setLink] = useState<"closed" | "open" | "sent">("closed");
-  const configured = getSupabaseEnv() !== null;
   const [showPw, setShowPw] = useState(false);
-  const toast = useToast();
+  const configured = getSupabaseEnv() !== null;
   const t = useT();
   const nextPath = () => safeNext(new URLSearchParams(window.location.search).get("next") ?? "/app", window.location.origin);
   // /auth/callback sends people back here with ?error=auth when the link is expired, used already or opened in another browser.
@@ -44,7 +44,7 @@ function LoginForm() {
     try {
       const auth = createSupabaseBrowser().auth;
       if (mode === "signup") {
-        const { data, error: err } = await auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: `${window.location.origin}/auth/callback` } });
+        const { data, error: err } = await auth.signUp({ email: email.trim(), password, options: { emailRedirectTo: `${clientBaseUrl()}/auth/callback?next=${encodeURIComponent(nextPath())}` } });
         if (err) throw err;
         if (!data.session) { setNotice(t("Account created. Check your inbox to confirm your email, then sign in.")); return; }
       } else {
@@ -60,103 +60,84 @@ function LoginForm() {
     }
   }
 
-  /** Emails a 6-digit code (and, in the same email, the sign-in link). Only for people who already have an account. */
-  async function requestCode(): Promise<AuthFailure | null> {
-    const { error: err } = await createSupabaseBrowser().auth.signInWithOtp({
-      email: email.trim(),
-      options: { shouldCreateUser: false, emailRedirectTo: `${window.location.origin}/auth/callback?next=${encodeURIComponent(nextPath())}` },
-    });
-    return err ? { message: err.message, code: (err as { code?: string }).code } : null;
-  }
-
-  async function sendCode(e: React.FormEvent) {
+  async function submitForgot(e: React.FormEvent) {
     e.preventDefault();
-    setError("");
+    setError(""); setNotice("");
     if (!/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(email.trim())) { setError(t("Enter a valid email address.")); return; }
     setBusy(true);
     try {
-      const failure = await requestCode();
-      if (failure) { setError(otpSendError(failure.message ?? "", failure.code, t)); return; }
-      setLink("sent");
-      toast.success(t("Code sent. Check your inbox."));
+      const { error: err } = await createSupabaseBrowser().auth.resetPasswordForEmail(email.trim(), { redirectTo: resetRedirect(clientBaseUrl()) });
+      if (err) { setError(emailSendError(err.message, (err as { code?: string }).code, t)); return; }
+      // Same answer whether or not the address has an account: nobody can use this form to find out who is registered.
+      setNotice(t("If that email has an account, we sent a link to choose a new password. Check your inbox."));
     } finally {
       setBusy(false);
     }
   }
 
-  async function verifyCode(token: string): Promise<AuthFailure | null> {
-    const { error: err } = await createSupabaseBrowser().auth.verifyOtp({ email: email.trim(), token, type: "email" });
-    if (err) return { message: err.message, code: (err as { code?: string }).code };
-    // The session cookie exists now. /auth/claim claims any invitation for this mailbox (what the email link does), then goes on.
-    window.location.assign(claimUrl(window.location.origin, nextPath()));
-    return null;
-  }
-
-  async function resendCode(): Promise<AuthFailure | null> {
-    const failure = await requestCode();
-    return failure ? { message: otpSendError(failure.message ?? "", failure.code, t) } : null;
-  }
-
+  const title = mode === "signup" ? t("Create your {name} account", { name: BRAND.name }) : mode === "forgot" ? t("Reset your password") : t("Sign in to {name}", { name: BRAND.name });
   return (
     <div className="mx-auto grid w-full max-w-5xl flex-1 gap-8 px-5 py-8 sm:px-6 lg:grid-cols-[1fr_1.05fr] lg:items-stretch lg:py-12">
       <div className="flex flex-col justify-center gap-5">
         <div className="card card-pad flex flex-col gap-5 shadow-[var(--shadow-lift)]">
           <div>
-            <div className="label">{mode === "signin" ? t("Welcome back") : t("Get started")}</div>
-            <h1 className="mt-2 text-[clamp(1.9rem,5vw,2.5rem)]">{mode === "signin" ? t("Sign in to {name}", { name: BRAND.name }) : t("Create your {name} account", { name: BRAND.name })}</h1>
+            <div className="label">{mode === "signup" ? t("Get started") : mode === "forgot" ? t("Forgot your password?") : t("Welcome back")}</div>
+            <h1 className="mt-2 text-[clamp(1.9rem,5vw,2.5rem)]">{title}</h1>
           </div>
           {!configured && <p className="notice notice-warn">{t("Supabase is not configured in this environment.")}</p>}
 
-          <div role="group" aria-label={t("Sign in or create an account")} className="grid grid-cols-2 gap-1 rounded-full border border-stone bg-off p-1 text-sm font-medium">
-            {(["signin", "signup"] as const).map((m) => (
-              <button key={m} type="button" aria-pressed={mode === m} onClick={() => { setMode(m); setError(""); setNotice(""); }}
-                className={`rounded-full px-4 py-2 transition-all duration-200 ${mode === m ? "bg-ink text-white shadow" : "text-ink-500 hover:text-ink"}`}>
-                {m === "signin" ? t("Sign in") : t("Create account")}
-              </button>
-            ))}
-          </div>
+          {mode !== "forgot" && <PasskeyLoginButton primary />}
+          {mode !== "forgot" && <Link href="/invite" className="link self-start text-sm">{t("I have an invitation")}</Link>}
 
-          <form onSubmit={submitPassword} className="flex flex-col gap-3" noValidate>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="login-email" className="label">{t("Email")}</label>
-              <input id="login-email" type="email" required autoComplete="email" value={email} readOnly={link === "sent"} onChange={(e) => setEmail(e.target.value)} placeholder={t("you@community.org")} className="input" />
-            </div>
-            <div className="flex flex-col gap-1.5">
-              <label htmlFor="login-password" className="label">{t("Password")}</label>
-              <div className="relative">
-                <input
-                  id="login-password" type={showPw ? "text" : "password"} required minLength={MIN_PASSWORD} value={password} onChange={(e) => setPassword(e.target.value)}
-                  autoComplete={mode === "signin" ? "current-password" : "new-password"} placeholder={mode === "signup" ? t("At least {n} characters", { n: MIN_PASSWORD }) : t("Your password")} className="input pr-20"
-                />
-                {/* Outside the <label>, with a fixed accessible name; the state is announced through aria-pressed. */}
-                <button type="button" onClick={() => setShowPw((v) => !v)} aria-label={t("Show password")} aria-pressed={showPw}
-                  className={`absolute right-2 top-1/2 -translate-y-1/2 rounded-full px-3 py-1 text-xs font-medium transition-colors ${showPw ? "bg-ink text-white" : "text-ink-500 hover:text-ink"}`}>{t("Show")}</button>
+          {mode === "forgot" ? (
+            <form onSubmit={submitForgot} className="flex flex-col gap-3" noValidate>
+              <p className="hint">{t("Write your email and we send you a link to choose a new password.")}</p>
+              <div className="flex flex-col gap-1.5">
+                <label htmlFor="login-email" className="label">{t("Email")}</label>
+                <input id="login-email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t("you@community.org")} className="input" />
               </div>
-            </div>
-            <button disabled={!configured || busy} aria-busy={busy} className="btn btn-primary mt-1">
-              {busy ? t("Working...") : mode === "signin" ? t("Sign in") : t("Create account")}
-            </button>
-            {(error || linkError) && <p role="alert" className="notice notice-danger">{error || linkError}</p>}
-            {notice && <p role="status" className="notice">{notice}</p>}
-          </form>
-
-          <PasskeyLoginButton />
-
-          <div className="border-t border-stone pt-4">
-            {link === "sent" ? (
-              <div className="flex flex-col gap-2">
-                <OtpCodeForm email={email.trim()} onVerify={verifyCode} onResend={resendCode} />
-                <button type="button" className="link self-start text-sm" onClick={() => setLink("open")}>{t("Use another email")}</button>
+              <button disabled={!configured || busy} aria-busy={busy} className="btn btn-primary">{busy ? t("Sending...") : t("Send the link")}</button>
+              {error && <p role="alert" className="notice notice-danger">{error}</p>}
+              {notice && <p role="status" className="notice">{notice}</p>}
+              <button type="button" className="link self-start text-sm" onClick={() => { setMode("signin"); setError(""); setNotice(""); }}>{t("Back to sign in")}</button>
+            </form>
+          ) : (
+            <>
+              <div role="group" aria-label={t("Sign in or create an account")} className="grid grid-cols-2 gap-1 rounded-full border border-stone bg-off p-1 text-sm font-medium">
+                {(["signin", "signup"] as const).map((m) => (
+                  <button key={m} type="button" aria-pressed={mode === m} onClick={() => { setMode(m); setError(""); setNotice(""); }}
+                    className={`rounded-full px-4 py-2 transition-all duration-200 ${mode === m ? "bg-ink text-white shadow" : "text-ink-500 hover:text-ink"}`}>
+                    {m === "signin" ? t("Sign in") : t("Create account")}
+                  </button>
+                ))}
               </div>
-            ) : link === "closed" ? (
-              <button type="button" className="link text-sm" onClick={() => setLink("open")}>{t("Prefer no password? Email me a code")}</button>
-            ) : (
-              <form onSubmit={sendCode} className="flex flex-col gap-2">
-                <p className="hint">{t("We email a 6-digit code to the address above (and a link, if you prefer it). No password needed.")}</p>
-                <button disabled={!configured || busy} aria-busy={busy} className="btn btn-outline">{busy ? t("Sending...") : t("Get a code")}</button>
+
+              <form onSubmit={submitPassword} className="flex flex-col gap-3" noValidate>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="login-email" className="label">{t("Email")}</label>
+                  <input id="login-email" type="email" required autoComplete="email" value={email} onChange={(e) => setEmail(e.target.value)} placeholder={t("you@community.org")} className="input" />
+                </div>
+                <div className="flex flex-col gap-1.5">
+                  <label htmlFor="login-password" className="label">{t("Password")}</label>
+                  <div className="relative">
+                    <input
+                      id="login-password" type={showPw ? "text" : "password"} required minLength={MIN_PASSWORD} value={password} onChange={(e) => setPassword(e.target.value)}
+                      autoComplete={mode === "signin" ? "current-password" : "new-password"} placeholder={mode === "signup" ? t("At least {n} characters", { n: MIN_PASSWORD }) : t("Your password")} className="input pr-20"
+                    />
+                    {/* Outside the <label>, with a fixed accessible name; the state is announced through aria-pressed. */}
+                    <button type="button" onClick={() => setShowPw((v) => !v)} aria-label={t("Show password")} aria-pressed={showPw}
+                      className={`absolute right-2 top-1/2 -translate-y-1/2 rounded-full px-3 py-1 text-xs font-medium transition-colors ${showPw ? "bg-ink text-white" : "text-ink-500 hover:text-ink"}`}>{t("Show")}</button>
+                  </div>
+                </div>
+                <button disabled={!configured || busy} aria-busy={busy} className="btn btn-outline mt-1">
+                  {busy ? t("Working...") : mode === "signin" ? t("Sign in") : t("Create account")}
+                </button>
+                {(error || linkError) && <p role="alert" className="notice notice-danger">{error || linkError}</p>}
+                {notice && <p role="status" className="notice">{notice}</p>}
+                {mode === "signin" && <button type="button" className="link self-start text-sm" onClick={() => { setMode("forgot"); setError(""); setNotice(""); }}>{t("I forgot my password")}</button>}
               </form>
-            )}
-          </div>
+            </>
+          )}
         </div>
       </div>
 

@@ -9,7 +9,7 @@ import { safeNext } from "@/lib/authForm";
 
 const subscribe = () => () => undefined;
 /** After hydration only: on the server (and in the first render) we do not know, so nothing flashes. */
-const useSupportsPasskeys = () => useSyncExternalStore(subscribe, () => browserSupportsWebAuthn(), () => false);
+export const useSupportsPasskeys = () => useSyncExternalStore(subscribe, () => browserSupportsWebAuthn(), () => false);
 
 async function post<T>(url: string, body?: unknown): Promise<T> {
   const res = await fetch(url, { method: "POST", headers: { "content-type": "application/json" }, body: JSON.stringify(body ?? {}) });
@@ -21,8 +21,23 @@ async function post<T>(url: string, body?: unknown): Promise<T> {
 /** The browser says "NotAllowedError" when the person closes the prompt: that is not an error to shout about. */
 const cancelled = (e: unknown) => (e as { name?: string })?.name === "NotAllowedError" || (e as { name?: string })?.name === "AbortError";
 
+/** Creates a passkey for the signed-in person (the browser asks for fingerprint, face or PIN). Throws what the browser or the server says. */
+export async function registerPasskey(): Promise<void> {
+  const options = await post<Parameters<typeof startRegistration>[0]["optionsJSON"]>("/api/passkeys/register/options");
+  const response = await startRegistration({ optionsJSON: options });
+  await post("/api/passkeys/register/verify", { response });
+}
+
+/** A short sentence for the person: closing the prompt is not an error, and nothing technical ever reaches the screen. */
+export function passkeyErrorText(e: unknown, t: (k: string) => string): string {
+  if (cancelled(e)) return t("Passkey cancelled. You can try again.");
+  if ((e as { name?: string })?.name === "InvalidStateError") return t("This device already has a passkey for samehere.");
+  const msg = e instanceof Error ? e.message : "";
+  return /^[A-Z][^{}\n]{0,90}$/.test(msg) && !/Error|Exception|undefined|null/.test(msg) ? t(msg) : t("We could not use the passkey. Try again or use your password.");
+}
+
 /** /login: no email needed. The server verifies the assertion and creates the session; we then load the next page so it sees the cookies. */
-export function PasskeyLoginButton() {
+export function PasskeyLoginButton({ primary = false }: { primary?: boolean }) {
   const t = useT();
   const supported = useSupportsPasskeys();
   const [busy, setBusy] = useState(false);
@@ -43,14 +58,13 @@ export function PasskeyLoginButton() {
       await post("/api/passkeys/login/verify", { response });
       window.location.assign(safeNext(new URLSearchParams(window.location.search).get("next") ?? "/app", window.location.origin));
     } catch (e) {
-      if (cancelled(e)) setError(t("Passkey cancelled. You can try again or use your password."));
-      else setError(t((e as Error).message));
+      setError(cancelled(e) ? t("Passkey cancelled. You can try again or use your password.") : passkeyErrorText(e, t));
       setBusy(false);
     }
   }
   return (
     <div className="flex flex-col gap-2">
-      <button type="button" onClick={go} disabled={busy} aria-busy={busy} className="btn btn-outline">{busy ? t("Working...") : t("Sign in with passkey")}</button>
+      <button type="button" onClick={go} disabled={busy} aria-busy={busy} className={`btn ${primary ? "btn-primary" : "btn-outline"}`}>{busy ? t("Working...") : t("Sign in with passkey")}</button>
       {error && <p role="alert" className="notice notice-danger">{error}</p>}
     </div>
   );
@@ -71,15 +85,11 @@ export function PasskeyManager({ items, locale }: { items: PasskeyItem[]; locale
   async function add() {
     setBusy("add"); setError("");
     try {
-      const options = await post<Parameters<typeof startRegistration>[0]["optionsJSON"]>("/api/passkeys/register/options");
-      const response = await startRegistration({ optionsJSON: options });
-      await post("/api/passkeys/register/verify", { response });
+      await registerPasskey();
       toast.success(t("Passkey added"));
       router.refresh();
     } catch (e) {
-      if (cancelled(e)) setError(t("Passkey cancelled. You can try again."));
-      else if ((e as Error).name === "InvalidStateError") setError(t("This device already has a passkey for samehere."));
-      else setError(t((e as Error).message));
+      setError(passkeyErrorText(e, t));
     } finally { setBusy(""); }
   }
   async function remove(id: string) {

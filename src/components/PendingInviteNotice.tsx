@@ -2,6 +2,7 @@
 
 import { useState } from "react";
 import { emailSendError } from "@/lib/authForm";
+import { clientBaseUrl } from "@/lib/appUrl";
 import { createSupabaseBrowser } from "@/lib/supabase/client";
 import { useToast } from "@/components/ui/Toaster";
 import { useT } from "@/i18n/client";
@@ -17,7 +18,7 @@ export default function PendingInviteNotice({ email }: { email: string }) {
     setState("sending");
     try {
       const { error } = await createSupabaseBrowser().auth.signInWithOtp({
-        email, options: { shouldCreateUser: false, emailRedirectTo: `${window.location.origin}/auth/callback` },
+        email, options: { shouldCreateUser: false, emailRedirectTo: `${clientBaseUrl()}/auth/callback` },
       });
       if (error) throw error;
       setState("sent");

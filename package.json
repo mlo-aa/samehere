@@ -13,9 +13,7 @@
     "test": "vitest run",
     "seed:demo": "tsx scripts/seed-demo.ts",
     "reset:demo": "tsx scripts/seed-demo.ts --reset-only",
-    "demo:deposit": "tsx scripts/demo-deposit.ts",
-    "demo:cosign": "tsx scripts/demo-cosign.ts",
-    "demo:rehearsal": "tsx scripts/demo-rehearsal.ts"
+    "check:prerender": "node scripts/check-prerender.mjs"
   },
   "dependencies": {
     "@anthropic-ai/sdk": "^1.14.0",
@@ -24,10 +22,6 @@
     "@simplewebauthn/browser": "^14.0.0",
     "@simplewebauthn/server": "^14.1.0",
     "@solana/spl-token": "^0.4.15",
-    "@solana/wallet-adapter-base": "^0.9.28",
-    "@solana/wallet-adapter-phantom": "^0.9.30",
-    "@solana/wallet-adapter-react": "^0.15.40",
-    "@solana/wallet-adapter-react-ui": "^0.9.40",
     "@solana/web3.js": "^1.99.0",
     "@sqds/multisig": "^2.1.4",
     "@stellar/stellar-sdk": "^17.5.0",

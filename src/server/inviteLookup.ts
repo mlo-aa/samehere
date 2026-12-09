@@ -3,7 +3,7 @@ import "server-only";
 import type { SupabaseClient } from "@supabase/supabase-js";
 import { hashInviteToken, isInviteToken } from "@/domain/inviteLink";
 
-export interface InviteByLink { email: string; orgName: string; kind: "member" | "admin"; role?: "solicitante" | "lector" }
+export interface InviteByLink { orgId: string; email: string; orgName: string; kind: "member" | "admin"; role?: "solicitante" | "lector" }
 
 export async function findInviteByToken(admin: SupabaseClient, token: string): Promise<InviteByLink | null> {
   if (!isInviteToken(token)) return null;
@@ -14,5 +14,5 @@ export async function findInviteByToken(admin: SupabaseClient, token: string): P
   if (!row) return null;
   const { data: org } = await admin.from("organizations").select("name").eq("id", row.org_id).maybeSingle();
   if (!org) return null;
-  return { email: row.email, orgName: org.name, kind: m ? "member" : "admin", role: m ? (m.role as "solicitante" | "lector") : undefined };
+  return { orgId: row.org_id as string, email: row.email, orgName: org.name, kind: m ? "member" : "admin", role: m ? (m.role as "solicitante" | "lector") : undefined };
 }

@@ -39,7 +39,7 @@ export function supabaseDemoDb(admin: SupabaseClient): DemoDb {
 
     async createOrganization(i) {
       const { data, error } = await admin.rpc("create_organization", {
-        _user: i.userId, _name: i.name, _chain: "solana", _multisig_ref: i.treasury.multisigRef, _treasury_address: i.treasury.treasuryAddress,
+        _user: i.userId, _name: i.name, _chain: i.treasury.chain, _multisig_ref: i.treasury.multisigRef, _treasury_address: i.treasury.treasuryAddress,
         _asset: i.treasury.asset, _threshold: i.treasury.threshold, _display_name: i.displayName, _wallet: i.wallet,
       });
       if (error || !data) throw new Error(`create_organization: ${error?.message}`);

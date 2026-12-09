@@ -29,11 +29,29 @@ export interface VerifiedPayment { ok: boolean; reason?: string; signature: stri
 /** What the chain itself says about a treasury (source of truth for admin checks). Members are a set. */
 export interface TreasuryConfig { members: string[]; threshold: number; treasuryAddress: string }
 
+/** A proposal that is not a payment (Stellar contract v2): swap one admin for another, or run other contract code. */
+export interface TeamProposal {
+  id: string; kind: "replace" | "upgrade"; status: ProposalStatus; approvals: string[]; rejections: string[];
+  /** replace: the admin leaving (`old`) and the one arriving (`to`). upgrade: `wasmHash`. */
+  old?: string; to?: string; wasmHash?: string;
+  /** Opened before an emergency recovery replaced the team: it can no longer be voted or executed. */
+  stale: boolean;
+}
+/** What a v2 treasury says about changing its own team. `version` is 1 for the first contract, which cannot rotate admins. */
+export interface TeamControl {
+  version: number; owner: string | null; epoch: number; members: string[]; threshold: number;
+  proposals: TeamProposal[];
+  /** A pending emergency recovery: the team that takes over at `readyAt` (unix seconds) unless an admin cancels it. */
+  recovery: { admins: string[]; threshold: number; readyAt: number } | null;
+}
+
 // Used on the SERVER (no wallet needed)
 export interface ChainReader {
   readonly chain: ChainName;
   /** Reads membership, threshold and the deposit address from the chain. Throws if the treasury does not exist. */
   getTreasuryConfig(multisigRef: string): Promise<TreasuryConfig>;
+  /** Optional (Stellar contract v2): the rotation and recovery state. Absent on chains that cannot do it. */
+  getTeamControl?(multisigRef: string): Promise<TeamControl>;
   getTreasuryBalance(t: TreasuryRef): Promise<Units>;
   /**
    * Newest first. `untilSignature` is exclusive: stops at (and excludes) that signature.
@@ -61,9 +79,9 @@ export interface WalletPort {
   /** Signs arbitrary bytes (used to prove control of the wallet). Throws if the wallet cannot sign messages. */
   signMessage(message: Uint8Array): Promise<Uint8Array>;
   /**
-   * Optional. Embedded wallets (Pollar) never hand out a raw signature: they send a program call through their own service,
-   * under rules configured there. When present, the adapter uses it instead of signTransaction and gets the transaction
-   * signature back once the transaction was submitted. Solana: `instructions` are web3.js TransactionInstruction objects.
+   * Optional. A wallet that never hands out a raw signature but sends a program call through its own service. When present, the Solana
+   * adapter uses it instead of signTransaction and gets the transaction signature back once submitted. `instructions` are web3.js
+   * TransactionInstruction objects. The Stellar wallet (Pollar) does not use it: it signs the transaction XDR.
    */
   sendInstructions?(instructions: unknown[]): Promise<string>;
 }
@@ -86,5 +104,13 @@ export interface ChainSigner {
    * the last seat without the declared threshold. `member` absent = only change the threshold (finish a stuck setup).
    * Returns what the chain says afterwards.
    */
+  /** Optional (Stellar contract v2). Any admin opens a proposal to replace admin `old` by `next`; it needs the threshold's approvals, then `execute`. */
+  proposeReplace?(t: TreasuryRef, input: { old: string; next: string }, wallet: WalletPort): Promise<ProposalRef>;
+  /** Optional (Stellar contract v2). Opens a proposal to run other contract code (`wasmHash`, an uploaded WASM). */
+  proposeUpgrade?(t: TreasuryRef, wasmHash: string, wallet: WalletPort): Promise<ProposalRef>;
+  /** Optional (Stellar contract v2), EMERGENCY: the owner names the declared team that takes over after 7 days unless an admin cancels. */
+  startRecovery?(t: TreasuryRef, input: { admins: string[]; threshold: number }, wallet: WalletPort): Promise<void>;
+  cancelRecovery?(t: TreasuryRef, wallet: WalletPort): Promise<void>;
+  finishRecovery?(t: TreasuryRef, wallet: WalletPort): Promise<void>;
   addMember(t: TreasuryRef, input: { member?: string; newThreshold?: number; declared: { threshold: number; members: number } }, wallet: WalletPort): Promise<{ members: string[]; threshold: number }>;
 }

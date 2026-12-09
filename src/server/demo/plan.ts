@@ -1,4 +1,4 @@
-// Seeds the guide story. Everything that does not need a Phantom signature is done here, with no manual step.
+// Seeds the guide story. Everything is done here with throwaway testnet keys, with no manual step.
 // It talks to the world only through two small ports, so its order, repeatability and privacy are testable offline.
 import type { TreasuryRef } from "@/chain/port";
 import { receiptSha256 } from "@/domain/receipt";
@@ -19,8 +19,10 @@ export interface DemoDb {
 }
 
 export interface DemoChain {
-  /** A fresh 2-of-3 treasury created on devnet with the three test admin keys. */
+  /** A fresh 2-of-3 treasury created on Stellar testnet with the three test admin keys. */
   createTreasury(): Promise<TreasuryRef>;
+  /** The sponsor's real payment into the treasury (testnet). Returns the transaction hash. */
+  fundTreasury(t: TreasuryRef, units: string): Promise<string>;
   address(key: "admin-a" | "admin-b" | "admin-c" | "recipient"): string;
 }
 
@@ -39,9 +41,10 @@ export async function seedDemo(deps: { db: DemoDb; chain: DemoChain; adminEmail:
 
   const userId = await db.ensureUser(deps.adminEmail);
   const treasury = await chain.createTreasury();
-  log(`on-chain: 2-of-3 multisig ${treasury.multisigRef}, vault ${treasury.treasuryAddress}`);
+  log(`on-chain: 2-of-3 treasury ${treasury.multisigRef}`);
+  log(`on-chain: the sponsor paid ${usdc(STORY.incomeUnits)}: ${await chain.fundTreasury(treasury, STORY.incomeUnits)}`);
 
-  // The signed-in user is Admin B: the wallet imported in Phantom. (The server-side seed bypasses the signature
+  // The signed-in user is shown as Admin B. (The server-side seed bypasses the signature
   // challenge because it acts as the server; in the app itself nobody becomes admin without signing.)
   const orgId = await db.createOrganization({ userId, name: STORY.org, treasury, displayName: STORY.members[1].name, wallet: chain.address("admin-b") });
   await db.addMember({ orgId, displayName: STORY.members[0].name, role: "admin", wallet: chain.address("admin-a") });

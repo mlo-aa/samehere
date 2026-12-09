@@ -74,7 +74,7 @@ describe("SolanaSigner.addMember (Squads config transaction)", () => {
     const a = key();
     const r = rpc({ members: [a], threshold: 1 });
     const { wallet, calls } = embeddedWallet(a, () => {});
-    await expect(signAndSend(r.connection, wallet, [], [Keypair.generate()])).rejects.toThrow(/Phantom/);
+    await expect(signAndSend(r.connection, wallet, [], [Keypair.generate()])).rejects.toThrow(/co-sign/);
     expect(calls).toHaveLength(0);
   });
 

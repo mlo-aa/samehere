@@ -3,33 +3,37 @@ import { z } from "zod";
 import { createSupabaseAdmin } from "@/lib/supabase/admin";
 import { declaredTeamOf, getAdminContext } from "@/server/context";
 import { errorResponse, readerFor } from "@/server/http";
-import { checkInvite, inviteStage } from "@/server/adminTeam";
-import { loadInvites, readChainTeam } from "@/server/adminTeamIo";
-import { getLocale } from "@/i18n/server";
-import { deliverInvite, mintInviteLink, originOf } from "@/server/inviteLinks";
+import { checkReplaceInvite, checkSeat, inviteStage } from "@/server/adminTeam";
+import { loadInvites, readChainTeam, treasuryVersion, walletOfUser } from "@/server/adminTeamIo";
+import { appInviteLink, inviteExpiry, mintAppInvite, prettyCode } from "@/domain/appInvite";
+import { inviteLinkBase } from "@/lib/appUrl";
 
-const Invite = z.object({ email: z.string().trim().max(254) });
 const Revoke = z.object({ inviteId: z.uuid() });
+const Create = z.object({ replaces: z.string().regex(/^G[A-Z2-7]{55}$/).optional() });
 
-// An admin writes the email of a future admin. This grants NOTHING by itself: the person is an admin only once their wallet is a
-// member of the shared account on the chain. Allowed only while the team is being built (threshold 1) and a seat is free.
+// An admin creates an invitation for a future admin: a link + an 8-character code (no email, same as member invitations). This grants NOTHING by
+// itself: the person is an admin only once their wallet is a member of the shared account on the chain. Allowed only while the team is being built
+// (threshold 1) and a seat is free. The email is filled in when someone accepts, so the wallet steps after that match by it as before.
 export async function POST(request: Request, ctx: RouteContext<"/api/orgs/[id]/admins">) {
   try {
     const { id } = await ctx.params;
     const admin = createSupabaseAdmin();
     if (!admin) return NextResponse.json({ error: "Server is not configured" }, { status: 503 });
     const c = await getAdminContext(id);
-    const parsed = Invite.safeParse(await request.json().catch(() => null));
+    const reader = readerFor(c.org.chain);
+    const chain = await readChainTeam(reader, c.org.multisig_ref);
+    const parsed = Create.safeParse(await request.json().catch(() => ({})));
     if (!parsed.success) return NextResponse.json({ error: "Invalid request" }, { status: 400 });
-    const chain = await readChainTeam(readerFor(c.org.chain), c.org.multisig_ref);
+    const replaces = parsed.data.replaces;
     const invites = await loadInvites(admin, id);
-    const email = parsed.data.email.toLowerCase();
-    const { data: isMember } = await admin.rpc("email_is_member", { _org: id, _email: email });
-    const clean = checkInvite({ declared: declaredTeamOf(c.org), chain, invites, email, memberEmails: isMember === true ? [email] : [] });
-    const { tokenHash, link } = mintInviteLink(originOf(request));
-    const { error } = await admin.from("admin_invites").insert({ org_id: id, email: clean, invited_by: c.user.id, token_hash: tokenHash });
-    if (error) return NextResponse.json({ error: error.code === "23505" ? "That email already has an invitation." : "Could not save the invitation" }, { status: error.code === "23505" ? 409 : 500 });
-    return NextResponse.json({ ok: true, ...(await deliverInvite({ to: clean, org: c.org.name, link, locale: await getLocale() })) }, { status: 201 });
+    if (replaces) checkReplaceInvite({ version: await treasuryVersion(reader, c.org.multisig_ref), declared: declaredTeamOf(c.org), chain, invites, replaces, caller: await walletOfUser(admin, c.user.id) }); // a swap: no free seat needed
+    else checkSeat({ declared: declaredTeamOf(c.org), chain, invites });
+    const minted = mintAppInvite();
+    const expiresAt = inviteExpiry();
+    const { error } = await admin.from("admin_invites").insert({ org_id: id, invited_by: c.user.id, code_hash: minted.codeHash, token_hash: minted.tokenHash, expires_at: expiresAt, ...(replaces ? { replaces_wallet: replaces } : {}) });
+    if (error) return NextResponse.json({ error: "Could not save the invitation" }, { status: 500 });
+    const link = appInviteLink(inviteLinkBase(process.env, new URL(request.url).origin), minted.token);
+    return NextResponse.json({ ok: true, link, code: prettyCode(minted.code), org: c.org.name, expiresAt }, { status: 201 });
   } catch (e) {
     return errorResponse(e);
   }
@@ -55,7 +59,7 @@ export async function DELETE(request: Request, ctx: RouteContext<"/api/orgs/[id]
   }
 }
 
-// A new acceptance link for an admin invitation that is not on the shared account yet (the old link stops working).
+// A new link + code for an admin invitation nobody accepted yet (the old ones stop working).
 export async function PATCH(request: Request, ctx: RouteContext<"/api/orgs/[id]/admins">) {
   try {
     const { id } = await ctx.params;
@@ -68,10 +72,13 @@ export async function PATCH(request: Request, ctx: RouteContext<"/api/orgs/[id]/
     const inv = (await loadInvites(admin, id)).find((x) => x.id === parsed.data.inviteId);
     if (!inv) return NextResponse.json({ error: "Invitation not found" }, { status: 404 });
     if (["on_chain", "active"].includes(inviteStage(inv, chain))) return NextResponse.json({ error: "This person is already on the shared account." }, { status: 409 });
-    const { tokenHash, link } = mintInviteLink(originOf(request));
-    const { error } = await admin.from("admin_invites").update({ token_hash: tokenHash }).eq("id", inv.id).eq("org_id", id);
+    if (inv.accepted_at) return NextResponse.json({ error: "This invitation was already accepted." }, { status: 409 });
+    const minted = mintAppInvite();
+    const expiresAt = inviteExpiry();
+    const { error } = await admin.from("admin_invites").update({ code_hash: minted.codeHash, token_hash: minted.tokenHash, expires_at: expiresAt }).eq("id", inv.id).eq("org_id", id).is("accepted_at", null);
     if (error) return NextResponse.json({ error: "Could not create the link." }, { status: 400 });
-    return NextResponse.json({ ok: true, ...(await deliverInvite({ to: inv.email, org: c.org.name, link, locale: await getLocale() })) });
+    const link = appInviteLink(inviteLinkBase(process.env, new URL(request.url).origin), minted.token);
+    return NextResponse.json({ ok: true, link, code: prettyCode(minted.code), org: c.org.name, expiresAt });
   } catch (e) {
     return errorResponse(e);
   }

@@ -107,4 +107,17 @@ describe("New spending request", () => {
     type("Moneda", "CRC");
     expect(await screen.findByText(/Fuente: open\.er-api\.com/)).toBeTruthy();
   });
+  it("the AI reading fills the empty receipt fields", async () => {
+    const f = vi.mocked(fetch);
+    f.mockImplementation((async (url: string) => {
+      if (String(url).includes("receipts/read")) return { ok: true, json: async () => ({ status: "ok", suggestion: { provider: "Café Sol", amountUnits: "123450000", currency: "USD", date: "2026-12-01", category: "food", confidence: 0.8 } }) };
+      if (String(url).startsWith("/api/fx")) return { ok: true, json: async () => ({ rate: "1", source: "x", date: "2026-12-02" }) };
+      return { ok: true, json: async () => ({ valid: true, status: "ok" }) };
+    }) as never);
+    mount();
+    fireEvent.change(screen.getByLabelText("Receipt file"), { target: { files: [new File([new Uint8Array([1])], "r.png", { type: "image/png" })] } });
+    expect(await screen.findByText(/Suggested by AI/)).toBeTruthy();
+    expect((screen.getByLabelText("Provider") as HTMLInputElement).value).toBe("Café Sol");
+    expect((screen.getByLabelText("Receipt date") as HTMLInputElement).value).toBe("2026-12-01");
+  });
 });

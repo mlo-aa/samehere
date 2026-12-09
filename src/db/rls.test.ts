@@ -64,7 +64,7 @@ beforeAll(async () => {
     alter default privileges in schema public grant all on tables to anon, authenticated, service_role;
     alter default privileges in schema public grant all on sequences to anon, authenticated, service_role;
   `);
-  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql", "0006_passkeys.sql", "0007_passkey_sessions_rate_limits.sql", "0008_org_profile.sql", "0009_invite_links.sql", "0010_public_page_timeline.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
+  for (const m of ["0001_init.sql", "0002_demo_purge.sql", "0003_pending_invites.sql", "0004_invites_server_only.sql", "0005_org_admins_later.sql", "0006_passkeys.sql", "0007_passkey_sessions_rate_limits.sql", "0008_org_profile.sql", "0009_invite_links.sql", "0010_public_page_timeline.sql", "0011_user_wallets.sql", "0012_app_invites.sql", "0013_admin_app_invites.sql", "0014_pending_admin_invite_active.sql", "0015_team_rotation.sql", "0017_admin_invite_accept_atomic.sql", "0018_wallet_login_method.sql"]) await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations", m), "utf8"));
   await db.query(`select set_config('request.jwt.claim.role', 'service_role', false)`);
   await db.exec(`
     insert into auth.users (id, email) values
@@ -983,5 +983,267 @@ describe("public profile: fund photos and impact metrics (migration 0010)", () =
     expect(await up(U.alice, `update organizations set links = '[{"url":"https://a.test"}]' where id = '${ORG_A}'`)).toBe(1);
     for (const uid of [U.bob, U.carol, U.dave, U.eve]) expect(await up(uid, `update funds set public_profile = true where id = '${FUND_A}'`), uid).toBe(0);
     await as(as_(U.alice), async () => expectDenied(db.query(`update organizations set links = '[1,2,3,4,5,6]' where id = '${ORG_A}'`)));
+  });
+});
+
+describe("Wallets: one verified wallet per person (migration 0011)", () => {
+  const G1 = "G" + "A".repeat(55);
+  const G2 = "G" + "B".repeat(55);
+  const CTRL = "G" + "C".repeat(55);
+  const link = (uid: string, wallet = G1) => asServer(() => db.query(`select link_user_wallet('${uid}', '${wallet}', '${CTRL}')`));
+
+  it("only the server links a wallet; a person cannot write, and reads only their own", async () => {
+    await as(as_(U.bob), async () => expectDenied(db.query(`insert into user_wallets (user_id, wallet, control_key) values ('${U.bob}', '${G1}', '${CTRL}')`)));
+    await link(U.bob);
+    expect(await as(as_(U.bob), async () => (await db.query(`select * from user_wallets`)).rows.length)).toBe(1);
+    expect(await as(as_(U.carol), async () => (await db.query(`select * from user_wallets`)).rows.length)).toBe(0);
+    expect(await as({ role: "anon" }, async () => (await db.query(`select * from user_wallets`).catch(() => ({ rows: [] }))).rows.length)).toBe(0);
+    await as(as_(U.bob), async () => expectDenied(db.query(`select link_user_wallet('${U.bob}', '${G2}', '${CTRL}')`)));
+  });
+  it("copies the wallet, verified, to the person's member rows and never overwrites another wallet", async () => {
+    const row = (await db.query<{ wallet: string; wallet_verified_at: string | null }>(`select wallet, wallet_verified_at from members where id = '${M.bob}'`)).rows[0];
+    expect(row.wallet).toBe(G1);
+    expect(row.wallet_verified_at).not.toBeNull();
+    await expect(link(U.bob, G2)).rejects.toThrow(/wallet_conflict/);
+    expect((await db.query<{ wallet: string }>(`select wallet from user_wallets where user_id = '${U.bob}'`)).rows[0].wallet).toBe(G1);
+  });
+  it("a wallet belongs to one person only, and only a confirmed email resolves to its wallet", async () => {
+    await expect(link(U.carol, G1)).rejects.toThrow();
+    expect((await asServer(() => db.query<{ wallet_for_email: string | null }>(`select wallet_for_email('BOB@a.test')`))).rows[0].wallet_for_email).toBe(G1);
+    expect((await asServer(() => db.query<{ wallet_for_email: string | null }>(`select wallet_for_email('nobody@a.test')`))).rows[0].wallet_for_email).toBeNull();
+    await as(as_(U.bob), async () => expectDenied(db.query(`select wallet_for_email('bob@a.test')`)));
+  });
+  it("remembers the login method that linked the wallet (0018): the first one stays, only a replaced link overwrites it", async () => {
+    const q = async () => (await db.query<{ login_method: string | null }>(`select login_method from user_wallets where user_id = '${U.bob}'`)).rows[0].login_method;
+    const set = (m: string, force = false) => asServer(() => db.query(`select set_wallet_login_method('${U.bob}', '${m}', ${force})`));
+    expect(await q()).toBeNull();               // an existing row: method unknown
+    await set("google"); expect(await q()).toBe("google");
+    await set("email"); expect(await q()).toBe("google"); // the first one stays
+    await set("email", true); expect(await q()).toBe("email"); // a replaced link takes the new one
+    await set("bogus"); expect(await q()).toBe("email");   // unknown values are ignored
+    await as(as_(U.bob), async () => expectDenied(db.query(`select set_wallet_login_method('${U.bob}', 'google', true)`)));
+  });
+  it("0018 can be applied twice (idempotent)", async () => {
+    const sql = fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations/0018_wallet_login_method.sql"), "utf8");
+    await db.exec(sql); await db.exec(sql);
+  });
+  it("0011 can be applied twice (idempotent)", async () => {
+    const sql = fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations/0011_user_wallets.sql"), "utf8");
+    await db.exec(sql); await db.exec(sql);
+  });
+});
+
+describe("invites (migration 0012: app-generated invitations)", () => {
+  const server = { role: "service_role" as const };
+  const NEWBIE = "00000000-0000-4000-8000-0000006a0001";
+  const OTHER = "00000000-0000-4000-8000-0000006a0002";
+  const ins = (org: string, role: string, email: string | null, code: string, by: string, expires = "now() + interval '7 days'") =>
+    as(server, async () => (await db.query<{ id: string }>(`insert into invites (org_id, role, email, code_hash, token_hash, created_by, expires_at) values ($1,$2,$3,$4,$5,$6,${expires}) returning id`, [org, role, email, `c-${code}`, `t-${code}`, by])).rows[0].id);
+  const redeem = async (invite: string, user: string) => (await as(server, () => db.query<{ o: string | null }>(`select accept_app_invite($1, $2) as o`, [invite, user]))).rows[0].o;
+
+  beforeAll(async () => { await db.exec(`insert into auth.users (id, email) values ('${NEWBIE}','newbie@x.test'), ('${OTHER}','other@x.test')`); });
+
+  it("only the server writes; admins read their own org's invitations; everyone else reads nothing", async () => {
+    const a = await ins(ORG_A, "lector", null, "AAAA", U.alice);
+    await ins(ORG_B, "lector", null, "BBBB", U.dave);
+    await as(as_(U.alice), async () => {
+      await expectDenied(db.query(`insert into invites (org_id, role, code_hash, token_hash, created_by) values ('${ORG_A}','lector','x','y','${U.alice}')`));
+      await expectDenied(db.query(`update invites set role = 'solicitante' where id = '${a}'`));
+      await expectDenied(db.query(`delete from invites where id = '${a}'`));
+      expect((await db.query(`select 1 from invites where org_id = '${ORG_A}'`)).rows.length).toBeGreaterThan(0);
+      expect((await db.query(`select 1 from invites where org_id = '${ORG_B}'`)).rows).toHaveLength(0);
+    });
+    for (const uid of [U.bob, U.carol, U.eve]) await as(as_(uid), async () => expect((await db.query(`select 1 from invites`)).rows).toHaveLength(0));
+    await as({ role: "anon" }, () => expectDenied(db.query(`select * from invites`)));
+  });
+  it("the table refuses role admin and malformed emails, and the code hash is unique", async () => {
+    await expectDenied(ins(ORG_A, "admin", null, "ADM1", U.alice));
+    await expectDenied(ins(ORG_A, "lector", "Not An Email", "BAD1", U.alice));
+    await ins(ORG_A, "lector", null, "DUP1", U.alice);
+    await expectDenied(ins(ORG_A, "lector", null, "DUP1", U.alice));
+  });
+  it("redeeming makes the person a member with the invited role, once", async () => {
+    const id = await ins(ORG_A, "lector", null, "ONCE", U.alice);
+    expect(await redeem(id, NEWBIE)).toBe(ORG_A);
+    expect((await db.query<{ role: string }>(`select role from members where org_id = $1 and user_id = $2`, [ORG_A, NEWBIE])).rows[0].role).toBe("lector");
+    expect(await redeem(id, OTHER)).toBeNull(); // single use: the second person gets nothing
+    expect((await db.query(`select 1 from members where org_id = $1 and user_id = $2`, [ORG_A, OTHER])).rows).toHaveLength(0);
+  });
+  it("an expired invitation cannot be redeemed", async () => {
+    const id = await ins(ORG_A, "lector", null, "OLD1", U.alice, "now() - interval '1 minute'");
+    expect(await redeem(id, OTHER)).toBeNull();
+  });
+  it("an invitation locked to an email only works for that address", async () => {
+    const id = await ins(ORG_B, "solicitante", "newbie@x.test", "LOCK", U.dave);
+    expect(await redeem(id, OTHER)).toBeNull();
+    expect(await redeem(id, NEWBIE)).toBe(ORG_B);
+  });
+  it("redeeming never escalates an existing member and nobody can call it as a normal user", async () => {
+    const id = await ins(ORG_A, "lector", null, "ESC1", U.alice);
+    expect(await redeem(id, U.bob)).toBe(ORG_A); // bob is already a solicitante here
+    expect((await db.query<{ role: string }>(`select role from members where org_id = $1 and user_id = $2`, [ORG_A, U.bob])).rows[0].role).toBe("solicitante");
+    await as(as_(U.alice), () => expectDenied(db.query(`select accept_app_invite('${id}', '${U.alice}')`)));
+  });
+});
+
+describe("admin_invites by link + code (migration 0013)", () => {
+  const server = { role: "service_role" as const };
+  const NEW = "00000000-0000-4000-8000-0000007a0001";
+  const NEW2 = "00000000-0000-4000-8000-0000007a0002";
+  const mk = (code: string, over = "") => as(server, async () => (await db.query<{ id: string }>(`insert into admin_invites (org_id, invited_by, code_hash, token_hash ${over ? ", expires_at" : ""}) values ('${ORG_A}','${U.alice}','ac-${code}','at-${code}' ${over ? `, ${over}` : ""}) returning id`)).rows[0].id);
+  const accept = async (id: string, uid: string) => (await as(server, () => db.query<{ o: string | null }>(`select accept_admin_invite($1, $2) as o`, [id, uid]))).rows[0].o;
+  beforeAll(async () => { await db.exec(`insert into auth.users (id, email, email_confirmed_at) values ('${NEW}','newadmin@x.test', now()), ('${NEW2}','second@x.test', now())`); });
+
+  it("an invitation can exist without an email; accepting binds the accepting account's email, once", async () => {
+    const id = await mk("ONE1");
+    expect(await accept(id, NEW)).toBe(ORG_A);
+    const row = (await db.query<{ email: string; accepted_by: string }>(`select email, accepted_by from admin_invites where id = $1`, [id])).rows[0];
+    expect(row).toMatchObject({ email: "newadmin@x.test", accepted_by: NEW });
+    expect(await accept(id, NEW2)).toBeNull(); // single use
+  });
+  it("an expired invitation cannot be accepted, and nobody but the server can call it", async () => {
+    const id = await mk("OLD2", "now() - interval '1 minute'");
+    expect(await accept(id, NEW2)).toBeNull();
+    await as(as_(U.alice), () => expectDenied(db.query(`select accept_admin_invite('${id}', '${U.alice}')`)));
+  });
+  it("the same email cannot hold two invitations in one organization (second accept returns null, not an error)", async () => {
+    const a = await mk("TWO1"), b = await mk("TWO2");
+    expect(await accept(a, NEW2)).toBe(ORG_A);
+    expect(await accept(b, NEW2)).toBeNull();
+  });
+});
+
+describe("has_pending_admin_invite (migration 0014)", () => {
+  const server = { role: "service_role" as const };
+  const P = "00000000-0000-4000-8000-0000007b0001";
+  const pending = async (uid: string, email: string) => {
+    await db.query(`select set_config('request.jwt.claim.email', $1, false)`, [email]);
+    try { return (await as(as_(uid), () => db.query<{ p: boolean }>(`select has_pending_admin_invite() as p`))).rows[0].p; }
+    finally { await db.query(`select set_config('request.jwt.claim.email', '', false)`); }
+  };
+  beforeAll(async () => {
+    await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations/0014_pending_admin_invite_active.sql"), "utf8")); // the 0005 idempotency test above re-created the old function
+    await db.exec(`insert into auth.users (id, email, email_confirmed_at) values ('${P}','pend@x.test', now())`);
+    await as(server, () => db.query(`insert into admin_invites (org_id, invited_by, email) values ($1, $2, 'pend@x.test')`, [ORG_A, U.alice]));
+  });
+  it("is true while the invited person is not yet an admin, false once they are one or were added on chain", async () => {
+    expect(await pending(P, "pend@x.test")).toBe(true);
+    await as(server, () => db.query(`update admin_invites set added_on_chain_at = now() where email = 'pend@x.test'`));
+    expect(await pending(P, "pend@x.test")).toBe(false);
+  });
+  it("is false for someone who already is an admin of that organization even if the invitation row is still open", async () => {
+    await as(server, () => db.query(`insert into admin_invites (org_id, invited_by, email) values ($1, $2, 'alice@x.test') on conflict do nothing`, [ORG_A, U.alice]));
+    expect(await pending(U.alice, "alice@x.test")).toBe(false);
+  });
+});
+
+describe("sync_team_roles (migration 0015)", () => {
+  const server = { role: "service_role" as const };
+  const W1 = "G" + "Q".repeat(55), W2 = "G" + "R".repeat(55), W3 = "G" + "S".repeat(55);
+  const X = "00000000-0000-4000-8000-0000007c0001", Y = "00000000-0000-4000-8000-0000007c0002";
+  const run = (wallets: string[] | null) => as(server, () => db.query<{ n: number }>(`select sync_team_roles($1, $2) as n`, [ORG_A, wallets]));
+  const role = async (uid: string) => (await db.query<{ role: string }>(`select role from members where org_id = $1 and user_id = $2`, [ORG_A, uid])).rows[0]?.role;
+  beforeAll(async () => {
+    await db.exec(`insert into auth.users (id, email, email_confirmed_at) values ('${X}','x7c@x.test', now()), ('${Y}','y7c@x.test', now())`);
+    await as(server, async () => {
+      await db.query(`insert into members (org_id, user_id, display_name, role, wallet, wallet_verified_at) values ($1, $2, 'Leaving', 'admin', $3, now())`, [ORG_A, X, W1]);
+      await db.query(`insert into members (org_id, user_id, display_name, role) values ($1, $2, 'Arriving', 'lector')`, [ORG_A, Y]);
+      await db.query(`insert into user_wallets (user_id, wallet, control_key) values ($1, $2, $3)`, [Y, W2, W3]);
+    });
+  });
+  it("does nothing with an empty list, and nobody but the server can call it", async () => {
+    expect((await run([])).rows[0].n).toBe(0);
+    expect((await run(null)).rows[0].n).toBe(0);
+    expect(await role(X)).toBe("admin");
+    await as(as_(U.alice), () => expectDenied(db.query(`select sync_team_roles('${ORG_A}', array['${W1}'])`)));
+  });
+  it("demotes the admin whose wallet left the shared account and promotes the verified wallet that joined it", async () => {
+    await run([W2, W3]);
+    expect(await role(X)).toBe("lector");
+    expect(await role(Y)).toBe("admin");
+    const ev = await db.query<{ type: string }>(`select type from events where org_id = $1 and type in ('admin.removed') `, [ORG_A]);
+    expect(ev.rows.length).toBeGreaterThan(0);
+  });
+});
+
+describe("admin invitation accepted atomically (migration 0017)", () => {
+  const server = { role: "service_role" as const };
+  const ZEEK = "10000000-0000-4000-8000-0000000000e1", OTHER = "10000000-0000-4000-8000-0000000000e2";
+  const Z1 = "00000000-0000-4000-8000-0000007d0001", Z2 = "00000000-0000-4000-8000-0000007d0002";
+  const W1 = "G" + "T".repeat(55), W2 = "G" + "U".repeat(55);
+  const q = <T extends object>(sql: string, args: unknown[] = []) => as(server, () => db.query<T>(sql, args));
+  const pendingFor = async (uid: string, email: string) => {
+    await db.query(`select set_config('request.jwt.claim.email', $1, false)`, [email]);
+    try { return (await as(as_(uid), () => db.query<{ o: string }>(`select pending_admin_invite_orgs() as o`))).rows.map((r) => r.o); }
+    finally { await db.query(`select set_config('request.jwt.claim.email', '', false)`); }
+  };
+  const members = async (org: string, uid: string) => (await db.query<{ role: string; wallet: string }>(`select role, wallet from members where org_id = $1 and user_id = $2`, [org, uid])).rows;
+  const events = async (org: string) => (await db.query<{ n: number }>(`select count(*)::int as n from events where org_id = $1 and type = 'admin.activated'`, [org])).rows[0].n;
+  const invite = async (uid: string, org: string) => (await db.query<{ accepted_at: string | null; accepted_by: string | null }>(`select accepted_at, accepted_by from admin_invites where org_id = $1 and email = (select lower(email) from auth.users where id = $2)`, [org, uid])).rows[0];
+
+  beforeAll(async () => {
+    await db.exec(fs.readFileSync(path.resolve(process.cwd(), "supabase/migrations/0017_admin_invite_accept_atomic.sql"), "utf8")); // earlier tests re-created the older functions
+    await db.exec(`insert into auth.users (id, email, email_confirmed_at) values ('${Z1}','zeek@x.test', now()), ('${Z2}','zeek2@x.test', now())`);
+    await db.exec(`insert into organizations (id, name, multisig_ref, treasury_address, asset, threshold, created_by) values
+      ('${ZEEK}','ZEEK','msZeek','tZeek','{"code":"USDC","id":"m","decimals":7}',2,'${U.alice}'),
+      ('${OTHER}','Other','msOther','tOther','{"code":"USDC","id":"m","decimals":7}',2,'${U.alice}')`);
+    await q(`insert into user_wallets (user_id, wallet, control_key) values ($1, $2, $2), ($3, $4, $4)`, [Z1, W1, Z2, W2]);
+    // The real case: the wallet is linked and was added on chain, but nobody accepted the invitation and there is no members row.
+    await q(`insert into admin_invites (org_id, invited_by, email, wallet, wallet_linked_at, added_on_chain_at) values ($1, $2, 'zeek@x.test', $3, now(), now())`, [ZEEK, U.alice, W1]);
+  });
+
+  it("the half-done invitation is pending, then reconcile completes it: accepted, member admin with the wallet, one event", async () => {
+    expect(await pendingFor(Z1, "zeek@x.test")).toEqual([ZEEK]);
+    expect((await q<{ n: number }>(`select reconcile_admin_invites($1) as n`, [Z1])).rows[0].n).toBe(1);
+    expect(await members(ZEEK, Z1)).toEqual([{ role: "admin", wallet: W1 }]);
+    const inv = await invite(Z1, ZEEK);
+    expect(inv.accepted_at).not.toBeNull();
+    expect(inv.accepted_by).toBe(Z1);
+    expect(await events(ZEEK)).toBe(1);
+    expect(await pendingFor(Z1, "zeek@x.test")).toEqual([]);
+  });
+  it("is idempotent: running it again changes nothing and logs nothing more", async () => {
+    expect((await q<{ n: number }>(`select reconcile_admin_invites($1) as n`, [Z1])).rows[0].n).toBe(0);
+    await q(`select activate_invited_admin($1, $2, $3, 'zeek')`, [Z1, ZEEK, W1]);
+    expect((await db.query<{ n: number }>(`select count(*)::int as n from members where org_id = $1 and user_id = $2`, [ZEEK, Z1])).rows[0].n).toBe(1);
+    expect(await events(ZEEK)).toBe(1);
+  });
+  it("seat_admin_invites marks the wallet as added AND completes the acceptance in the same call", async () => {
+    await q(`insert into admin_invites (org_id, invited_by, email, wallet, wallet_linked_at) values ($1, $2, 'zeek2@x.test', $3, now())`, [ZEEK, U.alice, W2]);
+    expect(await members(ZEEK, Z2)).toEqual([]);
+    expect((await q<{ n: number }>(`select seat_admin_invites($1, $2) as n`, [ZEEK, [W1, W2]])).rows[0].n).toBe(1);
+    expect(await members(ZEEK, Z2)).toEqual([{ role: "admin", wallet: W2 }]);
+    expect((await invite(Z2, ZEEK)).accepted_by).toBe(Z2);
+    expect((await q<{ n: number }>(`select seat_admin_invites($1, $2) as n`, [ZEEK, [W1, W2]])).rows[0].n).toBe(0);
+    expect(await events(ZEEK)).toBe(2);
+    expect((await q<{ n: number }>(`select seat_admin_invites($1, $2) as n`, [ZEEK, []])).rows[0].n).toBe(0); // never runs with an empty list
+  });
+  it("a replaced admin (now a reader) is not promoted again by a reconcile", async () => {
+    await q(`update members set role = 'lector' where org_id = $1 and user_id = $2`, [ZEEK, Z2]);
+    expect((await q<{ n: number }>(`select reconcile_admin_invites($1) as n`, [Z2])).rows[0].n).toBe(0);
+    expect((await members(ZEEK, Z2))[0].role).toBe("lector");
+  });
+  it("does not complete an invitation whose wallet is not the one the person proved, or that is not on chain yet", async () => {
+    await q(`insert into admin_invites (org_id, invited_by, email, wallet, wallet_linked_at, added_on_chain_at) values ($1, $2, 'zeek2@x.test', $3, now(), now())`, [OTHER, U.alice, "G" + "V".repeat(55)]);
+    expect((await q<{ n: number }>(`select reconcile_admin_invites($1) as n`, [Z2])).rows[0].n).toBe(0);
+    await q(`update admin_invites set wallet = $1, added_on_chain_at = null where org_id = $2 and email = 'zeek2@x.test'`, [W2, OTHER]);
+    expect((await q<{ n: number }>(`select reconcile_admin_invites($1) as n`, [Z2])).rows[0].n).toBe(0);
+    expect(await members(OTHER, Z2)).toEqual([]);
+  });
+  it("pending means: not accepted, not expired, the organization exists and no members row. With several, the newest comes first", async () => {
+    expect(await pendingFor(Z2, "zeek2@x.test")).toEqual([OTHER]); // ZEEK: already a member (a reader); OTHER: still open
+    await q(`update admin_invites set expires_at = now() - interval '1 day' where org_id = $1 and email = 'zeek2@x.test'`, [OTHER]);
+    expect(await pendingFor(Z2, "zeek2@x.test")).toEqual([]);
+    await q(`update admin_invites set expires_at = now() + interval '7 days', accepted_at = now() where org_id = $1 and email = 'zeek2@x.test'`, [OTHER]);
+    expect(await pendingFor(Z2, "zeek2@x.test")).toEqual([]);
+    await q(`update admin_invites set accepted_at = null where org_id = $1 and email = 'zeek2@x.test'`, [OTHER]);
+    await q(`insert into admin_invites (org_id, invited_by, email, created_at) values ($1, $2, 'zeek2@x.test', now() + interval '1 minute') on conflict do nothing`, [ORG_B, U.alice]);
+    expect(await pendingFor(Z2, "zeek2@x.test")).toEqual([ORG_B, OTHER]);
+    expect(await pendingFor(Z2, "someone-else@x.test")).toEqual([]);
+  });
+  it("only the server can reconcile or seat", async () => {
+    await as(as_(U.alice), () => expectDenied(db.query(`select reconcile_admin_invites('${Z1}')`)));
+    await as(as_(U.alice), () => expectDenied(db.query(`select seat_admin_invites('${ZEEK}', array['${W1}'])`)));
+    await as(as_(U.alice), () => expectDenied(db.query(`select reconcile_org_admin_invites('${ZEEK}')`)));
   });
 });

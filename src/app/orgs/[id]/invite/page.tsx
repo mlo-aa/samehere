@@ -4,6 +4,7 @@ import Link from "next/link";
 import { createSupabaseServer } from "@/lib/supabase/server";
 import InvitePanel from "./InvitePanel";
 import AdminsPanel from "./AdminsPanel";
+import TeamRotation from "./TeamRotation";
 import { treasuryOf, type OrgRow } from "@/server/context";
 import PageHeader from "@/components/ui/PageHeader";
 import { getT } from "@/i18n/server";
@@ -23,14 +24,15 @@ async function Content({ params }: { params: PageProps<"/orgs/[id]/invite">["par
   const { data: me } = await supabase.from("members").select("role").eq("org_id", id).eq("user_id", user.id).maybeSingle();
   if (!org || me?.role !== "admin") notFound();
 
-  // Read with the admin's own session: RLS only returns this organization's invitations, and only to its admins.
-  const { data: invites } = await supabase.from("pending_invites").select("id, email, role, invited_by").eq("org_id", id).order("created_at");
+  // Read with the admin's own session: RLS only returns this organization's invitations, and only to its admins. Used and expired ones are not "pending".
+  const { data: invites } = await supabase.from("invites").select("id, email, role, created_by, expires_at").eq("org_id", id).is("used_at", null).gt("expires_at", new Date().toISOString()).order("created_at");
   return (
     <div className="page">
       <Link href={`/orgs/${id}`} className="back-link">{t("Back")}</Link>
       <AdminsPanel orgId={id} treasury={treasuryOf(org as unknown as OrgRow)} />
-      <PageHeader title={t("Invitations")} help={t("Add an email and a role for {name}. You get a link to copy or share on WhatsApp, and we email it when emails are set up. The person joins when they open the sign-in link sent to their address.", { name: org.name })} />
-      <InvitePanel orgId={id} invites={(invites ?? []).map((i) => ({ id: i.id, email: i.email, role: i.role, mine: i.invited_by === user.id }))} />
+      {org.chain === "stellar" && <TeamRotation orgId={id} treasury={treasuryOf(org as unknown as OrgRow)} />}
+      <PageHeader title={t("Invitations")} help={t("Pick a role for {name} and press Invite. You get a link and an 8-character code, valid for 7 days and for one person. Share them by WhatsApp or however you like: nothing is emailed.", { name: org.name })} />
+      <InvitePanel orgId={id} invites={(invites ?? []).map((i) => ({ id: i.id, email: i.email, role: i.role, mine: i.created_by === user.id, expiresAt: i.expires_at }))} />
     </div>
   );
 }

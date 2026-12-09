@@ -5,13 +5,15 @@ import { errorResponse } from "@/server/http";
 import { getLocale } from "@/i18n/server";
 import { deliverInvite, mintInviteLink, originOf } from "@/server/inviteLinks";
 
-// Revoke one of the invitations this admin made in this organization. An id from another organization (or from another admin) is "not found".
+// Revoke one of the invitations (app invitations first, then the legacy email ones) this admin made in this organization. An id from another organization (or from another admin) is "not found".
 export async function DELETE(_request: Request, ctx: RouteContext<"/api/orgs/[id]/invites/[inviteId]">) {
   try {
     const { id, inviteId } = await ctx.params;
     const { user } = await getAdminContext(id);
     const admin = createSupabaseAdmin();
     if (!admin) return NextResponse.json({ error: "Server is not configured" }, { status: 503 });
+    const mine = await admin.from("invites").delete().eq("id", inviteId).eq("org_id", id).eq("created_by", user.id).is("used_at", null).select("id");
+    if (!mine.error && mine.data?.length) return NextResponse.json({ ok: true });
     const { data, error } = await admin.from("pending_invites").delete().eq("id", inviteId).eq("org_id", id).eq("invited_by", user.id).select("id");
     if (error) return NextResponse.json({ error: "Could not revoke the invitation." }, { status: 400 });
     if (!data?.length) return NextResponse.json({ error: "Invitation not found" }, { status: 404 });

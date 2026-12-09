@@ -85,3 +85,40 @@ describe.skipIf(!run)("stellar testnet: 2-of-3 treasury with our contract", () =
     expect(await reader.getTreasuryBalance(t)).toBe("4990000000");
   }, 600_000);
 });
+
+describe.skipIf(!run)("stellar testnet: contract v2 team rotation and emergency recovery", () => {
+  it("replaces an admin by threshold, and the owner's recovery can be started and cancelled by an admin", async () => {
+    const cfg = { rpcUrl: DEFAULT_SOROBAN_RPC, wasmHash: process.env.STELLAR_WASM_HASH };
+    const reader = new StellarReader(cfg);
+    const signer = new StellarSigner(cfg);
+    const [a, b, c, n, x, y, z] = await Promise.all([funded(), funded(), funded(), funded(), funded(), funded(), funded()]);
+    const [wa, wb, wc, wn] = [a, b, c, n].map((k) => new KeypairStellarWallet(k));
+    const asset = { code: "USDC", id: "USDC-GBBD47IF6LWK7P7MDEVSCWR7DPUWV3NY3DTQEVFL4NAT4AQH3ZLLFLA5", decimals: 7 };
+    const t = await signer.createTreasury({ members: [wa.address], threshold: 1, asset, declared: D }, wa);
+    await signer.addMember(t, { member: wb.address, declared: D }, wa);
+    await signer.addMember(t, { member: wc.address, newThreshold: 2, declared: D }, wa);
+    const before = await reader.getTeamControl!(t.multisigRef);
+    expect(before).toMatchObject({ version: 2, owner: wa.address, threshold: 2, recovery: null });
+
+    // any admin (b) proposes to replace c by n; two approvals; execute
+    const p = await signer.proposeReplace!(t, { old: wc.address, next: wn.address }, wb);
+    await signer.approve(t, p, wa);
+    await signer.approve(t, p, wb);
+    await signer.execute(t, p, wa);
+    const after = await reader.getTeamControl!(t.multisigRef);
+    expect(after.members).toContain(wn.address);
+    expect(after.members).not.toContain(wc.address);
+    expect(after.proposals[0]).toMatchObject({ kind: "replace", status: "ejecutada", old: wc.address, to: wn.address });
+
+    // emergency: only the owner starts it, any admin cancels it
+    const team = [x, y, z].map((k) => k.publicKey());
+    await expect(signer.startRecovery!(t, { admins: team, threshold: 2 }, wb)).rejects.toThrow();
+    await signer.startRecovery!(t, { admins: team, threshold: 2 }, wa);
+    const rec = (await reader.getTeamControl!(t.multisigRef)).recovery;
+    expect(rec?.admins).toEqual(team);
+    expect(rec!.readyAt).toBeGreaterThan(Date.now() / 1000 + 6 * 24 * 3600);
+    await expect(signer.finishRecovery!(t, wa)).rejects.toThrow(); // too early
+    await signer.cancelRecovery!(t, wn);
+    expect((await reader.getTeamControl!(t.multisigRef)).recovery).toBeNull();
+  }, 240_000);
+});

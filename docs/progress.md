@@ -1,3 +1,5 @@
+> **OBSOLETE (historical log).** This file is the hackathon-era work log, written when samehere ran on Solana devnet (Squads, Phantom). None of that is the current product. samehere now runs on **Stellar testnet** with **Pollar** wallets and the **treasury contract v2** (`contracts/`). For the current state read [`README.md`](../README.md), [`architecture.md`](architecture.md) and [`known-issues.md`](known-issues.md). Kept only as history; its production domain is https://samehereapp.vercel.app.
+
 > Internal working notes (Spanish), not product documentation.
 
 # Progreso
@@ -33,6 +35,15 @@ Sebastián aprobó que la tesorería v2 sea cuenta de contrato para autorizar `f
 - **Tests:** `cargo +1.88.0 test -p samehere-treasury --locked` — 21 passed. El positivo arma el árbol real de `fund_escrow` + `transfer` y lo autoriza una vez. Fallan a propósito: otro monto, otro escrow, otro token, otra función, un context de más, un replay, una sola aprobación, una propuesta vencida, y el intento del admin que inicializó (no hay otra llave).
 - **Fondeo en testnet:** no se reintentó. Este entorno no tiene `x-api-key` de Trustless Work. Sin esa clave la API responde 401 `AUTH_CREDENTIAL_MISSING` y no evalúa el signer. No se inventó ni se buscó una clave.
 - **Flujo de proveedores:** no se escribió. El gasto, la aprobación 2 de 3 y el "Pagado" verificado siguen igual.
+
+## Merge de `main` (PRs #29 a #33) en esta rama
+
+`git merge origin/main` (`e43fec0`), sin rebase. Conflictos solo en `contracts/README.md`, `contracts/treasury/src/lib.rs` y `contracts/treasury/src/test.rs`. En los tres mandó la versión de `main` y encima quedó `__check_auth`.
+
+- **Qué se conservó de `main`:** rotación `propose_replace` (2 de 3, el owner sigue el asiento), `propose_upgrade(creator, wasm_hash)` sin expiración, recuperación de emergencia (7 días, solo el owner, sube `epoch`), feature `v3`, y los errores 15 a 20 (`Stale` … `InvalidRecovery`). La firma vieja de `propose_upgrade(creator, wasm_hash, expiration)` y los errores 15 a 17 de esta rama no se desplegaron nunca; no se adivinó una mezcla.
+- **`__check_auth`:** propuesta aparte (`propose_auth` / `approve_auth`), no un `kind` más del pago. Errores nuevos `AuthMismatch 21`, `Expired 22`, `Consumed 23`. Guarda el `epoch`. Al usarla, si el `epoch` cambió o si algún admin que aprobó ya no está sentado, devuelve `Stale` y no la consume. Reemplazar a quien no votó no la invalida. El owner y la recuperación no autorizan el fondeo solos.
+- **Tests:** `cargo +1.88.0 test -p samehere-treasury --locked` — 33 passed. Con `--features v3` — 33 passed (cambia el test del equipo incompleto). El caso nuevo que falla a propósito: una auth aprobada por dos admins, después se rota a uno de esos dos, y `__check_auth` da `Stale` sin consumirla. También queda `Stale` después de `finish_recovery`.
+- **Hash:** el WASM desplegado sigue siendo `b067acd1…10fe`. Un build de esta rama no da ese hash. No se subió nada. Sigue haciendo falta la revisión de Soroban antes de plata real. No hay `x-api-key`; el fondeo en testnet no se reintentó.
 
 ## Estado actual
 

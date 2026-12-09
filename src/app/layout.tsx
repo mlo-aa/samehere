@@ -4,6 +4,8 @@ import AppHeader from "@/components/AppHeader";
 import PwaSetup from "@/components/PwaSetup";
 import PointerFx from "@/components/PointerFx";
 import { ToastProvider } from "@/components/ui/Toaster";
+import { WalletProvider } from "@/chain/stellar/pollar/PollarWallet";
+import WalletDiagnostics from "@/components/WalletDiagnostics";
 import { BRAND, SITE_URL } from "@/config/brand";
 import { openGraphBase } from "@/config/seo";
 import { THEME_COLOR } from "./manifest";
@@ -18,7 +20,6 @@ export const viewport: Viewport = { themeColor: THEME_COLOR, width: "device-widt
 export const metadata: Metadata = {
   applicationName: BRAND.name,
   appleWebApp: { capable: true, title: BRAND.name, statusBarStyle: "default" },
-  icons: { apple: "/icons/apple-touch-icon.png" },
   metadataBase: new URL(SITE_URL),
   title: { default: BRAND.name, template: `%s · ${BRAND.name}` },
   description: BRAND.tagline,
@@ -32,10 +33,13 @@ export default function RootLayout({ children }: LayoutProps<"/">) {
       <body className="min-h-full flex flex-col">
         <PointerFx />
         <ToastProvider>
+          <WalletProvider>
           <AppHeader />
           {/* The only <main> of the app: pages render a <div>, so two pages that coexist during a navigation never give two landmarks. */}
           <PwaSetup />
           <main className="flex flex-1 flex-col">{children}</main>
+          <WalletDiagnostics />
+          </WalletProvider>
         </ToastProvider>
       </body>
     </html>
