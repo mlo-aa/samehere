@@ -11,8 +11,13 @@
 //!   with a 7-day wait; any current admin can `cancel_recovery` during it. It exists for the case where so many admins lost
 //!   their keys that the threshold can never be reached again.
 //! * `execute` pays the recipient through the asset's SAC and publishes an `executed` event with the receipt fingerprint (memo).
+//! * `__check_auth` lets this contract authorize one exact Trustless Work `fund_escrow` (the escrow call and the SAC
+//!   `transfer` inside it) after a separate 2-of-3 auth proposal. The owner and the emergency recovery cannot use it.
+//!   Replacing an admin who approved that proposal, or finishing a recovery, makes it unusable.
 use soroban_sdk::{
-    contract, contracterror, contractimpl, contracttype, symbol_short, token, Address, BytesN, Env, Vec,
+    auth::{Context, CustomAccountInterface},
+    contract, contracterror, contractimpl, contracttype, symbol_short, token, Address, BytesN, Env,
+    Map, Symbol, TryIntoVal, Val, Vec,
 };
 
 #[contracterror]
@@ -40,6 +45,12 @@ pub enum Error {
     NoRecovery = 18,
     TooEarly = 19,
     InvalidRecovery = 20,
+    /// An auth context is not the one the proposal approved.
+    AuthMismatch = 21,
+    /// The auth proposal's ledger deadline has passed.
+    Expired = 22,
+    /// This auth approval was already used.
+    Consumed = 23,
 }
 
 /// The contract version (the app reads it to tell v2 treasuries from v1, which has no such function).
@@ -54,6 +65,8 @@ enum Key {
     Count,
     Proposal(u64),
     Recovery,
+    AuthCount,
+    Auth(u64),
 }
 
 #[contracttype]
@@ -84,6 +97,31 @@ pub const ACTIVE: u32 = 0;
 pub const APPROVED: u32 = 1;
 pub const EXECUTED: u32 = 2;
 pub const REJECTED: u32 = 3;
+/// An auth approval that `__check_auth` already consumed. Payment, replace and upgrade proposals never use this.
+pub const CONSUMED: u32 = 4;
+
+/// One invocation the treasury is allowed to authorize. `counterparty` is the escrow.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AuthCall {
+    pub contract: Address,
+    pub fn_name: Symbol,
+    pub amount: i128,
+    pub counterparty: Address,
+    pub token: Address,
+}
+
+/// A threshold approval of an exact auth tree, valid until `expiration` (a ledger sequence) and only for `epoch`.
+#[contracttype]
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct AuthProposal {
+    pub calls: Vec<AuthCall>,
+    pub expiration: u32,
+    pub approvals: Vec<Address>,
+    pub rejections: Vec<Address>,
+    pub status: u32,
+    pub epoch: u32,
+}
 
 /// What a proposal does: 0 pays `to`, 1 replaces admin `old` by `to`, 2 upgrades the contract to the code whose hash is `memo`.
 pub const PAY: u32 = 0;
@@ -105,7 +143,10 @@ pub struct Proposal {
 }
 
 fn config(env: &Env) -> Result<Config, Error> {
-    env.storage().instance().get(&Key::Config).ok_or(Error::NotInitialized)
+    env.storage()
+        .instance()
+        .get(&Key::Config)
+        .ok_or(Error::NotInitialized)
 }
 
 fn save(env: &Env, c: &Config) {
@@ -114,7 +155,11 @@ fn save(env: &Env, c: &Config) {
 
 fn require_admin(c: &Config, who: &Address) -> Result<(), Error> {
     who.require_auth();
-    if c.admins.contains(who) { Ok(()) } else { Err(Error::NotAdmin) }
+    if c.admins.contains(who) {
+        Ok(())
+    } else {
+        Err(Error::NotAdmin)
+    }
 }
 
 fn ready(c: &Config) -> bool {
@@ -122,16 +167,111 @@ fn ready(c: &Config) -> bool {
 }
 
 /// Stores a new active proposal and returns its id.
-fn open(env: &Env, c: &Config, kind: u32, to: Address, amount: i128, memo: BytesN<32>, old: Option<Address>) -> u64 {
+fn open(
+    env: &Env,
+    c: &Config,
+    kind: u32,
+    to: Address,
+    amount: i128,
+    memo: BytesN<32>,
+    old: Option<Address>,
+) -> u64 {
     let id: u64 = env.storage().instance().get(&Key::Count).unwrap_or(0) + 1;
     env.storage().instance().set(&Key::Count, &id);
-    let p = Proposal { to, amount, memo, approvals: Vec::new(env), rejections: Vec::new(env), status: ACTIVE, kind, old, epoch: c.epoch };
+    let p = Proposal {
+        to,
+        amount,
+        memo,
+        approvals: Vec::new(env),
+        rejections: Vec::new(env),
+        status: ACTIVE,
+        kind,
+        old,
+        epoch: c.epoch,
+    };
     env.storage().persistent().set(&Key::Proposal(id), &p);
     id
 }
 
 fn proposal(env: &Env, id: u64) -> Result<Proposal, Error> {
-    env.storage().persistent().get(&Key::Proposal(id)).ok_or(Error::NoSuchProposal)
+    env.storage()
+        .persistent()
+        .get(&Key::Proposal(id))
+        .ok_or(Error::NoSuchProposal)
+}
+
+fn next_id(env: &Env, key: &Key) -> u64 {
+    let id: u64 = env.storage().instance().get(key).unwrap_or(0) + 1;
+    env.storage().instance().set(key, &id);
+    id
+}
+
+fn auth_proposal(env: &Env, id: u64) -> Result<AuthProposal, Error> {
+    env.storage()
+        .persistent()
+        .get(&Key::Auth(id))
+        .ok_or(Error::NoSuchProposal)
+}
+
+fn fund_symbol(env: &Env) -> Symbol {
+    Symbol::new(env, "fund_escrow")
+}
+
+fn transfer_symbol(env: &Env) -> Symbol {
+    Symbol::new(env, "transfer")
+}
+
+fn token_in_escrow_arg(env: &Env, val: &Val) -> Option<Address> {
+    let obj: Map<Symbol, Val> = val.try_into_val(env).ok()?;
+    let trustline: Val = obj.get(Symbol::new(env, "trustline"))?;
+    let inner: Map<Symbol, Val> = trustline.try_into_val(env).ok()?;
+    let addr: Val = inner.get(Symbol::new(env, "address"))?;
+    addr.try_into_val(env).ok()
+}
+
+fn address_arg(env: &Env, args: &Vec<Val>, i: u32) -> Option<Address> {
+    args.get(i).and_then(|v| v.try_into_val(env).ok())
+}
+
+fn amount_arg(env: &Env, args: &Vec<Val>, i: u32) -> Option<i128> {
+    args.get(i).and_then(|v| v.try_into_val(env).ok())
+}
+
+/// Same contract, same function, and the canonical arguments. Any other shape is a mismatch.
+fn call_matches(env: &Env, treasury: &Address, call: &AuthCall, ctx: &Context) -> bool {
+    let Context::Contract(c) = ctx else {
+        return false;
+    };
+    if c.contract != call.contract || c.fn_name != call.fn_name || c.args.len() != 3 {
+        return false;
+    }
+    if call.fn_name == fund_symbol(env) {
+        return call.contract == call.counterparty
+            && address_arg(env, &c.args, 0).as_ref() == Some(treasury)
+            && amount_arg(env, &c.args, 2) == Some(call.amount)
+            && c.args
+                .get(1)
+                .and_then(|v| token_in_escrow_arg(env, &v))
+                .as_ref()
+                == Some(&call.token);
+    }
+    if call.fn_name == transfer_symbol(env) {
+        return call.contract == call.token
+            && address_arg(env, &c.args, 0).as_ref() == Some(treasury)
+            && address_arg(env, &c.args, 1).as_ref() == Some(&call.counterparty)
+            && amount_arg(env, &c.args, 2) == Some(call.amount);
+    }
+    false
+}
+
+/// Every admin who approved is still seated. A replaced approver makes the whole approval unusable.
+fn approvers_still_seated(c: &Config, p: &AuthProposal) -> bool {
+    for admin in p.approvals.iter() {
+        if !c.admins.contains(&admin) {
+            return false;
+        }
+    }
+    p.approvals.len() >= c.threshold
 }
 
 #[contract]
@@ -153,7 +293,13 @@ impl Treasury {
             return Err(Error::AlreadyInitialized);
         }
         let n = admins.len();
-        if n == 0 || threshold == 0 || threshold > n || declared_threshold == 0 || declared_members < declared_threshold || n > declared_members {
+        if n == 0
+            || threshold == 0
+            || threshold > n
+            || declared_threshold == 0
+            || declared_members < declared_threshold
+            || n > declared_members
+        {
             return Err(Error::InvalidConfig);
         }
         // no duplicates
@@ -168,14 +314,30 @@ impl Treasury {
         // naming someone only affects this treasury, which belongs to its creator
         admins.get(0).unwrap().require_auth();
         let owner = admins.get(0).unwrap();
-        save(&env, &Config { admins, threshold, asset, declared_threshold, declared_members, owner, epoch: 0 });
+        save(
+            &env,
+            &Config {
+                admins,
+                threshold,
+                asset,
+                declared_threshold,
+                declared_members,
+                owner,
+                epoch: 0,
+            },
+        );
         env.storage().instance().set(&Key::Count, &0u64);
         Ok(())
     }
 
     /// Team bootstrap, only while the threshold is 1 (a lone admin can decide alone). Same rules as the app's chain port:
     /// no seat beyond the declared team, and the LAST seat comes in together with the declared threshold.
-    pub fn add_member(env: Env, caller: Address, member: Address, new_threshold: Option<u32>) -> Result<(), Error> {
+    pub fn add_member(
+        env: Env,
+        caller: Address,
+        member: Address,
+        new_threshold: Option<u32>,
+    ) -> Result<(), Error> {
         let mut c = config(&env)?;
         require_admin(&c, &caller)?;
         if c.threshold != 1 {
@@ -208,7 +370,10 @@ impl Treasury {
         if c.threshold != 1 {
             return Err(Error::NotBootstrap);
         }
-        if c.admins.len() != c.declared_members || c.threshold >= c.declared_threshold || new_threshold != c.declared_threshold {
+        if c.admins.len() != c.declared_members
+            || c.threshold >= c.declared_threshold
+            || new_threshold != c.declared_threshold
+        {
             return Err(Error::InvalidTeamChange);
         }
         c.threshold = new_threshold;
@@ -217,7 +382,13 @@ impl Treasury {
     }
 
     /// Opens a payment proposal. `memo` is the SHA-256 of the receipt. Refused until the declared team is in place.
-    pub fn propose(env: Env, creator: Address, to: Address, amount: i128, memo: BytesN<32>) -> Result<u64, Error> {
+    pub fn propose(
+        env: Env,
+        creator: Address,
+        to: Address,
+        amount: i128,
+        memo: BytesN<32>,
+    ) -> Result<u64, Error> {
         let c = config(&env)?;
         require_admin(&c, &creator)?;
         if !ready(&c) {
@@ -227,32 +398,63 @@ impl Treasury {
             return Err(Error::InvalidAmount);
         }
         let id = open(&env, &c, PAY, to.clone(), amount, memo.clone(), None);
-        env.events().publish((symbol_short!("proposed"), id), (to, amount, memo));
+        env.events()
+            .publish((symbol_short!("proposed"), id), (to, amount, memo));
         Ok(id)
     }
 
     /// Opens a proposal to replace admin `old` by `new` (any admin may propose it; `threshold` approvals apply it). The threshold,
     /// the declared team and the other admins do not change. Works at any time, also while the team is not complete.
-    pub fn propose_replace(env: Env, creator: Address, old: Address, new: Address) -> Result<u64, Error> {
+    pub fn propose_replace(
+        env: Env,
+        creator: Address,
+        old: Address,
+        new: Address,
+    ) -> Result<u64, Error> {
         let c = config(&env)?;
-        require_admin(&c, &creator)?; if cfg!(feature = "v3") && c.admins.len() < c.declared_members { return Err(Error::TeamNotReady); } // v3: replace only a complete team
+        require_admin(&c, &creator)?;
+        if cfg!(feature = "v3") && c.admins.len() < c.declared_members {
+            return Err(Error::TeamNotReady);
+        } // v3: replace only a complete team
         if !c.admins.contains(&old) {
             return Err(Error::InvalidTeamChange);
         }
         if c.admins.contains(&new) {
             return Err(Error::AlreadyMember);
         }
-        let id = open(&env, &c, REPLACE, new.clone(), 0, BytesN::from_array(&env, &[0u8; 32]), Some(old.clone()));
-        env.events().publish((symbol_short!("replace"), id), (old, new));
+        let id = open(
+            &env,
+            &c,
+            REPLACE,
+            new.clone(),
+            0,
+            BytesN::from_array(&env, &[0u8; 32]),
+            Some(old.clone()),
+        );
+        env.events()
+            .publish((symbol_short!("replace"), id), (old, new));
         Ok(id)
     }
 
     /// Opens a proposal to run the contract with other code (`wasm_hash` of an uploaded WASM). Same approvals as any proposal.
-    pub fn propose_upgrade(env: Env, creator: Address, wasm_hash: BytesN<32>) -> Result<u64, Error> {
+    pub fn propose_upgrade(
+        env: Env,
+        creator: Address,
+        wasm_hash: BytesN<32>,
+    ) -> Result<u64, Error> {
         let c = config(&env)?;
         require_admin(&c, &creator)?;
-        let id = open(&env, &c, UPGRADE, env.current_contract_address(), 0, wasm_hash.clone(), None);
-        env.events().publish((symbol_short!("upgrade"), id), wasm_hash);
+        let id = open(
+            &env,
+            &c,
+            UPGRADE,
+            env.current_contract_address(),
+            0,
+            wasm_hash.clone(),
+            None,
+        );
+        env.events()
+            .publish((symbol_short!("upgrade"), id), wasm_hash);
         Ok(id)
     }
 
@@ -274,7 +476,8 @@ impl Treasury {
             p.status = APPROVED;
         }
         env.storage().persistent().set(&Key::Proposal(id), &p);
-        env.events().publish((symbol_short!("approved"), id), caller);
+        env.events()
+            .publish((symbol_short!("approved"), id), caller);
         Ok(())
     }
 
@@ -297,7 +500,8 @@ impl Treasury {
             p.status = REJECTED;
         }
         env.storage().persistent().set(&Key::Proposal(id), &p);
-        env.events().publish((symbol_short!("rejected"), id), caller);
+        env.events()
+            .publish((symbol_short!("rejected"), id), caller);
         Ok(())
     }
 
@@ -323,7 +527,10 @@ impl Treasury {
             REPLACE => {
                 // the team may have changed since it was proposed: check again against the chain state of now
                 let old = p.old.clone().ok_or(Error::InvalidTeamChange)?;
-                let seat = c.admins.first_index_of(&old).ok_or(Error::InvalidTeamChange)?;
+                let seat = c
+                    .admins
+                    .first_index_of(&old)
+                    .ok_or(Error::InvalidTeamChange)?;
                 if c.admins.contains(&p.to) {
                     return Err(Error::InvalidTeamChange);
                 }
@@ -332,15 +539,22 @@ impl Treasury {
                     c.owner = p.to.clone();
                 }
                 save(&env, &c);
-                env.events().publish((symbol_short!("replaced"), id), (old, p.to));
+                env.events()
+                    .publish((symbol_short!("replaced"), id), (old, p.to));
             }
             UPGRADE => {
                 env.deployer().update_current_contract_wasm(p.memo.clone());
-                env.events().publish((symbol_short!("upgraded"), id), p.memo);
+                env.events()
+                    .publish((symbol_short!("upgraded"), id), p.memo);
             }
             _ => {
-                token::Client::new(&env, &c.asset).transfer(&env.current_contract_address(), &p.to, &p.amount);
-                env.events().publish((symbol_short!("executed"), id), (p.to, p.amount, p.memo));
+                token::Client::new(&env, &c.asset).transfer(
+                    &env.current_contract_address(),
+                    &p.to,
+                    &p.amount,
+                );
+                env.events()
+                    .publish((symbol_short!("executed"), id), (p.to, p.amount, p.memo));
             }
         }
         Ok(())
@@ -348,7 +562,12 @@ impl Treasury {
 
     /// EMERGENCY RECOVERY, step 1 (owner only). Names the declared team (exactly `declared_members` admins and the declared
     /// threshold) that takes over after `RECOVERY_DELAY_SECS`. Nothing changes until `finish_recovery`.
-    pub fn start_recovery(env: Env, caller: Address, admins: Vec<Address>, threshold: u32) -> Result<(), Error> {
+    pub fn start_recovery(
+        env: Env,
+        caller: Address,
+        admins: Vec<Address>,
+        threshold: u32,
+    ) -> Result<(), Error> {
         let c = config(&env)?;
         caller.require_auth();
         if caller != c.owner {
@@ -369,7 +588,14 @@ impl Treasury {
             }
         }
         let ready_at = env.ledger().timestamp() + RECOVERY_DELAY_SECS;
-        env.storage().instance().set(&Key::Recovery, &Recovery { admins, threshold, ready_at });
+        env.storage().instance().set(
+            &Key::Recovery,
+            &Recovery {
+                admins,
+                threshold,
+                ready_at,
+            },
+        );
         env.events().publish((symbol_short!("recstart"),), ready_at);
         Ok(())
     }
@@ -393,7 +619,11 @@ impl Treasury {
         if caller != c.owner {
             return Err(Error::NotOwner);
         }
-        let r: Recovery = env.storage().instance().get(&Key::Recovery).ok_or(Error::NoRecovery)?;
+        let r: Recovery = env
+            .storage()
+            .instance()
+            .get(&Key::Recovery)
+            .ok_or(Error::NoRecovery)?;
         if env.ledger().timestamp() < r.ready_at {
             return Err(Error::TooEarly);
         }
@@ -424,6 +654,152 @@ impl Treasury {
 
     pub fn proposal_count(env: Env) -> u64 {
         env.storage().instance().get(&Key::Count).unwrap_or(0)
+    }
+
+    /// Opens a one-time authorization for Trustless Work `fund_escrow`.
+    /// The stored calls are exactly the two invocations that ask for this contract's signature.
+    /// `expiration` is the first ledger sequence on which the approval is no longer valid.
+    pub fn propose_auth(
+        env: Env,
+        creator: Address,
+        escrow: Address,
+        token: Address,
+        amount: i128,
+        expiration: u32,
+    ) -> Result<u64, Error> {
+        let c = config(&env)?;
+        require_admin(&c, &creator)?;
+        if !ready(&c) {
+            return Err(Error::TeamNotReady);
+        }
+        if amount <= 0 {
+            return Err(Error::InvalidAmount);
+        }
+        if token != c.asset || escrow == token {
+            return Err(Error::InvalidConfig);
+        }
+        if expiration <= env.ledger().sequence() {
+            return Err(Error::Expired);
+        }
+        let mut calls = Vec::new(&env);
+        calls.push_back(AuthCall {
+            contract: escrow.clone(),
+            fn_name: fund_symbol(&env),
+            amount,
+            counterparty: escrow.clone(),
+            token: token.clone(),
+        });
+        calls.push_back(AuthCall {
+            contract: token.clone(),
+            fn_name: transfer_symbol(&env),
+            amount,
+            counterparty: escrow,
+            token,
+        });
+        let id = next_id(&env, &Key::AuthCount);
+        let p = AuthProposal {
+            calls,
+            expiration,
+            approvals: Vec::new(&env),
+            rejections: Vec::new(&env),
+            status: ACTIVE,
+            epoch: c.epoch,
+        };
+        env.storage().persistent().set(&Key::Auth(id), &p);
+        Ok(id)
+    }
+
+    pub fn approve_auth(env: Env, caller: Address, id: u64) -> Result<(), Error> {
+        vote_auth(&env, caller, id, true)
+    }
+
+    pub fn reject_auth(env: Env, caller: Address, id: u64) -> Result<(), Error> {
+        vote_auth(&env, caller, id, false)
+    }
+
+    pub fn get_auth_proposal(env: Env, id: u64) -> Result<AuthProposal, Error> {
+        auth_proposal(&env, id)
+    }
+}
+
+fn vote_auth(env: &Env, caller: Address, id: u64, approve: bool) -> Result<(), Error> {
+    let c = config(env)?;
+    require_admin(&c, &caller)?;
+    let mut p = auth_proposal(env, id)?;
+    if p.epoch != c.epoch {
+        return Err(Error::Stale);
+    }
+    if p.status != ACTIVE {
+        return Err(Error::NotActive);
+    }
+    if p.approvals.contains(&caller) || p.rejections.contains(&caller) {
+        return Err(Error::AlreadyVoted);
+    }
+    if approve {
+        p.approvals.push_back(caller);
+        if p.approvals.len() >= c.threshold {
+            p.status = APPROVED;
+        }
+    } else {
+        p.rejections.push_back(caller);
+        if p.rejections.len() > c.admins.len() - c.threshold {
+            p.status = REJECTED;
+        }
+    }
+    env.storage().persistent().set(&Key::Auth(id), &p);
+    Ok(())
+}
+
+#[contractimpl]
+impl CustomAccountInterface for Treasury {
+    type Signature = u64;
+    type Error = Error;
+
+    /// `signature` is an auth proposal id. No key is read: the owner and the emergency recovery cannot pass this.
+    #[allow(non_snake_case)]
+    fn __check_auth(
+        env: Env,
+        _signature_payload: soroban_sdk::crypto::Hash<32>,
+        signature: u64,
+        auth_contexts: Vec<Context>,
+    ) -> Result<(), Error> {
+        let c = config(&env)?;
+        if !ready(&c) {
+            return Err(Error::TeamNotReady);
+        }
+        let mut p = auth_proposal(&env, signature)?;
+        if p.status == CONSUMED {
+            return Err(Error::Consumed);
+        }
+        if p.epoch != c.epoch {
+            return Err(Error::Stale);
+        }
+        if p.status != APPROVED || p.approvals.len() < c.threshold {
+            return Err(Error::NotApproved);
+        }
+        if !approvers_still_seated(&c, &p) {
+            return Err(Error::Stale);
+        }
+        if env.ledger().sequence() >= p.expiration {
+            return Err(Error::Expired);
+        }
+        let treasury = env.current_contract_address();
+        if p.calls.len() != auth_contexts.len() {
+            return Err(Error::AuthMismatch);
+        }
+        for i in 0..p.calls.len() {
+            if !call_matches(
+                &env,
+                &treasury,
+                &p.calls.get(i).unwrap(),
+                &auth_contexts.get(i).unwrap(),
+            ) {
+                return Err(Error::AuthMismatch);
+            }
+        }
+        p.status = CONSUMED;
+        env.storage().persistent().set(&Key::Auth(signature), &p);
+        Ok(())
     }
 }
 

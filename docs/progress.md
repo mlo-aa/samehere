@@ -6,6 +6,45 @@
 
 Bitácora por checkpoint, con evidencia y lo que quedó sin verificar. Las secciones están en orden cronológico y conservan lo que se sabía en ese momento; **el estado vigente está resumido aquí arriba**.
 
+## Patrocinios por hitos · PARADO
+
+No se escribió adaptador, migración ni pantalla. La plata no se manda a una wallet de admin.
+
+- **Qué se quería:** un escrow multi-release v2 de Trustless Work (testnet, `https://beta.api.trustlesswork.com`). El patrocinador deposita; cada hito se libera a la tesorería (`C…`) cuando hay evidencia y su aprobación. El gasto 2 de 3 no se toca.
+- **Contrato:** en `multi-release-main-v2`, el receiver de cada hito es un `Address` y el pago sale por `token::Client::transfer`. Un contrato puede recibir USDC por el SAC sin trustline clásica. La comisión del protocolo es 30 puntos básicos, división entera hacia abajo (`amount * 30 / 10000`); con comisión de plataforma 0 el neto es el monto menos ese piso. El admin no puede ser el receiver.
+- **API (la que arma el XDR):** antes del deploy exige que cada receiver tenga trustline clásica del activo. Si no, responde 422 `ESCROW_RECEIVER_TRUSTLINE_MISSING` (`trustline-missing` o `account-missing`). Una dirección `C…` no es una cuenta clásica y no puede abrir esa trustline. El skill oficial (Trustless Work, verificado contra el código de su API) no exime a los contratos. Sin ese deploy, el resto del flujo no existe.
+- **Qué sigue:** hace falta que Trustless Work acepte un receiver `C…` en el preflight, o una decisión de producto distinta. No se construyó un escrow propio.
+
+## Proveedores por hitos · PARADO en el fondeo
+
+No se escribió adaptador, migración ni pantalla. El gasto, la aprobación 2 de 3 y el "Pagado" verificado en la red quedan como están. La plata no sale hacia una wallet de admin ni hacia una intermedia.
+
+- **Qué se quería:** que la tesorería (`C…`, multifirma 2 de 3) depositara en un escrow multi-release v2 y el proveedor (`G…`) cobrara por hitos, con evidencia y disputa.
+- **Llamada en testnet:** `POST https://beta.api.trustlesswork.com/escrow/multi-release/v2/fund` con `signer` y `contractId` iguales a la tesorería de referencia `CCVDMQDBCGDJNPLZKUSUC4TZ7BHAXGANWE7OOCER5ZT2VFNMTDR6UJ3F` y `amount` 1. Este entorno no tiene `x-api-key`. La respuesta exacta fue 401 `AUTH_CREDENTIAL_MISSING`: "Missing x-api-key header or Authorization: Bearer token" (`instance` `/escrow/multi-release/v2/fund`, `traceId` `d8a44019-5728-4e1a-8c8c-ef0038a081d6`). La API no llegó a evaluar el signer.
+- **Por qué igual no puede:** `fund_escrow` (rama `multi-release-main-v2`, `contracts/escrow/src/core/escrow.rs`) hace `signer.require_auth()` y después `token.transfer` desde ese signer hacia el escrow, y recién ahí suma `FundedAmount`. La docs del error `TOKEN_ACCOUNT_NOT_CLASSIC` (422, todas las variantes) dicen: "The address is not a classic Stellar account, which this token operation requires." y "Use a classic Stellar account address for this role." No recibí ese 422 en vivo: la llamada se cortó en el 401. El código documentado para una dirección que no es `G…` es ese.
+- **La tesorería no puede firmar esa llamada.** No implementa `__check_auth` (`contracts/treasury/src/lib.rs`). Stellar solo deja que un contrato autorice `require_auth` desde una transacción externa si es cuenta de contrato (docs de autorización, consultadas con Stellar Raven el 2026-12-06). `execute` solo transfiere el activo al destinatario; no puede invocar `fund_escrow`. Una transferencia cruda sube el saldo del token del escrow y no escribe `FundedAmount`, así que el protocolo no lo cuenta como depósito.
+- **Red:** la factory que publica esa rama (`CBMEZ3FEJISOCYOTRXJAPUZEPH4IL43P6VQ4FQOZSIQEFL5HJH3WDYHQ`) no está en el ledger de testnet (Stellar Expert: "Contract not found on the ledger").
+- **Qué sigue:** hace falta que el fondeo acepte a la tesorería como quien deposita, sin wallet clásica de por medio. Hasta entonces no hay pago a proveedores por este camino.
+
+## Tesorería v2 · `__check_auth` (revisión de Soroban pendiente)
+
+Sebastián aprobó que la tesorería v2 sea cuenta de contrato para autorizar `fund_escrow`. El código está en `contracts/treasury`. **No se desplegó y no se usó con plata.** Hace falta que alguien que sepa de Soroban lo revise antes de mover USDC de verdad.
+
+- **Diseño:** una propuesta de auth guarda las dos invocaciones que piden firma (contrato, función, monto, escrow y token) y un ledger de expiración. `__check_auth` acepta solo si cada context coincide, en ese orden, y después marca la propuesta como consumida. No hay owner ni llave de emergencia: la firma es el id de la propuesta, y hace falta el umbral (2 de 3 cuando el equipo está declarado). `execute` de un pago sigue siendo la transferencia SAC de siempre y no pasa por `__check_auth`, porque la tesorería es quien llama al token.
+- **v1 no se puede actualizar.** La instancia de referencia `CCVDMQDBCGDJNPLZKUSUC4TZ7BHAXGANWE7OOCER5ZT2VFNMTDR6UJ3F` (WASM `8e784c1fa9d47589ea8722089efd23b3079e010627cf18f4075e48453e94cb33`) no tiene `propose_upgrade` ni `__check_auth`. Hay que desplegar una tesorería nueva con este WASM. A partir de ahí, `propose_upgrade` (el mismo 2 de 3) cambia el WASM sin cambiar la dirección. No existe todavía una tesorería v2 en testnet.
+- **Tests:** `cargo +1.88.0 test -p samehere-treasury --locked` — 21 passed. El positivo arma el árbol real de `fund_escrow` + `transfer` y lo autoriza una vez. Fallan a propósito: otro monto, otro escrow, otro token, otra función, un context de más, un replay, una sola aprobación, una propuesta vencida, y el intento del admin que inicializó (no hay otra llave).
+- **Fondeo en testnet:** no se reintentó. Este entorno no tiene `x-api-key` de Trustless Work. Sin esa clave la API responde 401 `AUTH_CREDENTIAL_MISSING` y no evalúa el signer. No se inventó ni se buscó una clave.
+- **Flujo de proveedores:** no se escribió. El gasto, la aprobación 2 de 3 y el "Pagado" verificado siguen igual.
+
+## Merge de `main` (PRs #29 a #33) en esta rama
+
+`git merge origin/main` (`e43fec0`), sin rebase. Conflictos solo en `contracts/README.md`, `contracts/treasury/src/lib.rs` y `contracts/treasury/src/test.rs`. En los tres mandó la versión de `main` y encima quedó `__check_auth`.
+
+- **Qué se conservó de `main`:** rotación `propose_replace` (2 de 3, el owner sigue el asiento), `propose_upgrade(creator, wasm_hash)` sin expiración, recuperación de emergencia (7 días, solo el owner, sube `epoch`), feature `v3`, y los errores 15 a 20 (`Stale` … `InvalidRecovery`). La firma vieja de `propose_upgrade(creator, wasm_hash, expiration)` y los errores 15 a 17 de esta rama no se desplegaron nunca; no se adivinó una mezcla.
+- **`__check_auth`:** propuesta aparte (`propose_auth` / `approve_auth`), no un `kind` más del pago. Errores nuevos `AuthMismatch 21`, `Expired 22`, `Consumed 23`. Guarda el `epoch`. Al usarla, si el `epoch` cambió o si algún admin que aprobó ya no está sentado, devuelve `Stale` y no la consume. Reemplazar a quien no votó no la invalida. El owner y la recuperación no autorizan el fondeo solos.
+- **Tests:** `cargo +1.88.0 test -p samehere-treasury --locked` — 33 passed. Con `--features v3` — 33 passed (cambia el test del equipo incompleto). El caso nuevo que falla a propósito: una auth aprobada por dos admins, después se rota a uno de esos dos, y `__check_auth` da `Stale` sin consumirla. También queda `Stale` después de `finish_recovery`.
+- **Hash:** el WASM desplegado sigue siendo `b067acd1…10fe`. Un build de esta rama no da ese hash. No se subió nada. Sigue haciendo falta la revisión de Soroban antes de plata real. No hay `x-api-key`; el fondeo en testnet no se reintentó.
+
 ## Estado actual
 
 - **Producción:** <https://samehereapp.vercel.app> (dominio oficial). Repo: <https://github.com/mlo-aa/samehere>. Despliegue de Vercel desde `main`; cada rama tiene su preview.
